@@ -1,0 +1,26 @@
+.ki-attachment-failures { padding: 2px 6px 4px; font-size: 12px; line-height: 1.4; }
+.ki-attachment-failures ul { padding: 0; margin: 0; list-style: none; max-height: 24vh; overflow: auto; }
+.ki-attachment-failures li { display: flex; gap: 6px; align-items: center; padding: 5px 0; }
+.ki-attachment-failures li + li { border-top: 1px solid var(--wb-line); }
+.ki-attachment-failures span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.ki-attachment-failures strong { display: block; font-weight: 600; color: var(--wb-error); }
+.ki-attachment-failures button { padding: 4px; color: inherit; background: transparent; border: 0; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.ki-attachment-failures button:is(:hover,:focus-visible) { background: var(--wb-bg-2); border-radius: 4px; }
+.ki-attachment-failures > button { margin-left: -4px; font-weight: 600; }
+
+.ki-pdf-review { display: block; width: fit-content; max-width: 100%; padding: 0; color: inherit; border: 0; background: transparent; cursor: pointer; font-size: 12px; line-height: 20px; text-align: left; text-decoration: underline; text-underline-offset: 3px; }
+.ki-pdf-review[data-partial="true"] { color: var(--wb-error); }
+.ki-pdf-dialog { position: fixed; margin: auto; width: min(92vw, 640px); max-height: 90dvh; box-sizing: border-box; border-radius: 16px; border: 1px solid var(--wb-line); background: var(--wb-bg); color: var(--wb-text); padding: 14px; font-size: 13px; line-height: 1.45; }
+.ki-pdf-dialog[open] { display: flex; flex-direction: column; gap: 10px; }
+.ki-pdf-dialog::backdrop { background: rgb(0 0 0 / .38); }
+.ki-pdf-dialog :is(header, nav) { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+.ki-pdf-dialog header strong { overflow-wrap: anywhere; font-weight: 600; color: inherit; }
+.ki-pdf-dialog p { margin: 0; }
+.ki-pdf-dialog :is(button, input) { background: var(--wb-fill-1); border: 1px solid var(--wb-line); border-radius: 8px; color: inherit; padding: 5px 8px; font: inherit; text-decoration: none; }
+.ki-pdf-dialog button:enabled { cursor: pointer; }
+.ki-pdf-dialog button:enabled:hover { background: var(--wb-bg-2); }
+.ki-pdf-dialog button:disabled { opacity: .5; }
+.ki-pdf-dialog input { width: 6ch; padding-inline: 4px; }
+.ki-pdf-dialog section { min-height: 0; overflow: auto; border-block: 1px solid var(--wb-line); padding: 10px 0; }
+.ki-pdf-dialog pre { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; margin: 4px 0; }
+.ki-pdf-dialog img { display: block; width: 100%; height: auto; margin-top: 10px; }

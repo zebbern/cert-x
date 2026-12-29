@@ -8,8 +8,23 @@ function kiTint(v){for(let[r,c]of kiVendorTints)if(r.test(v))return c;let h=0;fo
 function kiSplit(m,title,conn){let t=(title||m.modelId||"").trim(),x=/^([^:\u00b7]{1,32}?)\s*[:\u00b7]\s+(.+)$/.exec(t);if(x)return{vendor:x[1].trim(),name:x[2].trim()};let id=m.modelId||"";if(id.includes("/")){let s=id.split("/")[0];return{vendor:kiVendorSlugs[s.toLowerCase()]||s.charAt(0).toUpperCase()+s.slice(1),name:t===id?id.slice(s.length+1):t}}return{vendor:conn||"Other",name:t}}
 function kiTokens(n){return n>=1e6?+(n/1e6).toFixed(n%1e6?1:0)+"M":n>=1e3?Math.round(n/1e3)+"K":String(n)}
 var kiAddCopy={en:{plus:"Add files, tabs and more",add:"Add",clip:"Images, PDFs or text files",at:"Point the agent at another open tab",noTabs:"No other tabs are open"},"zh-CN":{plus:"添加文件、标签页等",add:"添加",clip:"图片、PDF 或文本文件",at:"让智能体参考另一个已打开的标签页",noTabs:"没有其他打开的标签页"}};
-function kiAddItems({query,P,lang,tabs,full}){let L=kiAddCopy[lang]||kiAddCopy.en,q=query.toLowerCase();
-return[{kind:"action",action:"ki_clip",ki:"clip",label:P("composer.addFile"),description:L.clip,disabled:full},{kind:"action",action:"ki_at",ki:"at",label:P("composer.addTabMention"),description:L.at,disabled:tabs===0,hint:tabs===0?L.noTabs:void 0}].filter(e=>q===""||e.label.toLowerCase().includes(q))}
+function kiAddItems({query,P,lang,tabs,full,canKeep,canRead}) {
+  const L=kiAddCopy[lang]||kiAddCopy.en, q=query.toLowerCase(), zh=lang==="zh-CN";
+  const items=[
+    {kind:"action",action:"ki_clip",ki:"clip",label:P("composer.addFile"),description:L.clip,disabled:full},
+    {kind:"action",action:"ki_at",ki:"at",label:P("composer.addTabMention"),description:L.at,disabled:tabs===0,hint:tabs===0?L.noTabs:void 0},
+  ];
+  if(canKeep)items.push({kind:"action",action:"ki_keep",ki:"keep",label:zh?"保留草稿":"Keep draft",
+    description:zh?"在本机保存文本和文件名":"Save text and filenames on this device"});
+  items.push({kind:"action", action:"ki_prompts", ki:"prompts", label:zh?"我的提示词":"Saved prompts",
+    description:zh?"插入、修改或定时运行":"Insert, edit or schedule writing"});
+  if (globalThis.SpeechRecognition || globalThis.webkitSpeechRecognition)
+    items.push({kind:"action", action:"ki_dictate", ki:"dictate", label:zh?"听写":"Dictate",
+      description:zh?"转写到草稿，发送前可检查":"Transcribe speech into your draft"});
+  if (canRead) items.push({kind:"action", action:"ki_wide", ki:"wide", label:zh?"在新标签页中阅读":"Open chat in a tab",
+    description:zh?"查看完整对话":"Read this conversation at full width"});
+  return items.filter(e=>!q||e.label.toLowerCase().includes(q));
+}
 function kiCmdGroup(e){return e?e.ki?"add":e.kind==="action"?"action":"skill":null}
 function kiCmdHead(e,prev,P,lang){let g=kiCmdGroup(e);if(g===kiCmdGroup(prev))return null;return(0,A.jsx)("div",{className:g==="action"?"wb-command-label wb-command-label-actions":"wb-command-label",children:g==="add"?(kiAddCopy[lang]||kiAddCopy.en).add:P(g==="action"?"command.actions":"command.skills")})}
 function kiSvg(d,size,extra){return(0,A.jsx)("svg",{width:size,height:size,viewBox:"0 0 14 14",fill:"none","aria-hidden":!0,className:extra,children:(0,A.jsx)("path",{d,stroke:"currentColor",strokeWidth:1.75,strokeLinecap:"round",strokeLinejoin:"round"})})}
@@ -17,7 +32,28 @@ var kiRecCheck=null;
 function kiVendorIcon(v){return kiVendorIcons[String(v||"").toLowerCase().replace(/[^a-z0-9]+/g,"")]||null}
 function KiGlyph({vendor,size}){let ic=kiVendorIcon(vendor),[bad,setBad]=(0,_.useState)(!1);if(ic&&!bad){let url=chrome.runtime.getURL("icon/vendors/"+ic.f);return(0,A.jsx)("span",{className:"ki-glyph ki-glyph-logo","aria-hidden":!0,style:{width:size,height:size},children:ic.mono?(0,A.jsx)("span",{className:"ki-logo-mask",style:{WebkitMaskImage:`url("${url}")`,maskImage:`url("${url}")`}}):(0,A.jsx)("img",{className:ic.img?"ki-logo-img is-avatar":"ki-logo-img",src:url,alt:"",draggable:!1,onError:()=>setBad(!0)})})}return(0,A.jsx)("span",{className:"ki-glyph","aria-hidden":!0,style:{"--ki-tint":kiTint(vendor||""),width:size,height:size,fontSize:Math.round(size*.62)},children:(vendor||"?").charAt(0).toUpperCase()})}
 function KiEffortBars({level}){return(0,A.jsx)("svg",{width:12,height:12,viewBox:"0 0 14 14",fill:"none","aria-hidden":!0,children:[[1.5,8,4.5],[5.75,5,7.5],[10,2,10.5]].map(([x,y,h],i)=>(0,A.jsx)("rect",{x,y,width:2.5,height:h,rx:1,fill:"currentColor",opacity:i<level?1:.3},i))})}
-function kiUseEdgeShift(ref){let[s,setS]=(0,_.useState)(0);(0,_.useLayoutEffect)(()=>{let el=ref.current;if(!el)return;let r=el.getBoundingClientRect();if(!r.width)return;let k=el.offsetWidth/r.width,cur=s/k,left=r.left-cur,right=r.right-cur,need=Math.min(Math.max(0,8-left),Math.max(0,window.innerWidth-8-right)),n=Math.round(need*k);n!==s&&setS(n)});return s}
+function kiUseEdgeShift(ref) {
+  const [shift, setShift] = (0, _.useState)(0);
+  (0, _.useLayoutEffect)(() => {
+    const el = ref.current;
+    if (!el) return;
+    function fit() {
+      const box = el.getBoundingClientRect();
+      if (!box.width) return;
+      // Menus anchor above the composer. Keep the same 8px gutter on all edges,
+      // converting the visible viewport back to the user's zoomed CSS pixels.
+      const scale = el.offsetWidth / box.width;
+      const left = box.left - shift / scale, right = left + box.width;
+      const correction = Math.min(Math.max(0, 8 - left), innerWidth - 8 - right);
+      el.style.setProperty("--ki-menu-room", Math.floor((box.bottom - 8) * scale) + "px");
+      setShift(Math.round(correction * scale));
+    }
+    fit();
+    window.addEventListener("resize", fit);
+    return () => window.removeEventListener("resize", fit);
+  });
+  return shift;
+}
 function kiEffortLevel(options,current){let n=options.length,i=Math.max(0,options.findIndex(o=>o.effort===current));return n<2?3:1+Math.round(i/(n-1)*2)}
 
 function KiModelCard({r,L,effort,onEffort}){
@@ -34,42 +70,165 @@ effort&&(0,A.jsxs)("div",{className:"ki-card-config",children:[
 (0,A.jsx)("input",{type:"range",min:0,max,step:1,value:idx,className:"ki-range","aria-label":L.effort,style:{"--ki-pct":pct+"%"},onChange:e=>{let o=effort.options[+e.target.value];o&&onEffort(r.m,o)}}),
 (0,A.jsx)("div",{className:"ki-range-val",children:effort.label(effort.options[idx])})]})]})}
 
-function KiModelMenu({models,connections,selected,onSelect,titleOf,lang,footer,effortFor,onEffort}){
-let L=kiCopy[lang]||kiCopy.en,
-rows=models.map(m=>{let conn=connections.find(c=>c.id===m.connectionId)?.label||"",s=kiSplit(m,titleOf(m),conn);return{m,key:m.connectionId+"::"+m.modelId,conn,vendor:s.vendor,name:s.name}}),
-groups=[];for(let r of rows){let g=groups.find(g=>g.vendor===r.vendor);g?g.rows.push(r):groups.push({vendor:r.vendor,rows:[r]})}
-let isSel=r=>selected?.connectionId===r.m.connectionId&&selected.modelId===r.m.modelId,
-flat=rows.length<=8||groups.length<=1,
-[q,setQ]=(0,_.useState)(""),[view,setView]=(0,_.useState)("prov"),[prov,setProv]=(0,_.useState)(null),
-[hi,setHi]=(0,_.useState)(()=>flat?Math.max(0,rows.findIndex(isSel)):Math.max(0,groups.findIndex(g=>g.rows.some(isSel)))),
-inp=(0,_.useRef)(null),list=(0,_.useRef)(null),box=(0,_.useRef)(null),shift=kiUseEdgeShift(box),
-query=q.trim().toLowerCase(),searching=query.length>0,items;
-if(searching)items=rows.filter(r=>(r.name+" "+r.vendor+" "+r.conn+" "+r.m.modelId).toLowerCase().includes(query)).map(r=>({kind:"model",r,showVendor:!0}));
-else if(flat)items=groups.flatMap(g=>[...(groups.length>1?[{kind:"label",text:g.vendor}]:[]),...g.rows.map(r=>({kind:"model",r}))]);
-else if(view==="models"&&prov)items=(groups.find(g=>g.vendor===prov)?.rows||[]).map(r=>({kind:"model",r}));
-else items=groups.map(g=>({kind:"prov",g}));
-let nav=items.filter(i=>i.kind!=="label"),cur=Math.min(hi,nav.length-1),showBack=!searching&&!flat&&view==="models",
-openItem=i=>{if(!i)return;if(i.kind==="prov"){setView("models"),setProv(i.g.vendor),setHi(Math.max(0,i.g.rows.findIndex(isSel)));return}onSelect(i.r.m)},
-back=()=>{setView("prov"),setHi(Math.max(0,groups.findIndex(g=>g.vendor===prov)))},
-onKey=e=>{let k=e.key;if(k==="ArrowDown"||k==="ArrowUp"){e.preventDefault();let n=nav.length;n&&setHi((cur+(k==="ArrowDown"?1:-1)+n)%n)}else if(k==="Enter"){e.preventDefault(),openItem(nav[cur])}else if(k==="ArrowRight"&&!q&&nav[cur]?.kind==="prov"){e.preventDefault(),openItem(nav[cur])}else if((k==="ArrowLeft"||k==="Backspace")&&!q&&showBack){e.preventDefault(),back()}else if(k==="Escape"&&(q||showBack)){e.preventDefault(),e.stopPropagation(),q?(setQ(""),setHi(0)):back()}};
-(0,_.useEffect)(()=>{inp.current?.focus()},[view]);
-(0,_.useEffect)(()=>{list.current?.querySelector(".ki-mm-row.is-hi")?.scrollIntoView({block:"nearest"})},[cur,view,q]);
-let n=-1,card=nav[cur]?.kind==="model"?nav[cur].r:null;
-return(0,A.jsxs)("div",{ref:box,className:"ki-mm",style:shift?{right:-shift}:void 0,children:[
-card&&(0,A.jsx)(KiModelCard,{r:card,L,effort:effortFor(card.m),onEffort}),
-(0,A.jsxs)("div",{role:"menu",className:"ki-pop ki-mm-menu",children:[
-(0,A.jsxs)("div",{className:"ki-mm-head",children:[
-showBack&&(0,A.jsx)("button",{type:"button",className:"ki-mm-back","aria-label":L.back,title:L.back,onClick:back,children:kiSvg("M8.5 3 4.5 7l4 4",10)}),
-(0,A.jsx)("input",{ref:inp,className:"ki-mm-search",value:q,placeholder:showBack?prov:L.search,"aria-label":L.search,spellCheck:!1,autoComplete:"off",onChange:e=>{setQ(e.target.value),setHi(0)},onKeyDown:onKey}),
-(0,A.jsx)("svg",{width:12,height:12,viewBox:"0 0 14 14",fill:"none","aria-hidden":!0,className:"ki-mm-glass",children:[(0,A.jsx)("circle",{cx:6.2,cy:6.2,r:4.2,stroke:"currentColor",strokeWidth:1.4}),(0,A.jsx)("path",{d:"M9.4 9.4 12.5 12.5",stroke:"currentColor",strokeWidth:1.4,strokeLinecap:"round"})]})]}),
-(0,A.jsxs)("div",{ref:list,className:"ki-mm-list",children:[items.map(i=>{
-if(i.kind==="label")return(0,A.jsx)("div",{className:"ki-mm-label",children:i.text},"l:"+i.text);
-let at=++n,h=at===cur?" is-hi":"";
-if(i.kind==="prov")return(0,A.jsxs)("button",{type:"button",role:"menuitem",className:"ki-mm-row"+h,onMouseEnter:()=>setHi(at),onClick:()=>openItem(i),children:[(0,A.jsx)(KiGlyph,{vendor:i.g.vendor,size:18}),(0,A.jsx)("span",{className:"ki-mm-name",children:i.g.vendor}),i.g.rows.some(isSel)&&(0,A.jsx)("span",{className:"ki-mm-dot","aria-hidden":!0}),(0,A.jsx)("span",{className:"ki-mm-count",children:L.models(i.g.rows.length)}),kiSvg("M5.5 3 9.5 7l-4 4",9,"ki-mm-chev")]},"p:"+i.g.vendor);
-let s=isSel(i.r);
-return(0,A.jsxs)("button",{type:"button",role:"menuitemradio","aria-checked":s,title:i.r.name,className:"ki-mm-row"+h,onMouseEnter:()=>setHi(at),onClick:()=>openItem(i),children:[(0,A.jsx)(KiGlyph,{vendor:i.r.vendor,size:18}),(0,A.jsxs)("span",{className:"ki-mm-copy",children:[(0,A.jsx)("span",{className:"ki-mm-name",children:i.r.name}),i.showVendor&&(0,A.jsx)("span",{className:"ki-mm-sub",children:i.r.conn&&i.r.conn!==i.r.vendor?i.r.vendor+" · "+i.r.conn:i.r.vendor})]}),s&&kiSvg("M2.5 7.5 5.5 10.5 11.5 3.5",12,"ki-mm-check")]},i.r.key)}),
-items.length===0&&(0,A.jsx)("div",{className:"ki-mm-empty",children:L.none(q.trim())})]}),
-footer&&(0,A.jsx)("div",{className:"ki-mm-foot",children:footer})]})]})}
+function kiPickerKey(model) {
+  return model ? JSON.stringify([model.connectionId, model.modelId]) : null;
+}
+
+function kiPickerCatalog(models, connections, titleOf) {
+  const groups = new Map(), names = new Map();
+  const rows = models.map(model => {
+    const conn = connections.find(item => item.id === model.connectionId)?.label || model.connectionId;
+    const { vendor, name } = kiSplit(model, titleOf(model), conn);
+    const row = { m: model, key: kiPickerKey(model), conn, vendor, name };
+    if (!groups.has(vendor)) groups.set(vendor, []);
+    groups.get(vendor).push(row);
+    names.set(name, (names.get(name) || 0) + 1);
+    return row;
+  });
+  const search = query => {
+    const words = query.toLowerCase().trim().split(/\s+/);
+    return rows.filter(row => {
+      const text = [row.name, row.vendor, row.conn, row.m.modelId].join(" ").toLowerCase();
+      return words.every(word => text.includes(word));
+    });
+  };
+  // Preserve the existing compact layout for up to eight entries or one vendor.
+  return { rows, groups, names, search, flat: rows.length <= 8 || groups.size <= 1 };
+}
+
+function kiPickerView(catalog, key, query, showGroups, selected) {
+  // The catalog may mount before the chat preference resolves. Only fill an
+  // initially empty focus, never replace a vanished choice or a search miss.
+  if (!query && key == null) key = selected;
+  const { rows, groups, flat } = catalog;
+  const focus = rows.find(row => row.key === key);
+  const providers = !query && !flat && (showGroups || !focus);
+  const vendor = !query && !flat && !providers ? focus.vendor : null;
+  // Group headings are never choices. Keep the underlying model identity even
+  // if a refresh moves it between the flat and grouped views.
+  const options = query ? catalog.search(query) : providers
+    ? Array.from(groups.values(), items => items.find(row => row.key === key) || items.find(row => row.key === selected) || items[0])
+    : vendor ? groups.get(vendor) : Array.from(groups.values()).flat();
+  const index = options.findIndex(row => row.key === key);
+  return { providers, vendor, options, index };
+}
+
+function KiModelMenu({ models, connections, selected, onSelect, onClose, titleOf, lang, footer, effortFor, onEffort }) {
+  const L = kiCopy[lang] || kiCopy.en, zh = lang === "zh-CN";
+  const catalog = kiPickerCatalog(models, connections, titleOf), saved = kiPickerKey(selected);
+  const [browse, setBrowse] = (0, _.useState)(saved);
+  const [showGroups, setShowGroups] = (0, _.useState)(!catalog.flat);
+  const [q, setQ] = (0, _.useState)(""), [match, setMatch] = (0, _.useState)(null);
+  const [hover, setHover] = (0, _.useState)(null);
+  const input = (0, _.useRef)(null), list = (0, _.useRef)(null), box = (0, _.useRef)(null);
+  const id = (0, _.useId)(), shift = kiUseEdgeShift(box);
+  const query = q.trim().toLowerCase(), key = query ? match : browse;
+  const { providers, vendor, options, index } = kiPickerView(catalog, key, query, showGroups, saved);
+  const active = options[index], count = options.length;
+  const card = !providers && (options.find(row => row.key === hover) || active);
+  const optionId = row => id + "-" + encodeURIComponent(row.key);
+  const isSelected = row => providers ? catalog.groups.get(row.vendor).some(r => r.key === saved) : row.key === saved;
+  const providerLabel = row => row.conn && row.conn !== row.vendor ? row.vendor + " · " + row.conn : row.vendor;
+  const label = row => providers ? row.vendor + ", " + L.models(catalog.groups.get(row.vendor).length) : row.name + ", " + providerLabel(row);
+  const position = zh ? "第 " + (index + 1) + " 项，共 " + count + " 项" : (index + 1) + " of " + count;
+  const status = active ? [label(active), position, isSelected(active) ? (zh ? "已选中" : "selected") : (zh ? "已聚焦" : "focused")].join(", ")
+    : L.models(count);
+  const lost = !active && key && count > 0;
+
+  function changeSearch(value) {
+    const text = value.trim().toLowerCase();
+    setQ(value);
+    setHover(null);
+    if (!text) { setMatch(null); input.current?.focus(); return; }
+    const matches = catalog.search(text);
+    setMatch((matches.find(row => row.key === key) || matches[0])?.key ?? null);
+  }
+  function open(row, keyboard) {
+    if (!row) return;
+    if (providers) { setBrowse(row.key); setShowGroups(false); return; }
+    if (keyboard) box.current?.parentElement.querySelector(".wb-mode-toggle")?.focus();
+    if (keyboard && row.key === saved) return onClose();
+    onSelect(row.m);
+  }
+  function onKey(event) {
+    if (event.nativeEvent?.isComposing) return;
+    const k = event.key;
+    setHover(null);
+    if (k === "ArrowDown" || k === "ArrowUp") {
+      event.preventDefault();
+      if (!count) return;
+      const next = k === "ArrowDown" ? (index + 1) % count : (index <= 0 ? count : index) - 1;
+      (query ? setMatch : setBrowse)(options[next].key);
+    } else if (k === "Enter" || (k === "ArrowRight" && !q && providers)) {
+      event.preventDefault();
+      open(active, true);
+    } else if (k === "Escape" && (q || vendor)) {
+      event.preventDefault(); event.stopPropagation();
+      if (q) changeSearch("");
+      else setShowGroups(true);
+    } else if ((k === "ArrowLeft" || k === "Backspace") && !q && vendor) {
+      event.preventDefault();
+      setShowGroups(true);
+    }
+  }
+  (0, _.useEffect)(() => { input.current?.focus(); }, [showGroups]);
+  (0, _.useEffect)(() => { list.current?.querySelector(".is-hi")?.scrollIntoView({ block: "nearest" }); }, [index, key, providers, query]);
+
+  function renderRow(row, at) {
+    const checked = isSelected(row), selectedGroup = catalog.groups.get(row.vendor);
+    const props = {
+      type: "button", id: optionId(row), title: providers ? row.vendor : row.name,
+      "aria-label": label(row), "aria-setsize": count, "aria-posinset": at + 1,
+      className: "ki-mm-row" + (at === index ? " is-hi" : ""),
+      onMouseEnter: () => setHover(row.key), onMouseLeave: () => setHover(null),
+      onClick: () => open(row, false),
+    };
+    const icon = (0, A.jsx)(KiGlyph, { vendor: row.vendor, size: 18 });
+    if (providers) return (0, A.jsxs)("button", { ...props, role: "menuitem", children: [
+      icon, (0, A.jsx)("span", { className: "ki-mm-name", children: row.vendor }),
+      checked && (0, A.jsx)("span", { className: "ki-mm-dot", "aria-hidden": true }),
+      (0, A.jsx)("span", { className: "ki-mm-count", children: L.models(selectedGroup.length) }),
+      kiSvg("M5.5 3 9.5 7l-4 4", 9, "ki-mm-chev"),
+    ] }, row.vendor);
+    return (0, A.jsxs)("button", { ...props, role: "menuitemradio", "aria-checked": checked, children: [
+      icon, (0, A.jsxs)("span", { className: "ki-mm-copy", children: [
+        (0, A.jsx)("span", { className: "ki-mm-name", children: row.name }),
+        (!!query || catalog.names.get(row.name) > 1) && (0, A.jsx)("span", { className: "ki-mm-sub", children: providerLabel(row) }),
+      ] }),
+      checked && kiSvg("M2.5 7.5 5.5 10.5 11.5 3.5", 12, "ki-mm-check"),
+    ] }, row.key);
+  }
+  const children = [];
+  for (const [at, row] of options.entries()) {
+    if (!query && catalog.flat && catalog.groups.size > 1 && options[at - 1]?.vendor !== row.vendor) {
+      children.push((0, A.jsx)("div", { className: "ki-mm-label", "aria-hidden": true, children: row.vendor }, "label:" + row.vendor));
+    }
+    children.push(renderRow(row, at));
+  }
+  return (0, A.jsxs)("div", { ref: box, className: "ki-mm", style: shift ? { right: -shift } : undefined,
+    onKeyDown: event => {
+      if (event.key === "Escape" && !event.defaultPrevented) box.current?.parentElement.querySelector(".wb-mode-toggle")?.focus();
+    }, children: [
+      card && (0, A.jsx)(KiModelCard, { r: card, L, effort: effortFor(card.m), onEffort }),
+      (0, A.jsxs)("div", { className: "ki-pop ki-mm-menu", children: [
+        (0, A.jsxs)("div", { className: "ki-mm-head", children: [
+          vendor && (0, A.jsx)("button", { type: "button", className: "ki-mm-back", "aria-label": L.back, title: L.back,
+            onClick: () => setShowGroups(true), children: kiSvg("M8.5 3 4.5 7l4 4",10) }),
+          (0, A.jsx)("input", { ref: input, role: "searchbox", className: "ki-mm-search", value: q, placeholder: vendor || L.search,
+            "aria-label": L.search, "aria-controls": id, "aria-activedescendant": active && optionId(active), spellCheck: false,
+            autoComplete: "off", onChange: event => changeSearch(event.target.value), onKeyDown: onKey }),
+          q ? (0, A.jsx)("button", { type: "button", className: "ki-mm-back", "aria-label": zh ? "清除搜索" : "Clear search",
+            onClick: () => changeSearch(""), children: kiSvg("M3 3l8 8M11 3l-8 8", 12) }) :
+            (0, A.jsxs)("svg",{width:12,height:12,viewBox:"0 0 14 14",fill:"none","aria-hidden":!0,className:"ki-mm-glass",children:[(0,A.jsx)("circle",{cx:6.2,cy:6.2,r:4.2,stroke:"currentColor",strokeWidth:1.4}),(0,A.jsx)("path",{d:"M9.4 9.4 12.5 12.5",stroke:"currentColor",strokeWidth:1.4,strokeLinecap:"round"})]}),
+        ] }),
+        (0, A.jsx)("span", { className: lost ? "ki-mm-empty" : "ki-sr-only", role: "status",
+          children: lost ? (zh ? "选项已更改，请重新选择。" : "Options changed. Choose a model.") : status }),
+        (0, A.jsx)("div", { ref: list, id, role: "menu", "aria-label": vendor || L.search, className: "ki-mm-list", children }),
+        !count && (0, A.jsx)("div", { className: "ki-mm-empty", children: L.none(q.trim()) }),
+        footer && (0, A.jsx)("div", { className: "ki-mm-foot", role: "menu", children: footer }),
+      ] }),
+    ] });
+}
 
 // Fast browse switch in the model menu. The worker owns the setting and checks a
 // pasted key before keeping it; with no key and no OpenRouter provider the switch

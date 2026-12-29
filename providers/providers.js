@@ -1,3 +1,4 @@
+import { confirmRemoval, draftEditor } from "./drafts.js";
 import {
   PRESETS,
   hostForStorage,
@@ -13,7 +14,6 @@ const ROW_ICON = `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true
 
 const copy = {
   en: {
-    title: "Your models",
     intro: "Connect a provider, then choose its model in chat.",
     saved: "Saved providers",
     add: "Add a provider",
@@ -26,25 +26,24 @@ const copy = {
     formAdd: "Add a provider",
     formEdit: "Edit provider",
     preset: "Provider",
-    name: "Name",
+    name: "Name (optional)",
+    editName: "Set name",
+    editHost: "Change URL",
+    editModels: "Set model IDs",
+    discover: "Automatic model discovery",
     host: "Base URL",
     key: "API key",
-    models: "Model ids",
-    modelsHint: "Optional. One id per line. Leave this empty to show up to 40 models from the provider. Fill it in to show only those.",
+    models: "Model IDs (optional)",
+    modelsHint: "Enter one ID per line or leave blank to show up to 40 models.",
     save: "Save",
-    saving: "Save",
     test: "Test connection",
-    testing: "Test connection",
     cancel: "Cancel",
     show: "Show",
     hide: "Hide",
     keySaved: "A key is already saved. Leave this blank to keep it.",
-    savedOk: "Saved. Close this tab and choose the model in the side panel.",
     testOk: "Connected.",
     use: "Use",
-    noModels: "Connected, but no chat models came back. Open More and type a model id.",
-    more: "More",
-    less: "Less",
+    noModels: "Connected, but no chat models came back. Enter a model ID below.",
     ready: "Ready in the model menu",
     summaries: {
       anthropic: "Anthropic messages API",
@@ -60,16 +59,12 @@ const copy = {
       "anthropic-custom": "Any Claude-style server",
     },
     hostOpenAI: "OpenAI-compatible URLs usually end in /v1.",
-    presetError: "Choose a provider.",
     hostError: "Enter the base URL.",
     hostScheme: "The URL needs to start with http:// or https://.",
     keyError: "Enter an API key.",
     none: "No key",
-    modelsCount: (n) => (n === 1 ? "1 pinned model" : `${n} pinned models`),
-    auto: "Models loaded from the provider",
   },
   zh: {
-    title: "你的模型",
     intro: "连接提供方，然后在聊天中选择模型。",
     saved: "已保存的提供方",
     add: "添加提供方",
@@ -82,25 +77,24 @@ const copy = {
     formAdd: "添加提供方",
     formEdit: "编辑提供方",
     preset: "提供方",
-    name: "名称",
+    name: "名称（可选）",
+    editName: "设置名称",
+    editHost: "更改地址",
+    editModels: "设置模型 ID",
+    discover: "自动获取模型",
     host: "服务地址",
     key: "API key",
-    models: "模型 id",
-    modelsHint: "可选。每行一个 id。留空则显示提供方返回的最多 40 个模型。填写后只显示这些。",
+    models: "模型 ID（可选）",
+    modelsHint: "每行填写一个 ID，留空则显示最多 40 个模型。",
     save: "保存",
-    saving: "保存",
     test: "测试连接",
-    testing: "测试连接",
     cancel: "取消",
     show: "显示",
     hide: "隐藏",
     keySaved: "已保存密钥。留空表示继续使用它。",
-    savedOk: "已保存。关掉这个标签页，然后在侧边栏的模型菜单里选择。",
     testOk: "已连上。",
     use: "使用",
-    noModels: "已连上，但没有返回可用的对话模型。打开“更多”后填写模型 id。",
-    more: "更多",
-    less: "收起",
+    noModels: "已连接，但未返回可用的对话模型。请在下方填写模型 ID。",
     ready: "可在模型菜单里选用",
     summaries: {
       anthropic: "Anthropic 消息接口",
@@ -116,13 +110,10 @@ const copy = {
       "anthropic-custom": "任意 Claude 兼容服务",
     },
     hostOpenAI: "兼容 OpenAI 的地址通常以 /v1 结尾。",
-    presetError: "请选择提供方。",
     hostError: "请填写服务地址。",
     hostScheme: "地址需要以 http:// 或 https:// 开头。",
     keyError: "请填写 API key。",
     none: "无密钥",
-    modelsCount: (n) => (n === 1 ? "已固定 1 个模型" : `已固定 ${n} 个模型`),
-    auto: "从提供方读取模型",
   },
 };
 
@@ -131,8 +122,9 @@ const $ = (id) => document.getElementById(id);
 let language = "en";
 let raw = [];
 let editingId = null;
+let editButton;
 let justSavedId = null;
-let busy = false;
+const draftHosts = new Map();
 const CHECK_ICON = `<svg width="12" height="12" viewBox="0 0 14 14" fill="none" aria-hidden="true"><path d="M2.5 7.5 5.5 10.5 11.5 3.5" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"></path></svg>`;
 
 function t() {
@@ -147,21 +139,22 @@ function text(id, value) {
 function applyCopy() {
   const strings = t();
   document.documentElement.lang = language === "zh" ? "zh-CN" : "en";
-  document.title = strings.title;
-  text("title", strings.title);
   text("intro", strings.intro);
   text("saved-heading", strings.saved);
   text("add", strings.add);
   text("form-title", editingId ? strings.formEdit : strings.formAdd);
   text("label-preset", strings.preset);
   text("label-name", strings.name);
+  text("edit-name", strings.editName);
+  text("edit-host", strings.editHost);
+  text("edit-models", strings.editModels);
+  text("models-auto", strings.discover);
   text("label-host", strings.host);
   text("label-key", strings.key);
   text("label-models", strings.models);
   text("models-hint", strings.modelsHint);
-  text("more", $("more-fields").hidden ? strings.more : strings.less);
-  text("save", busy ? strings.saving : strings.save);
-  text("test", busy ? strings.testing : strings.test);
+  text("save", strings.save);
+  text("test", strings.test);
   text("cancel", strings.cancel);
   text("toggle-key", $("key").type === "password" ? strings.show : strings.hide);
 }
@@ -211,9 +204,6 @@ function syncPicker() {
     if (on) item.className = "is-selected";
     menu.append(item);
   }
-  const currentItem = menu.querySelector(".is-selected");
-  if (currentItem) button.setAttribute("aria-activedescendant", currentItem.id);
-  else button.removeAttribute("aria-activedescendant");
 }
 
 function pickerOpen() {
@@ -223,21 +213,30 @@ function pickerOpen() {
 function openPicker() {
   $("preset-menu").hidden = false;
   $("preset-button").setAttribute("aria-expanded", "true");
-  $("preset-menu").querySelector(".is-selected")?.scrollIntoView({ block: "nearest" });
+  highlightPreset($("preset-menu").querySelector(".is-selected"));
 }
 
 function closePicker() {
   $("preset-menu").hidden = true;
   $("preset-button").setAttribute("aria-expanded", "false");
+  $("preset-button").removeAttribute("aria-activedescendant");
 }
 
-function movePicker(delta) {
-  const select = $("preset");
-  const next = select.selectedIndex + delta;
-  if (next < 0 || next >= select.options.length) return;
-  select.selectedIndex = next;
-  select.dispatchEvent(new Event("change", { bubbles: true }));
-  $("preset-menu").querySelector(".is-selected")?.scrollIntoView({ block: "nearest" });
+function highlightPreset(item) {
+  if (!item) return;
+  $("preset-menu").querySelector(".is-active")?.classList.remove("is-active");
+  item.classList.add("is-active");
+  $("preset-button").setAttribute("aria-activedescendant", item.id);
+  item.scrollIntoView({ block: "nearest" });
+}
+
+function choosePreset(item) {
+  if (item && $("preset").value !== item.dataset.value) {
+    $("preset").value = item.dataset.value;
+    $("preset").dispatchEvent(new Event("change", { bubbles: true }));
+  }
+  closePicker();
+  $("preset-button").focus();
 }
 
 function selectedPreset() {
@@ -250,21 +249,35 @@ function setHint(id, value) {
   node.hidden = !value;
 }
 
-function setMore(open) {
-  $("more-fields").hidden = !open;
-  $("more").setAttribute("aria-expanded", open ? "true" : "false");
-  $("more").textContent = open ? t().less : t().more;
-}
-
 function fillPresetHints() {
   const preset = selectedPreset();
   if (!preset) return;
+  $("name").placeholder = preset.label;
   $("host").placeholder = preset.hostHint || preset.defaultHost;
-  if (!$("host").value.trim() && !editingId) $("host").value = preset.defaultHost;
+  text("host-default", preset.defaultHost);
   const strings = t();
   setHint("host-hint", preset.route === "chat-completions" ? strings.hostOpenAI : "");
   const savedKey = editingId && raw.find((item) => item.id === editingId)?.apiKey;
   setHint("key-hint", savedKey ? strings.keySaved : preset.keyHint || (preset.keyOptional ? strings.none : ""));
+}
+
+// Keep explicit values in view. Standard presets only need the API key.
+function showField(id, show) {
+  $(id + "-field").hidden = !show;
+  $(id === "name" ? "edit-name" : id + "-summary").hidden = show;
+}
+
+function showOverrides() {
+  const preset = selectedPreset();
+  const duplicate = raw.some(item => item.id !== editingId && item.presetId === preset.id);
+  showField("host", !preset.defaultHost || preset.id === "local" || $("host").value !== preset.defaultHost);
+  showField("name", duplicate || !preset.defaultHost || !!$("name").value);
+  showField("models", !!$("models").value);
+}
+
+function savedHost(item, preset) {
+  // Older connections use host; the worker still honors both formats.
+  return item.hostOverride || item.host || preset.defaultHost;
 }
 
 function maskKey(key) {
@@ -294,7 +307,7 @@ function renderList() {
     title.textContent = item.label || preset.label;
     const meta = document.createElement("p");
     meta.className = "meta";
-    meta.textContent = item.hostOverride || preset.defaultHost || "—";
+    meta.textContent = savedHost(item, preset) || "—";
     info.append(title, meta);
     const icon = document.createElement("span");
     icon.className = "row-icon";
@@ -312,17 +325,19 @@ function renderList() {
     const edit = document.createElement("button");
     edit.type = "button";
     edit.textContent = strings.edit;
-    edit.addEventListener("click", () => startEdit(item.id));
+    edit.addEventListener("click", () => startEdit(item.id, edit));
     const remove = document.createElement("button");
     remove.type = "button";
     remove.className = "danger";
     remove.textContent = strings.remove;
-    remove.addEventListener("click", () => confirmRemove(item.id, actions, remove));
+    remove.addEventListener("click", () => confirmRemoval({
+      actions, add: $("add"), question: strings.confirmRemove, yes: strings.yes, no: strings.no,
+      remove: () => removeConnection(item.id),
+    }));
     actions.append(edit, remove);
     row.append(main, actions);
     if (item.id === justSavedId) {
       const wrap = document.createElement("div");
-      wrap.className = "saved-item";
       const ready = document.createElement("p");
       ready.className = "ready";
       ready.textContent = strings.ready;
@@ -334,40 +349,9 @@ function renderList() {
   }
 }
 
-function confirmRemove(id, actions, button) {
-  const strings = t();
-  button.hidden = true;
-  const ask = document.createElement("span");
-  ask.className = "hint";
-  ask.textContent = strings.confirmRemove;
-  const yes = document.createElement("button");
-  yes.type = "button";
-  yes.className = "danger";
-  yes.textContent = strings.yes;
-  yes.addEventListener("click", () => removeConnection(id));
-  const no = document.createElement("button");
-  no.type = "button";
-  no.textContent = strings.no;
-  no.addEventListener("click", () => renderList());
-  actions.append(ask, yes, no);
-  yes.focus();
-}
-
-function applyTheme(theme) {
-  const dark = theme === "dark" || (theme !== "light" && window.matchMedia("(prefers-color-scheme: dark)").matches);
-  document.documentElement.dataset.theme = dark ? "dark" : "light";
-}
-
-const pageParams = new URLSearchParams(location.search);
-if (pageParams.get("embed") === "1") document.body.classList.add("embed");
-applyTheme(pageParams.get("theme") || "system");
-
 async function load() {
-  const stored = globalThis.chrome?.storage?.local
-    ? await chrome.storage.local.get([STORAGE_KEY, "sidepanel_language", "sidepanel_theme"])
-    : {};
-  if (!pageParams.get("theme")) applyTheme(stored.sidepanel_theme);
-  language = stored.sidepanel_language === "zh-CN" ? "zh" : "en";
+  const stored = await chrome.storage.local.get(STORAGE_KEY);
+  language = document.documentElement.lang === "zh-CN" ? "zh" : "en";
   raw = Array.isArray(stored[STORAGE_KEY]) ? stored[STORAGE_KEY] : [];
   applyCopy();
   presetOptions();
@@ -379,20 +363,30 @@ function showEditor(show) {
   $("editor").hidden = !show;
   document.body.classList.toggle("editing", show);
   closePicker();
-  if (window.parent !== window) {
-    window.parent.postMessage({ type: "providers-editing", editing: show }, "*");
+  draftHosts.clear();
+  if (show) {
+    edits.open();
+    $("editor").scrollIntoView({ block: "nearest" });
+  } else {
+    edits.close();
+    $("key").value = "";
+    $("key").type = "password";
   }
-  if (show) $("editor").scrollIntoView({ block: "nearest" });
 }
 
 function clearErrors() {
-  for (const id of ["host-error", "key-error"]) {
-    const node = $(id);
+  for (const id of ["host", "key"]) {
+    const node = $(id + "-error");
     node.hidden = true;
     node.textContent = "";
+    $(id).removeAttribute("aria-invalid");
+    $(id).setAttribute("aria-describedby", id + "-hint");
   }
-  $("host").removeAttribute("aria-invalid");
-  $("key").removeAttribute("aria-invalid");
+  clearTestFeedback();
+}
+
+function clearTestFeedback() {
+  $("save").disabled = $("test").disabled = false;
   $("test-panel").hidden = true;
   $("status").hidden = true;
   $("results").hidden = true;
@@ -400,36 +394,38 @@ function clearErrors() {
 }
 
 function startAdd() {
+  editButton = null;
   editingId = null;
   $("form").reset();
   $("preset").value = PRESETS[0].id;
   $("host").value = PRESETS[0].defaultHost;
+  showOverrides();
   clearErrors();
   applyCopy();
   fillPresetHints();
-  setMore(false);
   showEditor(true);
   syncPicker();
   $("preset-button").focus();
 }
 
-function startEdit(id) {
+function startEdit(id, button) {
   const item = raw.find((entry) => entry.id === id);
   const preset = item && presetById(item.presetId);
   if (!item || !preset) return;
+  editButton = button;
   editingId = id;
   clearErrors();
   $("preset").value = preset.id;
-  $("name").value = item.label || "";
-  $("host").value = item.hostOverride || preset.defaultHost;
+  $("name").value = item.label === preset.label ? "" : item.label || "";
+  $("host").value = savedHost(item, preset);
   $("key").value = "";
   $("models").value = Array.isArray(item.modelIds) ? item.modelIds.join("\n") : "";
+  showOverrides();
   applyCopy();
   fillPresetHints();
   syncPicker();
-  setMore(Boolean($("name").value.trim() || $("models").value.trim()));
   showEditor(true);
-  ($("more-fields").hidden ? $("preset-button") : $("name")).focus();
+  $("preset-button").focus();
 }
 
 function draftFromForm() {
@@ -444,15 +440,12 @@ function draftFromForm() {
 
 function showFieldErrors(errors) {
   const strings = t();
-  const map = {
-    presetId: ["preset", strings.presetError],
-    host: ["host-error", errors.host === "Enter the base URL." ? strings.hostError : errors.host === "The URL needs to start with http:// or https://." ? strings.hostScheme : errors.host],
-    apiKey: ["key-error", strings.keyError],
-  };
   let first = null;
   if (errors.host) {
+    showField("host", true);
     $("host-error").hidden = false;
-    $("host-error").textContent = map.host[1];
+    $("host-error").textContent = errors.host === "Enter the base URL." ? strings.hostError
+      : errors.host === "The URL needs to start with http:// or https://." ? strings.hostScheme : errors.host;
     $("host").setAttribute("aria-invalid", "true");
     $("host").setAttribute("aria-describedby", "host-hint host-error");
     first = $("host");
@@ -461,6 +454,7 @@ function showFieldErrors(errors) {
     $("key-error").hidden = false;
     $("key-error").textContent = strings.keyError;
     $("key").setAttribute("aria-invalid", "true");
+    $("key").setAttribute("aria-describedby", "key-hint key-error");
     first ??= $("key");
   }
   first?.focus();
@@ -476,7 +470,7 @@ function setStatus(message, kind) {
 
 function currentRecord(apiKey) {
   const preset = selectedPreset();
-  const label = $("name").value.trim() || preset.storageLabel;
+  const label = $("name").value.trim() || preset.label;
   const host = hostForStorage(preset, $("host").value);
   const modelIds = parseModelIds($("models").value);
   return {
@@ -489,9 +483,10 @@ function currentRecord(apiKey) {
   };
 }
 
-async function persist(next) {
+async function persist(next, savedId = null) {
   await chrome.storage.local.set({ [STORAGE_KEY]: next });
   raw = next;
+  justSavedId = savedId;
   renderList();
 }
 
@@ -511,6 +506,7 @@ function resolvedKey() {
 }
 
 async function onTest() {
+  const revision = edits.revision;
   clearErrors();
   const errors = validateDraft(draftFromForm());
   if (Object.keys(errors).length) {
@@ -527,13 +523,12 @@ async function onTest() {
   } else if (key) {
     headers.Authorization = `Bearer ${key}`;
   }
-  busy = true;
-  applyCopy();
   $("save").disabled = true;
   $("test").disabled = true;
   try {
     const response = await fetch(url, { headers });
     const bodyText = await response.text();
+    if (revision !== edits.revision) return;
     let payload = {};
     try { payload = JSON.parse(bodyText); } catch { payload = {}; }
     if (!response.ok) {
@@ -541,9 +536,9 @@ async function onTest() {
       setStatus(`${response.status}: ${detail}`, "bad");
       return;
     }
-    const models = normalizeDiscoveredModels(payload, preset, $("name").value.trim() || preset.storageLabel, []);
+    const models = normalizeDiscoveredModels(payload, preset, $("name").value.trim() || preset.label, []);
     setStatus(models.length ? t().testOk : t().noModels, models.length ? "ok" : "bad");
-    if (!models.length) setMore(true);
+    if (!models.length) showField("models", true);
     const results = $("results");
     results.hidden = models.length === 0;
     results.replaceChildren();
@@ -553,7 +548,7 @@ async function onTest() {
       button.type = "button";
       button.textContent = `${t().use} ${model.modelId}`;
       button.addEventListener("click", () => {
-        setMore(true);
+        showField("models", true);
         const ids = parseModelIds(`${$("models").value}\n${model.modelId}`);
         $("models").value = ids.join("\n");
         $("models").focus();
@@ -562,48 +557,57 @@ async function onTest() {
       results.append(item);
     }
   } catch (error) {
-    setStatus(error instanceof Error ? error.message : String(error), "bad");
+    if (revision === edits.revision) setStatus(error instanceof Error ? error.message : String(error), "bad");
   } finally {
-    busy = false;
-    $("save").disabled = false;
-    $("test").disabled = false;
-    applyCopy();
+    if (revision === edits.revision) $("save").disabled = $("test").disabled = false;
   }
 }
 
-async function onSave(event) {
-  event.preventDefault();
-  clearErrors();
-  const errors = validateDraft(draftFromForm());
-  if (Object.keys(errors).length) {
-    showFieldErrors(errors);
-    return;
-  }
-  const key = resolvedKey();
-  const record = currentRecord(key);
-  justSavedId = record.id;
-  await persist([...raw.filter((item) => item.id !== record.id), record]);
-  editingId = null;
-  showEditor(false);
-  clearErrors();
-  $("saved-heading").tabIndex = -1;
-  $("saved-heading").focus();
-}
+const edits = draftEditor($("form"), {
+  cancel: onCancel,
+  clearFeedback: clearTestFeedback,
+  read: () => [$("preset").value, $("name").value, $("host").value, !!$("key").value, $("models").value],
+  valid(report) {
+    const errors = validateDraft(draftFromForm());
+    if (report) { clearErrors(); showFieldErrors(errors); }
+    return !Object.keys(errors).length;
+  },
+  async save() {
+    const record = currentRecord(resolvedKey());
+    await persist([...raw.filter(item => item.id !== record.id), record], record.id);
+    editingId = null;
+    showEditor(false);
+    $("saved-heading").tabIndex = -1;
+    $("saved-heading").focus();
+  },
+});
 
 function onCancel() {
   editingId = null;
   showEditor(false);
   clearErrors();
+  (editButton?.isConnected ? editButton : $("add")).focus();
 }
 
-$("more").addEventListener("click", () => setMore($("more-fields").hidden));
 $("add").addEventListener("click", startAdd);
+for (const id of ["name", "host", "models"]) {
+  $("edit-" + id).onclick = () => {
+    showField(id, true);
+    $(id).focus();
+  };
+}
 $("cancel").addEventListener("click", onCancel);
 $("test").addEventListener("click", () => void onTest());
-$("form").addEventListener("submit", (event) => void onSave(event));
+$("host").addEventListener("input", () => {
+  edits.invalidateFeedback();
+  if (!editingId) draftHosts.set($("preset").value, $("host").value);
+});
 $("preset").addEventListener("change", () => {
+  edits.invalidateFeedback();
   const preset = selectedPreset();
-  if (preset && !editingId) $("host").value = preset.defaultHost;
+  if (preset && !editingId) $("host").value = draftHosts.get(preset.id) ?? preset.defaultHost;
+  clearErrors();
+  showOverrides();
   fillPresetHints();
   syncPicker();
 });
@@ -615,22 +619,23 @@ $("preset-button").addEventListener("keydown", (event) => {
   if (event.key === "ArrowDown" || event.key === "ArrowUp") {
     event.preventDefault();
     if (!pickerOpen()) openPicker();
-    movePicker(event.key === "ArrowDown" ? 1 : -1);
-  } else if (event.key === "Escape") {
+    const active = $("preset-menu").querySelector(".is-active");
+    highlightPreset(event.key === "ArrowDown" ? active.nextElementSibling : active.previousElementSibling);
+  } else if (event.key === "Escape" && pickerOpen()) {
+    event.preventDefault();
+    event.stopPropagation();
+    closePicker();
+  } else if (event.key === "Tab") {
     closePicker();
   } else if (event.key === "Enter" || event.key === " ") {
     event.preventDefault();
-    if (pickerOpen()) closePicker();
+    if (pickerOpen()) choosePreset($("preset-menu").querySelector(".is-active"));
     else openPicker();
   }
 });
 $("preset-menu").addEventListener("click", (event) => {
   const item = event.target.closest("[data-value]");
-  if (!item) return;
-  $("preset").value = item.dataset.value;
-  $("preset").dispatchEvent(new Event("change", { bubbles: true }));
-  closePicker();
-  $("preset-button").focus();
+  if (item) choosePreset(item);
 });
 document.addEventListener("click", (event) => {
   if (!pickerOpen()) return;
@@ -642,11 +647,6 @@ $("toggle-key").addEventListener("click", () => {
   applyCopy();
   $("key").focus();
 });
-window.addEventListener("message", (event) => {
-  if (event.source !== window.parent) return;
-  if (!event.data || event.data.type !== "providers-add") return;
-  startAdd();
-});
 $("models").addEventListener("keydown", (event) => {
   if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
     event.preventDefault();
@@ -655,3 +655,6 @@ $("models").addEventListener("keydown", (event) => {
 });
 
 await load();
+const requestedProvider = new URLSearchParams(location.search).get("provider");
+if (requestedProvider === "new") startAdd();
+else if (requestedProvider) startEdit(requestedProvider);

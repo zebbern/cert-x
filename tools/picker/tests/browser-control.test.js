@@ -18,25 +18,38 @@ function fixture() {
     emit(name, value) { this.events[name]?.(value); }
     message(value) { this.emit("message", { data: JSON.stringify(value) }); }
   }
+  const alarms = new Set();
   const context = vm.createContext({ console, URL, Date, crypto: require("node:crypto").webcrypto, AbortSignal, AbortController,
     kiPolicyExternal: async (_name, _args, _signal, execute) => execute(), kiPolicyRecheck: async () => {},
     setTimeout(fn) { timers.set(++sequence, fn); return sequence; }, clearTimeout(id) { timers.delete(id); },
     WebSocket: Socket, fetch: (...args) => fetcher ? fetcher(...args) : Promise.resolve({ ok: true, json: async () => status }),
-    chrome: { alarms: { create() {} }, runtime: { id: "test", getManifest: () => ({ version: "1.0.0" }), getURL: file => "chrome-extension://test/" + file, onMessage: { addListener: fn => listeners.push(fn) } },
+    chrome: { alarms: { create: name => alarms.add(name), clear: name => alarms.delete(name) }, runtime: { id: "test", getManifest: () => ({ version: "1.0.0" }), getURL: file => "chrome-extension://test/" + file, onMessage: { addListener: fn => listeners.push(fn) } },
       storage: { local: { get: async () => ({ ...store }), set: async data => { if (failWrite) throw Error("storage unavailable"); Object.assign(store, data); } } } },
   });
   vm.runInContext(source, context);
   const client = new context.KiBrowserControl({ onToolCall: async (name, args) => { calls.push({ name, args }); return "done"; } });
   context.XB = client;
-  return { context, client, store, sockets, calls, timers, failWrite: () => failWrite = true, status: value => status = value, fetcher: value => fetcher = value,
+  return { context, client, store, sockets, calls, timers, alarms, failWrite: () => failWrite = true, status: value => status = value, fetcher: value => fetcher = value,
     request: (message, sender) => new Promise(resolve => listeners[0]({ type: "KI_BROWSER_CONTROL", ...message }, sender, resolve)),
     async connect() { await client.connect(url, true); sockets.at(-1).emit("open"); },
     async hello() { sockets.at(-1).message({ type: "hello_ack", payload: { daemonVersion: "2.0.24" } }); await flush(); },
   };
 }
+test("an unused controller leaves no recurring wakeup, including after an upgrade or disconnect", async () => {
+  const f = fixture();
+  f.alarms.add("webbridge-reconcile");
+  await f.client.start();
+  assert.equal(f.alarms.size, 0);
+  assert.equal(f.sockets.length, 0);
+  await f.connect();
+  assert.ok(f.alarms.has("webbridge-reconcile"));
+  await f.client.disconnect();
+  assert.equal(f.alarms.size, 0);
+});
 test("Connect enables desired connection; saved old intent alone does not authorize", async () => {
   const f = fixture(); f.store.ws_should_connect = true;
   await f.client.start(); assert.equal(f.sockets.length, 0);
+  assert.equal(f.alarms.size, 0);
   await assert.rejects(f.client.connect(url), /authorize/);
   await f.connect(); assert.equal(f.sockets.length, 1); assert.equal(f.store.ws_should_connect, true);
   assert.equal(f.client.isConnected(), false);

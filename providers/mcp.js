@@ -1,16 +1,18 @@
+import { confirmRemoval, draftEditor } from "./drafts.js";
+
 const KEY = "ki_mcp_servers";
 const $ = (id) => document.getElementById(id);
 const copy = {
   en: {
     heading: "Remote servers",
-    note: "Connect remote tools over HTTP.",
     add: "Add a server",
     empty: "No remote servers yet.",
     formAdd: "Add an MCP server",
     formEdit: "Edit MCP server",
-    name: "Name",
+    name: "Name (optional)",
+    setName: "Set name",
     url: "Server URL",
-    token: "Token",
+    token: "Token (optional)",
     tokenHint: "Paste the key only, without Bearer.",
     test: "Test connection",
     testing: "Testing…",
@@ -33,21 +35,20 @@ const copy = {
     no: "Keep",
     urlError: "Enter a URL that starts with http:// or https://.",
     saved: "Connected · available next message",
-    tools: (n) => (n === 1 ? "1 tool" : `${n} tools`),
     connected: (names) => `Connected · ${names.length} ${names.length === 1 ? "tool" : "tools"}`,
     none: "Connected, but the server published no tools.",
   },
   zh: {
     heading: "远程服务器",
-    note: "通过 HTTP 连接远程工具。",
     add: "添加服务器",
     empty: "还没有 MCP 服务器。",
     formAdd: "添加 MCP 服务器",
     formEdit: "编辑 MCP 服务器",
-    name: "名称",
+    name: "名称（可选）",
+    setName: "设置名称",
     url: "服务器地址",
-    token: "令牌",
-    tokenHint: "可选。只粘贴密钥本身，不要带 Bearer。欧盟地址只接受 postman.eu 的密钥；postman.com 的密钥请用 https://mcp.postman.com/minimal。",
+    token: "令牌（可选）",
+    tokenHint: "只粘贴密钥本身，不要带 Bearer。欧盟地址只接受 postman.eu 的密钥；postman.com 的密钥请用 https://mcp.postman.com/minimal。",
     test: "测试连接",
     testing: "测试中…",
     known: "可用的服务器",
@@ -69,7 +70,6 @@ const copy = {
     no: "保留",
     urlError: "请填写以 http:// 或 https:// 开头的地址。",
     saved: "已保存。下一条消息会带上这些工具。",
-    tools: (n) => (n === 1 ? "1 个工具" : `${n} 个工具`),
     connected: (names) => `已连上。工具：${names.join("、")}`,
     none: "已连上，但服务器没有发布工具。",
   },
@@ -83,10 +83,19 @@ const KNOWN = [
 let lang = "en";
 let servers = [];
 let editingId = null;
+let openedFrom;
 const t = () => copy[lang] || copy.en;
 
 function status(text, kind) {
   const node = $("mcp-status");
+  const url = $("mcp-url");
+  if (kind === "error" && text === t().urlError) {
+    url.setAttribute("aria-invalid", "true");
+    url.setAttribute("aria-describedby", node.id);
+  } else {
+    url.removeAttribute("aria-invalid");
+    url.removeAttribute("aria-describedby");
+  }
   node.textContent = text || "";
   node.classList.toggle("is-error", kind === "error");
   node.classList.toggle("is-ok", kind === "ok");
@@ -95,9 +104,9 @@ function status(text, kind) {
 function applyCopy() {
   const s = t();
   $("mcp-heading").textContent = s.heading;
-  $("mcp-note").textContent = s.note;
   $("mcp-add").textContent = s.add;
   $("mcp-label-name").textContent = s.name;
+  $("mcp-edit-name").textContent = s.setName;
   $("mcp-label-url").textContent = s.url;
   $("mcp-label-token").textContent = s.token;
   $("mcp-token-hint").textContent = s.tokenHint;
@@ -110,8 +119,8 @@ function applyCopy() {
 }
 
 async function persist(next) {
+  await chrome.storage.local.set({ [KEY]: next });
   servers = next;
-  await chrome.storage.local.set({ [KEY]: servers });
   render();
 }
 
@@ -141,10 +150,7 @@ function renderKnown() {
     button.addEventListener("click", () => {
       if (item.auth === "oauth") signIn(item.url, item.label);
       else {
-        openForm(null);
-        $("mcp-name").value = item.label;
-        $("mcp-url").value = item.url;
-        $("mcp-options").open = true;
+        openForm(null, item);
         $("mcp-token").focus();
       }
     });
@@ -188,117 +194,126 @@ function render() {
     edit.addEventListener("click", () => openForm(server.id));
     const remove = document.createElement("button");
     remove.type = "button";
+    remove.className = "danger";
     remove.textContent = s.remove;
-    remove.addEventListener("click", () => {
-      remove.hidden = true;
-      const ask = document.createElement("span");
-      ask.className = "hint";
-      ask.textContent = s.confirm;
-      const yes = document.createElement("button");
-      yes.type = "button";
-      yes.className = "danger";
-      yes.textContent = s.yes;
-      yes.addEventListener("click", () => persist(servers.filter((item) => item.id !== server.id)));
-      const no = document.createElement("button");
-      no.type = "button";
-      no.textContent = s.no;
-      no.addEventListener("click", () => render());
-      actions.append(ask, yes, no);
-    });
+    remove.addEventListener("click", () => confirmRemoval({
+      actions, add: $("mcp-add"), question: s.confirm, yes: s.yes, no: s.no,
+      remove: () => persist(servers.filter(item => item.id !== server.id)),
+    }));
     actions.append(edit, remove);
     row.append(main, actions);
     list.append(row);
   }
 }
 
-function openForm(id) {
+function openForm(id, preset) {
+  openedFrom = document.activeElement;
   const server = id ? servers.find((item) => item.id === id) : null;
   editingId = server ? server.id : null;
   $("mcp-form").hidden = false;
-  $("mcp-name").value = server?.label || "";
-  $("mcp-url").value = server?.url || "";
+  $("mcp-name").value = server?.label || preset?.label || "";
+  $("mcp-url").value = server?.url || preset?.url || "";
+  $("mcp-name").placeholder = serverHost();
+  $("mcp-name-field").hidden = !$("mcp-name").value;
+  $("mcp-edit-name").hidden = !!$("mcp-name").value;
+  // Connect already tests the URL and handles sign-in when requested.
+  $("mcp-test").hidden = !server;
+  $("mcp-signin").hidden = !server?.oauth;
   $("mcp-token").value = "";
-  $("mcp-options").open = false;
-  status("");
   applyCopy();
+  edits.open();
   $("mcp-url").focus();
   $("mcp-form").scrollIntoView({ block: "nearest" });
 }
 
-async function testServer() {
-  const s = t();
-  const url = $("mcp-url").value.trim();
-  if (!/^https?:\/\//i.test(url)) {
-    status(s.urlError, "error");
-    return;
-  }
-  const current = editingId ? servers.find((item) => item.id === editingId) : null;
-  const token = $("mcp-token").value || (current?.url === url ? current.token : "") || "";
-  $("mcp-test").disabled = true;
-  $("mcp-test").textContent = s.testing;
-  status("");
+$("mcp-edit-name").onclick = () => {
+  $("mcp-name-field").hidden = false;
+  $("mcp-edit-name").hidden = true;
+  $("mcp-name").focus();
+};
+function serverHost() {
   try {
-    const result = await chrome.runtime.sendMessage({ type: "KI_MCP", op: "test", server: { url, token } });
-    if (!result?.ok) status(result?.needsAuth ? s.needsAuth : result?.error || "Failed", "error");
-    else if (!result.tools?.length) status(s.none, "ok");
-    else status(s.connected(result.tools), "ok");
-  } catch (error) {
-    status(error instanceof Error ? error.message : String(error), "error");
-  } finally {
-    $("mcp-test").disabled = false;
-    $("mcp-test").textContent = s.test;
-  }
+    const value = $("mcp-url").value.trim();
+    return /^https?:\/\//i.test(value) ? new URL(value).host : "";
+  } catch { return ""; }
 }
 
-async function save(event) {
-  event.preventDefault();
-  const s = t();
-  const url = $("mcp-url").value.trim();
-  if (!/^https?:\/\//i.test(url)) {
-    status(s.urlError, "error");
-    return;
-  }
-  const current = editingId ? servers.find((item) => item.id === editingId) : null;
+$("mcp-url").oninput = () => {
+  $("mcp-name").placeholder = serverHost();
+  edits.invalidateFeedback();
+};
+
+async function checkServer({ save }) {
+  const revision = edits.revision;
+  const s = t(), url = $("mcp-url").value.trim(), host = serverHost();
+  if (!host) return status(s.urlError, "error");
+  const current = editingId ? servers.find(item => item.id === editingId) : null;
   const token = $("mcp-token").value || (current?.url === url ? current.token : "") || "";
-  const record = {
-    id: editingId || crypto.randomUUID().slice(0, 8),
-    label: $("mcp-name").value.trim() || new URL(url).host,
-    url,
-    token,
-    ...(current?.oauth && current.url === url ? { oauth: current.oauth } : {}),
-  };
-  $("mcp-save").disabled = true;
-  $("mcp-test").disabled = true;
+  const label = $("mcp-name").value.trim() || host;
+  const id = editingId;
+  $("mcp-save").disabled = $("mcp-test").disabled = true;
   status(s.testing);
+  let next;
   try {
     const result = await chrome.runtime.sendMessage({ type: "KI_MCP", op: "test", server: { url, token } });
-    if (result?.needsAuth) { await signIn(url, record.label); return; }
+    if (revision !== edits.revision) return;
+    if ($("mcp-form").hidden || id !== editingId || $("mcp-url").value.trim() !== url) {
+      status("");
+      return;
+    }
+    if (result?.needsAuth) {
+      $("mcp-signin").hidden = false;
+      if (save) await signIn(url, label);
+      else status(s.needsAuth, "error");
+      return;
+    }
     if (!result?.ok) throw Error(result?.error || "Connection failed");
-    const next = editingId ? servers.map((item) => (item.id === editingId ? record : item)) : [...servers, record];
-    await persist(next);
-    editingId = null;
-    $("mcp-form").hidden = true;
-    status(s.saved, "ok");
-  } catch (error) { status(error.message, "error"); }
-  finally { $("mcp-save").disabled = false; $("mcp-test").disabled = false; }
-
+    if (!save) return status(result.tools?.length ? s.connected(result.tools) : s.none, "ok");
+    const record = {
+      id: id || crypto.randomUUID().slice(0, 8), label, url, token,
+      ...(current?.oauth && current.url === url ? { oauth: current.oauth } : {}),
+    };
+    next = id ? servers.map(item => item.id === id ? record : item) : [...servers, record];
+  } catch (error) {
+    if (revision !== edits.revision) return;
+    // Some servers require sign-in without advertising it during discovery.
+    $("mcp-signin").hidden = false;
+    status(error.message, "error");
+    return;
+  } finally {
+    if (revision === edits.revision) {
+      if (!save) $("mcp-save").disabled = false;
+      $("mcp-test").disabled = false;
+      if (!$("mcp-form").hidden) $("mcp-test").hidden = false;
+    }
+  }
+  status("");
+  await persist(next);
+  closeForm();
+  status(s.saved, "ok");
 }
 
 async function load() {
-  const stored = await chrome.storage.local.get([KEY, "sidepanel_language"]);
-  lang = stored.sidepanel_language === "zh-CN" ? "zh" : "en";
+  const stored = await chrome.storage.local.get(KEY);
+  lang = document.documentElement.lang === "zh-CN" ? "zh" : "en";
   servers = Array.isArray(stored[KEY]) ? stored[KEY] : [];
   applyCopy();
   render();
 }
 
 $("mcp-add").addEventListener("click", () => openForm(null));
-$("mcp-cancel").addEventListener("click", () => {
+function closeForm(returnTo = $("mcp-add")) {
+  edits.close();
   editingId = null;
   $("mcp-form").hidden = true;
-  status("");
+  $("mcp-token").value = "";
+  returnTo.focus();
+}
+function cancelForm() {
+  closeForm(openedFrom?.isConnected ? openedFrom : $("mcp-add"));
   applyCopy();
-});
+}
+$("mcp-cancel").addEventListener("click", cancelForm);
 async function signIn(url, label) {
   const s = t();
   if (!/^https?:\/\//i.test(url || "")) {
@@ -321,8 +336,7 @@ async function signIn(url, label) {
     }
     const stored = await chrome.storage.local.get(KEY);
     servers = Array.isArray(stored[KEY]) ? stored[KEY] : [];
-    $("mcp-form").hidden = true;
-    editingId = null;
+    closeForm();
     render();
     status(s.signedIn, "ok");
   } catch (error) {
@@ -333,9 +347,22 @@ async function signIn(url, label) {
   }
 }
 
-$("mcp-test").addEventListener("click", () => testServer());
+$("mcp-test").addEventListener("click", () => checkServer({ save: false }));
 $("mcp-signin").addEventListener("click", () => signIn($("mcp-url").value.trim(), $("mcp-name").value.trim()));
-$("mcp-form").addEventListener("submit", save);
+const edits = draftEditor($("mcp-form"), {
+  cancel: cancelForm,
+  clearFeedback() {
+    $("mcp-save").disabled = $("mcp-test").disabled = false;
+    status("");
+  },
+  read: () => [$("mcp-url").value, $("mcp-name").value, !!$("mcp-token").value],
+  valid(report) {
+    const valid = !!serverHost();
+    if (!valid && report) { status(t().urlError, "error"); $("mcp-url").focus(); }
+    return valid;
+  },
+  save: () => checkServer({ save: true }),
+});
 await load();
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area === "local" && changes[KEY]) { servers = changes[KEY].newValue || []; render(); }

@@ -1,0 +1,28 @@
+#startup {
+  box-sizing: border-box;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: center;
+  color-scheme: light dark;
+  background: Canvas;
+  color: CanvasText;
+  font: 14px/1.5 system-ui, sans-serif;
+  padding: 20px;
+  text-align: center;
+  flex-direction: column;
+}
+#startup[role="status"], #startup:has(+main[inert]), #startup:has(+#root) {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+}
+#startup a {
+  border-radius: 8px;
+  background: CanvasText;
+  color: Canvas;
+  text-decoration: none;
+  padding: 6px 16px;
+}
+/* Do not cover a working panel if the independent startup script is absent. */
+body:has(#root:not(:empty)) #startup[role="status"] { display: none; }

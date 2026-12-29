@@ -60,18 +60,16 @@ body.embed .page {
 
 body.embed header { display: none; }
 body.embed .settings-nav { display: none; }
-body.embed #add { display: none; }
 body.embed .toolbar { margin: 0; }
 body.embed form { margin-top: 0; }
 body.editing #saved-bar,
 body.editing #saved,
 body.editing #fast-browse-bar,
-body.editing #fast-browse,
-body.editing #mcp { display: none; }
+body.editing #fast-browse { display: none; }
 
 #mcp { display: flex; flex-direction: column; gap: 8px; }
-#mcp-form { padding: 16px; display: flex; flex-direction: column; gap: 12px; }
-#mcp-form[hidden] { display: none !important; }
+#mcp-form { gap: 12px; }
+#mcp:has(#mcp-form:not([hidden])) :is(.quick-connect, #mcp-list, #mcp-add) { display: none; }
 #mcp-status:empty { display: none; }
 #mcp-status.is-error { color: var(--danger); }
 #mcp-status.is-ok { color: var(--ok); }
@@ -293,6 +291,32 @@ label,
   gap: 0;
 }
 
+.auto-setting {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 18px;
+  overflow-wrap: anywhere;
+}
+
+.auto-setting button {
+  flex: none;
+  height: auto;
+  min-width: 0;
+  padding: 2px 4px;
+  border-radius: 5px;
+  background: transparent;
+  font-size: 12px;
+  line-height: 18px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+#host-summary { margin-top: -10px; }
+
 input, select, textarea {
   border: 0.5px solid transparent;
   border-radius: 12px;
@@ -302,10 +326,6 @@ input, select, textarea {
   font-size: 14px;
   font-weight: 400;
   line-height: 20px;
-}
-
-select {
-  background-color: var(--fill);
 }
 
 select option {
@@ -424,31 +444,13 @@ select option {
   gap: 8px;
 }
 
-.more-toggle {
-  align-self: flex-start;
-  min-width: 0;
-  height: auto;
-  padding: 0;
-  background: transparent;
-  color: var(--muted);
-  font-size: 12px;
-  font-weight: 500;
-}
-
-.more-toggle:hover:not(:disabled),
-.more-toggle:focus-visible:not(:disabled) {
-  background: transparent;
-  color: var(--text);
-}
-
-#more-fields {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
 .picker-menu [role="option"]:hover {
   background: var(--fill-hover);
+}
+
+.picker-menu [role="option"].is-active {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
 }
 
 .picker-menu [role="option"].is-selected,
@@ -461,6 +463,8 @@ textarea {
   resize: vertical;
   line-height: 1.55;
 }
+
+#models { min-height: 44px; }
 
 @supports (field-sizing: content) {
   textarea {
@@ -515,13 +519,13 @@ textarea {
   justify-content: flex-start;
 }
 
-.settings-nav { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 24px; }
+.settings-nav { position: relative; display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 24px; }
 .settings-nav a { padding: 6px 10px; border-radius: 8px; color: var(--muted); text-decoration: none; }
-.settings-nav a[aria-current] { background: var(--fill); color: var(--text); }
+.settings-nav a:hover, .settings-nav a[aria-current] { background: var(--fill); color: var(--text); }
+.settings-nav a:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 #models-panel, #native-section, #browser-section, #permissions-section, #health-section { display: flex; flex-direction: column; gap: 16px; }
 .native-code { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; padding: 12px; border-radius: 8px; background: var(--fill); }
-#native-section .card { padding: 16px; }
-#browser-section .card { padding: 16px; }
+#native-section .card, #browser-section .card { padding: 16px; }
 #browser-status { margin: 4px 0; }
 #browser-controller, #browser-error { overflow-wrap: anywhere; }
 #browser-error { margin-top: 8px; }
@@ -539,6 +543,17 @@ textarea {
 .permission-preview { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 240px; overflow: auto; font-size: 12px; }
 #permissions-reset-confirm { max-width: min(420px, calc(100% - 32px)); color: var(--text); background: var(--menu); border: 1px solid var(--line); border-radius: 12px; padding: 20px; }
 #permissions-reset-confirm::backdrop { background: #0008; }
+.draft-confirm {
+  width: min(420px, calc(100% - 32px));
+  padding: 20px;
+  background: var(--menu);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.draft-confirm::backdrop { background: #0008; }
+.draft-confirm h2 { color: var(--text); font-size: 16px; font-weight: 600; }
+.draft-confirm .form-actions { justify-content: flex-end; }
 .import-row { display: flex; flex-direction: row; align-items: center; gap: 10px; margin: 8px 0; }
 .import-row input { width: auto; flex: none; accent-color: var(--text); }
 .import-row > span { min-width: 0; overflow-wrap: anywhere; }
@@ -567,12 +582,35 @@ textarea {
 .setup-details p { overflow-wrap: anywhere; }
 .section-link { color: var(--muted); font-size: 13px; text-decoration: none; }
 #native-copy-status { margin-left: 10px; font-size: 12px; color: var(--muted); }
-.server-form { padding: 16px; display: flex; flex-direction: column; gap: 14px; }
 #local-mcp { margin-top: 24px; display: flex; flex-direction: column; gap: 12px; }
 .empty-list { color: var(--muted); margin: 0; padding: 16px; }
 .quick-connect { margin: 4px 0 12px; }
 .quick-connect[open] { background: var(--card); border-radius: 12px; padding: 12px; }
-form details label { display: flex; flex-direction: column; gap: 6px; }
 
 .fast-browse-status { margin: 0; color: var(--text); font-size: 13px; line-height: 18px; }
 #fast-browse-hint a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+
+/* Keep the full value visible when a label and control cannot share the line. */
+@media (max-width: 460px) {
+  body:not(.embed) .page { padding-top: 12px; }
+  .settings-nav {
+    flex-wrap: nowrap; gap: 4px; padding: 4px; margin: 0 -4px 16px;
+    overflow-x: auto; scrollbar-width: thin; scroll-padding-inline: 4px;
+  }
+  .settings-nav a { flex: none; white-space: nowrap; }
+  .toolbar, .form-head, .auto-setting { flex-wrap: wrap; gap: 6px; }
+  .form-head button, .toolbar button { max-width: 100%; }
+  .permission-row:has(select) { flex-direction: column; align-items: stretch; gap: 6px; }
+  .permission-row select, .permission-group .toolbar select { width: 100%; max-width: none; }
+  #saved .row, #mcp-list .row, #local-list .row { flex-wrap: wrap; gap: 8px; }
+  :is(#saved, #mcp-list, #local-list) .row-main { flex-basis: 100%; }
+  :is(#saved, #mcp-list, #local-list) .row h3 { white-space: normal; overflow-wrap: anywhere; }
+  .draft-confirm .form-actions { flex-direction: column; align-items: stretch; }
+}
+
+/* At 150% panel zoom two buttons can consume the entire input row. */
+@media (max-width: 320px) {
+  .key-row:has(button + button) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .key-row:has(button + button) input { grid-column: 1 / -1; }
+  .context-settings select { padding-inline: 6px; }
+}

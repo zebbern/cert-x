@@ -26,8 +26,8 @@ test("destructured vars, for-of heads and !function wrappers count; strict and m
 test("the vendor bundle's four clashes are found, and the built bundles have none", async () => {
   assert.deepEqual(await names(read("tools/picker/original/background.js")), ["Ed", "Fd", "Rd", "XD"]);
   const built = read("background/background.js");
-  assert.deepEqual(await names(built), []);
+  assert.deepEqual(await names(built, "module"), []);
   assert.deepEqual(await names(read("chunks/sidepanel-CUbsl7eV.js"), "module"), []);
   // Undoing one rename brings back the clash behind BugStore run 2's "Class constructor Rd".
-  assert.deepEqual(await names(built.replace("var kiReadFileTool=class{name=`read_file`;", "var Rd=class{name=`read_file`;")), ["Rd"]);
+  assert.deepEqual(await names(built.replace("var kiReadFileTool=class{name=`read_file`;", "var Rd=class{name=`read_file`;"), "module"), ["Rd"]);
 });

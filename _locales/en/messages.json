@@ -1,10 +1,10 @@
 {
   "description": {
-    "message": "zebbern Browser Extension — for AI agents. AI can open pages, click, fill forms, extract info, and automate web tasks.",
+    "message": "Use cert-x in the side panel to open pages, fill forms, read information and automate browser tasks.",
     "description": "Extension description shown in Chrome Web Store and extension management page."
   },
   "actionTitle": {
-    "message": "Open zebbern",
+    "message": "Open cert-x",
     "description": "Toolbar icon tooltip."
   }
 }

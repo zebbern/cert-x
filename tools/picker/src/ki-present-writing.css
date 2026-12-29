@@ -1,0 +1,77 @@
+.ki-writing-document, .ki-writing-compare {
+  color: var(--wb-text); font: 14px/1.55 var(--wb-font); overflow-wrap: anywhere; min-width: 0;
+}
+.ki-writing-preview, .ki-writing-diff {
+  max-height: 36vh; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin;
+  white-space: pre-wrap; user-select: text; border-block: 1px solid var(--wb-line);
+}
+.ki-writing-preview { padding: 10px 0; }
+.ki-writing-status { font-size: 12px; color: var(--wb-mid); margin: 0; }
+.ki-writing-status:not(:empty) { margin-top: 6px; }
+.ki-writing-original summary { padding: 7px 0 2px; font-size: 13px; color: var(--wb-mid); cursor: pointer; }
+.ki-writing-original[open] summary { margin-bottom: 6px; }
+.ki-writing-document [role="alert"] { margin-top: 6px; font-size: 13px; color: var(--wb-error); }
+.ki-writing-actions, .ki-writing-key { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.ki-writing-actions { padding-top: 10px; }
+.ki-writing-actions button {
+  background: var(--wb-fill-1); color: var(--wb-text); border-radius: 8px; border: 0;
+  padding: 6px 10px; font: 13px/1.45 var(--wb-font); cursor: pointer;
+}
+.ki-writing-actions .ki-writing-primary { background: var(--wb-text); color: var(--wb-bg); font-weight: 600; }
+.ki-writing-actions button:hover:enabled { text-decoration: underline; }
+.ki-writing-actions button:disabled { opacity: .55; cursor: default; }
+.ki-writing-document :focus-visible, .ki-writing-compare :focus-visible { outline: 2px solid var(--wb-blue); outline-offset: 1px; }
+.ki-writing-editor {
+  position: fixed; inset: 0; box-sizing: border-box; margin: auto; color: var(--wb-text); background: var(--wb-bg);
+  width: min(720px, calc(100vw / var(--wb-zoom, 1) - 20px)); height: calc(94vh / var(--wb-zoom, 1));
+  border: 1px solid var(--wb-line); border-radius: 14px; padding: 14px; overflow: auto;
+}
+.ki-writing-editor[open] { display: flex; flex-direction: column; gap: 10px; }
+.ki-writing-editor::backdrop { background: #0008; }
+.ki-writing-editor h2 { font-size: 16px; line-height: 1.4; margin: 0; }
+.ki-writing-editor textarea {
+  display: block; box-sizing: border-box; resize: none; width: 100%; flex: 1 0 9em; min-width: 0;
+  background: var(--wb-fill-1); color: var(--wb-text); padding: 12px; border-radius: 8px;
+  border: 1px solid var(--wb-line); font: 15px/1.55 var(--wb-font); user-select: text;
+}
+.ki-writing-editor .ki-writing-actions { justify-content: flex-end; padding: 0; }
+.ki-writing-key { font-size: 12px; margin-bottom: 8px; }
+.ki-writing-key span { padding: 3px 7px; border-radius: 6px; }
+.ki-writing-key label { display: inline-flex; align-items: center; gap: 5px; margin-left: auto; cursor: pointer; }
+.ki-writing-key input { width: 14px; height: 14px; padding: 0; margin: 0; }
+.ki-writing-diff > [data-change] {
+  display: grid; grid-template-columns: 1rem minmax(0, 1fr); padding: 6px 8px; text-decoration: none;
+}
+.ki-writing-diff > [data-change] > span { font-weight: 700; user-select: none; }
+.ki-writing-compare [data-change="same"] { color: var(--wb-mid); }
+.ki-writing-compare [data-change="add"] { background: #2bad7625; }
+.ki-writing-compare [data-change="remove"] { background: #df536420; }
+.ki-writing-compare [data-change="add"] mark { background: #26985038; }
+.ki-writing-compare [data-change="remove"] mark { background: #e4474840; }
+.ki-writing-diff mark { color: inherit; border-radius: 2px; }
+.ki-writing-diff [data-current] { box-shadow: inset 3px 0 var(--wb-blue); }
+.ki-writing-diff .ki-review-choices { padding: 4px 0 8px; justify-content: flex-end; }
+.ki-review-choices button[aria-pressed=true] { background: var(--wb-text); color: var(--wb-bg); }
+.ki-review-nav { padding: 0 0 8px; font-size: 12px; }
+.ki-review-nav button { padding-block: 3px; }
+.ki-writing-proposal { color: var(--wb-text); font: 14px/1.5 var(--wb-font); overflow-wrap: anywhere; }
+.ki-writing-proposal p { font-size: 13px; margin: 6px 0; }
+.ki-writing-proposal [role=alert] { color: var(--wb-error); }
+.ki-writing-proposal [role=status], .ki-writing-versions [role=status] { color: var(--wb-mid); font-size: 12px; }
+.ki-writing-proposal .ki-writing-compare { max-height: none; }
+.ki-version-form input, .ki-writing-find input, .ki-writing-versions select {
+  min-width: 0; max-width: 100%; border-radius: 8px; border: 1px solid var(--wb-line); padding: 6px 8px;
+  background: var(--wb-bg); color: var(--wb-text); font: 14px/1.4 var(--wb-font);
+}
+.ki-version-form input, .ki-writing-find input { flex: 1 1 120px; }
+.ki-writing-find { display: grid; gap: 5px; min-width: 0; font-size: 13px; }
+.ki-writing-find .ki-writing-actions { justify-content: flex-start; }
+.ki-writing-find input::placeholder { color: var(--wb-mid); }
+.ki-writing-find .ki-writing-replace { max-height: 34vh; overflow: auto; }
+.ki-writing-editor .ki-writing-editor-title { justify-content: space-between; }
+.ki-writing-editor-title h2 { overflow-wrap: anywhere; }
+.ki-writing-marks { font-size: 13px; color: var(--wb-mid); }
+.ki-writing-marks button { padding-inline: 8px; }
+.ki-writing-versions .ki-writing-preview { flex: 1 0 5em; }
+.ki-writing-versions select { flex: none; width: 100%; }
+.ki-writing-versions { overflow-wrap: anywhere; }

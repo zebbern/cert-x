@@ -1,0 +1,88 @@
+.ki-data-table, .ki-data-chart {
+  min-width: 0; max-width: 100%; color: var(--wb-text); font: 13px/1.45 var(--wb-font);
+  font-variant-numeric: tabular-nums; overflow-wrap: anywhere;
+}
+.ki-data-controls, .ki-data-nav {
+  display: flex; align-items: center; gap: 8px;
+}
+.ki-data-controls { flex-wrap: wrap; }
+.ki-data-controls input, .ki-data-controls select, .ki-data-controls button, .ki-data-nav button {
+  border: 1px solid var(--wb-line); border-radius: 8px; min-width: 0; color: inherit;
+  font: inherit; padding: 6px 9px;
+}
+.ki-data-controls input {
+  flex: 1 1 8em; width: 100%; background: var(--wb-bg); user-select: text;
+}
+.ki-data-controls input::placeholder { color: var(--wb-mid); }
+.ki-data-controls select { max-width: min(10em, 45%); text-overflow: ellipsis; background: var(--wb-bg); }
+.ki-data-controls button, .ki-data-nav button {
+  background: var(--wb-fill-1); cursor: pointer;
+}
+.ki-data-controls button:hover:enabled, .ki-data-nav button:hover:enabled,
+.ki-data-grid th button:hover { background: var(--ki-hi); }
+.ki-data-controls button:disabled, .ki-data-nav button:disabled {
+  opacity: .55; cursor: default;
+}
+:is(.ki-data-chart,.ki-data-table) :is(input,select,button,summary,.ki-data-grid):focus-visible {
+  outline: 2px solid var(--wb-blue); outline-offset: 1px;
+}
+.ki-data-table .ki-data-grid th button:focus-visible { outline-offset: -2px; }
+.ki-data-count { margin: 5px 0; font-size: 12px; color: var(--wb-mid); }
+.ki-clear-cell {
+  display: block; margin-bottom: 6px; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  border: 0; border-radius: 6px; background: var(--ki-sel); color: inherit; font: inherit; padding: 4px 7px; cursor: pointer;
+}
+.ki-data-selection { margin-bottom: 6px; font-size: 12px; color: var(--wb-mid); }
+.ki-data-pages, .ki-data-mode { margin: 6px 0; color: var(--wb-mid); font-size: 12px; }
+.ki-data-mode { display: flex; align-items: center; gap: 6px; }
+.ki-data-mode select { font: inherit; border-radius: 6px; background: var(--wb-bg); color: var(--wb-text); border: 1px solid var(--wb-line); padding: 3px 6px; }
+.ki-data-grid {
+  width: 100%; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin;
+  border: 1px solid var(--wb-line); border-radius: 9px;
+  max-height: min(390px, calc(48vh / var(--wb-zoom, 1)));
+}
+.ki-data-grid table { width: 100%; border-collapse: separate; border-spacing: 0; text-align: start; font: inherit; }
+.ki-data-grid th {
+  position: sticky; top: 0; padding: 0; background: var(--ki-pop-bg);
+  border-bottom: 1px solid var(--wb-line); font-weight: 600;
+}
+.ki-data-grid th button {
+  display: flex; align-items: center; justify-content: space-between; text-align: start; gap: 6px;
+  min-width: max-content; width: 100%; background: transparent; padding: 7px 9px;
+  font: inherit; color: inherit; border: 0; cursor: pointer;
+}
+.ki-data-grid th button span:first-child { max-width: 17em; white-space: normal; }
+.ki-data-grid th button span:last-child { color: var(--wb-mid); }
+.ki-data-grid th[aria-sort] button span:last-child { color: var(--wb-blue); }
+.ki-data-grid td { padding: 7px 9px; vertical-align: top; white-space: pre-wrap; user-select: text; }
+.ki-data-grid td.number { text-align: right; }
+.ki-data-grid .ki-cell-filter {
+  display: inline; border: 0; padding: 0; background: none; color: inherit; font: inherit; text-align: inherit;
+  white-space: inherit; overflow-wrap: anywhere; cursor: pointer; user-select: text;
+}
+.ki-cell-filter:hover { text-decoration: underline; text-underline-offset: 2px; }
+.ki-cell-filter[aria-pressed=true], .ki-cell-filter mark { border-radius: 2px; background: var(--ki-sel); color: inherit; }
+.ki-cell-filter mark { background: #edb62d50; }
+.ki-data-grid input[type=checkbox] { width: 14px; height: 14px; margin: 0 7px 0 0; vertical-align: middle; cursor: pointer; accent-color: var(--wb-blue); }
+.ki-data-grid tr:has(input:checked) { background: var(--ki-sel); }
+.ki-data-grid tbody tr + tr td { border-top: 1px solid var(--wb-line-faint); }
+.ki-data-grid tbody tr:hover { background: var(--wb-fill-1); }
+.ki-data-table p { font-size: 13px; color: var(--wb-mid); text-align: center; margin: 10px 0; }
+.ki-data-chart {
+  --ki-series-0: #2270c4; --ki-series-1: #cc6612; --ki-series-2: #117a67;
+  --ki-series-3: #8751cd; --ki-series-4: #b73b75; --ki-series-5: #717c16;
+}
+.wb-stage[data-wb-theme=dark] .ki-data-chart {
+  --ki-series-0: #79b9ff; --ki-series-1: #ffb66c; --ki-series-2: #61dbc1;
+  --ki-series-3: #c4a2fa; --ki-series-4: #f795bd; --ki-series-5: #dad775;
+}
+.ki-data-chart > svg { display: block; width: 100%; height: 170px; cursor: crosshair; }
+.ki-data-chart > svg text { font: 11px var(--wb-font); fill: var(--wb-mid); }
+.ki-data-nav { justify-content: space-between; text-align: center; }
+.ki-data-nav button { flex: none; font-size: 16px; line-height: 1; padding: 6px 9px; }
+.ki-data-legend { margin: 9px 0; }
+.ki-data-legend > div { display: grid; grid-template-columns: 9px 1fr auto; align-items: baseline; gap: 8px; margin: 4px 0; }
+.ki-data-legend i { width: 9px; height: 9px; border-radius: 3px; }
+.ki-data-legend b { font-weight: 600; }
+.ki-data-chart summary { cursor: pointer; font-weight: 500; padding: 5px 0; }
+.ki-data-chart details[open] summary { margin-bottom: 5px; }

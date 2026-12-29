@@ -1,0 +1,32 @@
+const { test } = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs"), path = require("node:path");
+const inventory = require("../build-inventory.cjs");
+
+test("the inventory identifies built resources and excludes local state, project evidence and its own ID", () => {
+  const { files, duplicates, build, bytes } = inventory();
+  const names = files.map(item => item.name);
+  assert.ok(names.includes("manifest.json"));
+  assert.ok(names.includes("pages/startup.js"));
+  assert.ok(names.includes("providers/settings-directory.js"));
+  assert.ok(names.some(name => name.startsWith("chunks/sidepanel-")));
+  assert.ok(!names.some(name => /^(tools\/|providers\/ptk-connection|pages\/build\.json)|\.test\.[cm]?js$/.test(name)));
+  assert.deepEqual(build, JSON.parse(fs.readFileSync(path.resolve(__dirname, "../../../pages/build.json"), "utf8")));
+  assert.equal(bytes, files.reduce((n, file) => n + file.bytes, 0));
+  const unique = new Map(files.map(file => [file.sha256, file.bytes]));
+  const saved = duplicates.reduce((n, group) => n + group.extraBytes, 0);
+  assert.equal(bytes - saved, [...unique.values()].reduce((n, size) => n + size, 0));
+});
+
+test("changing a panel output changes its build ID without changing the manifest version", t => {
+  const read = fs.readFileSync;
+  const original = inventory().build;
+  t.mock.method(fs, "readFileSync", (file, ...args) => {
+    const bytes = read(file, ...args);
+    return /^sidepanel-.*\.js$/.test(path.basename(file)) ? Buffer.concat([bytes, Buffer.from(" ")]) : bytes;
+  });
+  const changed = inventory().build;
+  assert.notEqual(changed.id, original.id);
+  assert.equal(changed.version, original.version);
+  assert.deepEqual(inventory().build, changed);
+});

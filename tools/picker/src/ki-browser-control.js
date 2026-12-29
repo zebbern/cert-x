@@ -1,6 +1,7 @@
 // Endpoint authorization for the legacy WebBridge protocol. This is not
 // cryptographic agent authentication: the companion must implement that too.
 var KI_BROWSER_GRANT = "ki_browser_control_grant";
+var KI_BROWSER_ALARM = "webbridge-reconcile";
 function kiBrowserUrl(value = "ws://127.0.0.1:10086/ws") {
   let text = String(value).trim();
   if (!text) text = "ws://127.0.0.1:10086/ws";
@@ -32,11 +33,12 @@ var KiBrowserControl = class {
   permissionAbort = null;
   constructor(hooks) { Object.assign(this, hooks); }
   isConnected() { return this.state === "connected"; }
-  getServerUrl() { return this.currentUrl; }
-  isReconcileAlarm(alarm) { return alarm === "webbridge-reconcile"; }
+  status() { return { type: "DAEMON_STATUS", connected: this.isConnected() }; }
+  isReconcileAlarm(alarm) { return alarm === KI_BROWSER_ALARM; }
   async start() {
-    chrome.alarms.create("webbridge-reconcile", { periodInMinutes: .5 });
-    await this.reconcile();
+    // Older versions left a repeating alarm even without a controller.
+    await chrome.alarms.clear(KI_BROWSER_ALARM);
+    return this.reconcile();
   }
   async getDesired() {
     const data = await chrome.storage.local.get(["ws_should_connect", "local_url", KI_BROWSER_GRANT]);
@@ -67,7 +69,10 @@ var KiBrowserControl = class {
     ++this.epoch;
     this.revoked = true;
     this.teardown(); this.reason = ""; this.blocked = false;
-    await chrome.storage.local.set({ ws_should_connect: false, [KI_BROWSER_GRANT]: null });
+    await Promise.all([
+      chrome.storage.local.set({ ws_should_connect: false, [KI_BROWSER_GRANT]: null }),
+      chrome.alarms.clear(KI_BROWSER_ALARM),
+    ]);
   }
   async reconcile() {
     if (this.reconciling) return this.reconciling;
@@ -86,7 +91,10 @@ var KiBrowserControl = class {
     if (this.isConnected() && this.isLinkAlive()) { this.send({ type: "ping" }); return; }
     this.teardown();
     const id = await this.getClientId();
-    if (epoch === this.epoch) this.openSocket(url, id);
+    if (epoch !== this.epoch) return;
+    // Only an authorized connection needs a heartbeat before its 45s idle timeout.
+    chrome.alarms.create(KI_BROWSER_ALARM, { periodInMinutes: .5 });
+    this.openSocket(url, id);
   }
   async getClientId() {
     const data = await chrome.storage.local.get("ws_client_id");
@@ -95,10 +103,6 @@ var KiBrowserControl = class {
   }
   isLinkAlive() { return Date.now() - this.lastActivityAt <= 45000; }
   markActive() { this.lastActivityAt = Date.now(); }
-  async testConnection(url) {
-    if (kiBrowserUrl(url) === this.currentUrl && this.isConnected() && this.isLinkAlive()) return { ok: true };
-    return { ok: false, reason: "Use Browser control to authorize and verify the controller." };
-  }
   openSocket(url, clientId) {
     this.clearFastRetryTimer(); this.currentUrl = url; this.controller = null; this.reason = ""; this.verifying = false;
     this.setState("connecting");

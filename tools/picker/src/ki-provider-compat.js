@@ -1,9 +1,12 @@
-// MiMo V2.6 Flash can flood an agent with dependent/repeated calls before seeing
-// any tool feedback. Request one call at a time unless explicitly overridden.
-// This is a provider request option, not a rewrite of generated tool results.
+// Ordinary chat orders dependent reads locally, across provider formats.
+// Leave the older Flash compatibility option alone outside that catalog.
 function kiProviderToolOptions(request) {
-  if (request?.tools?.length && /^(?:xiaomi\/)?mimo-v2\.6-flash(?:-\d{8})?$/.test(request.model || '')
-      && request.parallel_tool_calls === undefined) request.parallel_tool_calls = false;
+  if (!request?.tools?.length || request.parallel_tool_calls !== undefined) return request;
+  if (!/^(?:xiaomi\/)?mimo-v2\.6-flash(?:-\d{8})?$/.test(request.model || '')) return request;
+  const normal = request.tools.some(({function:spec})=> spec &&
+    (spec.parameters?.properties?.afterUrl || (typeof kiCardDefinitions !== "undefined" &&
+      kiCardDefinitions.some(card => card.name === spec.name))));
+  if (!normal) request.parallel_tool_calls = false;
   return request;
 }
 

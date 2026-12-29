@@ -3,7 +3,12 @@
 .context-settings .context-saved-row { flex-wrap: wrap; }
 .context-settings .context-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .context-settings .context-saved-row .context-actions { margin-left: auto; }
-.context-settings .context-editor { gap: 18px; }
+.context-settings .context-editor { gap: 12px; }
+.context-settings .context-editor > h2 { color: var(--text); font-weight: 600; }
+.context-settings .context-editor > .context-details { border-top: 1px solid var(--line); padding-top: 4px; }
+.context-settings .context-editor > .context-details + .context-details { margin-top: -8px; }
+.context-settings .context-servers { margin-top: -6px; }
+.context-settings .context-servers .hint { margin: 0; }
 .context-settings .context-field, .context-settings .context-field > input,
 .context-settings .context-field > select, .context-settings .context-field > textarea { width: 100%; min-width: 0; }
 .context-settings .context-details { min-width: 0; }
@@ -14,15 +19,18 @@
 .context-settings .context-setting-row:last-child { border-bottom: 0; }
 .context-settings .context-setting-row > div:first-child, .context-settings .context-setting-row > span { min-width: 0; overflow-wrap: anywhere; }
 .context-settings .context-setting-row small { display: block; font-size: 11px; line-height: 16px; color: var(--muted); overflow-wrap: anywhere; }
-.context-settings .context-setting-row > select { flex: none; width: 145px; max-width: 48%; }
+.context-settings .context-setting-row > select { flex: none; width: min(196px, 50%); }
 .context-settings .context-setting-row > button { flex: none; }
 .context-settings .context-inline { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .context-settings .context-inline > input, .context-settings .context-inline > select { flex: 1 1 170px; min-width: 0; }
 .context-settings .context-pins:empty { display: none; }
 .context-settings .context-pins .context-setting-row { align-items: flex-start; }
 .context-settings .context-custom { margin-top: 8px; }
-.context-settings .context-footer { justify-content: flex-end; border-top: 1px solid var(--line); padding-top: 16px; }
-.context-settings .context-footer > :first-child:not(:last-child) { margin-right: auto; }
+.context-settings .context-footer {
+  justify-content: flex-end; border-top: 1px solid var(--line); padding: 10px 0;
+  position: sticky; bottom: 0; background: linear-gradient(var(--card), var(--card)), var(--bg);
+}
+.context-settings .context-footer > :first-child:nth-last-child(3) { margin-right: auto; }
 .context-settings .context-confirm { max-width: min(420px, calc(100% - 32px)); background: var(--menu); color: var(--text); border: 1px solid var(--line); border-radius: 12px; padding: 20px; }
 .context-settings .context-confirm::backdrop { background: #0008; }
 .context-settings .context-confirm .context-actions { justify-content: flex-end; }
@@ -32,7 +40,10 @@
 @media (max-width: 460px) {
   .context-settings .context-editor { padding: 12px; }
   .context-settings .context-saved-row { gap: 8px; }
+  .context-settings .context-saved-row .row-main { flex-basis: 9em; }
+  .context-settings .context-saved-row h3, .context-settings .context-saved-row .meta { white-space: normal; overflow-wrap: anywhere; }
   .context-settings .context-setting-row { gap: 8px; }
-  .context-settings .context-setting-row > select { width: 124px; font-size: 12px; }
+  .context-settings .context-setting-row:has(> select) { flex-direction: column; align-items: stretch; }
+  .context-settings .context-setting-row > select { width: 100%; }
   .context-settings .context-actions button { font-size: 12px; min-width: 0; }
 }

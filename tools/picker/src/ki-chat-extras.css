@@ -1,0 +1,58 @@
+.wb-stage .ki-chat-dialog {
+  position:fixed; inset:0; margin:auto; padding:20px; box-sizing:border-box;
+  width:min(460px,calc(100% - 24px)); max-height:calc(100dvh - 36px);
+  border:1px solid var(--wb-line); border-radius:16px; color:var(--wb-text);
+  background:var(--ki-pop-bg); box-shadow:var(--ki-pop-shadow); overflow:auto;
+  font:14px/1.5 var(--wb-font); overflow-wrap:anywhere;
+}
+.ki-chat-dialog::backdrop {background:#0006}
+.ki-chat-dialog h2 {font:600 17px/1.35 var(--wb-font);margin:0 32px 16px 0}
+.ki-chat-dialog p, .ki-chat-dialog small {display:block;color:var(--wb-mid);font-size:13px;margin:8px 0}
+.ki-chat-dialog [role=alert]{color:var(--wb-text);border-inline-start:2px solid #d87948;padding:0 8px}
+.ki-chat-dialog label {display:grid;gap:4px;margin-block:12px}
+.ki-chat-dialog :is(input,textarea,select) {
+  width:100%;min-width:0;box-sizing:border-box;border-radius:8px;border:1px solid var(--wb-line-strong);
+  background:var(--wb-bg);color:var(--wb-text);padding:8px;font:inherit;
+}
+.ki-chat-dialog textarea {resize:vertical}
+.ki-chat-dialog article {border-top:1px solid var(--wb-line);padding-block:12px}
+.ki-chat-dialog pre {font:inherit;white-space:pre-wrap;max-height:33vh;overflow:auto;margin:8px 0}
+.ki-chat-dialog details {margin-block:8px}
+.ki-chat-dialog summary{cursor:pointer}
+.ki-extra-actions,.ki-chat-limit {display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.ki-extra-actions input {flex:1}
+.ki-chat-dialog button,.ki-chat-reader>header button,.ki-chat-retry button,.ki-chat-limit button {
+  border:1px solid var(--wb-line);background:var(--wb-fill-1);color:var(--wb-text);border-radius:9px;
+  font:500 13px/1.45 var(--wb-font);padding:6px 10px;cursor:pointer;overflow-wrap:anywhere;
+}
+.ki-chat-dialog button:disabled {opacity:.45;cursor:default}
+.ki-chat-dialog button:enabled:hover,.ki-chat-reader>header button:hover,.ki-chat-retry button:hover{background:var(--ki-hi)}
+.ki-chat-dialog button.ki-extra-main:enabled {background:var(--wb-text);color:var(--wb-bg)}
+.ki-chat-dialog .ki-extra-close {position:absolute;right:12px;top:12px;font-size:18px;padding:1px 8px}
+.ki-chat-limit {margin:5px 10px;color:var(--wb-mid);font-size:12px;line-height:1.5}
+.ki-chat-limit span {min-width:0;flex:1}
+.ki-chat-limit button {padding:1px 6px}
+.ki-chat-retry {margin:6px 0;text-align:start}
+.ki-chat-retry button {max-width:100%}
+.wb-msg-user .wb-user-actions {display:flex;align-items:center;gap:3px;justify-content:flex-end}
+.wb-msg-user .ki-prompt-save {border:0;background:transparent;color:var(--wb-mid);cursor:pointer;display:inline-flex;padding:4px}
+.wb-msg-user .ki-prompt-save:hover {color:var(--wb-text)}
+@media(hover:hover){.wb-msg-user:not(:hover,:focus-within) .ki-prompt-save {opacity:0}}
+.wb-stage.ki-chat-reader {display:block;overflow-y:auto;height:100dvh;box-sizing:border-box;overscroll-behavior:contain;padding-bottom:48px}
+.ki-chat-reader>header {display:flex;align-items:center;gap:12px;position:sticky;top:0;background:var(--wb-bg);z-index:3;border-bottom:1px solid var(--wb-line);padding:12px max(12px,calc((100% - 1040px)/2))}
+.ki-chat-reader>header span {flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--wb-mid);font-size:13px}
+.ki-chat-reader>.wb-stream,.ki-chat-reader>p {width:100%;max-width:1060px;box-sizing:border-box;margin:20px auto;min-width:0;padding:0 18px}
+.ki-chat-reader .ki-chat-card {max-width:none}
+.ki-chat-reader .wb-stream-row {scroll-margin-top:70px}
+.ki-chat-reader>.ki-reading-return {
+  position:sticky;top:57px;z-index:2;background:var(--wb-bg);
+  max-width:1040px;margin:auto;border-bottom:1px solid var(--wb-line);
+}
+.ki-native-dialog {
+  padding: 7px 10px; margin-bottom: 6px; border-inline-start: 3px solid #d78b28;
+  background: var(--wb-fill-1); border-radius: 6px; color: var(--wb-text);
+  font: 500 13px/1.45 var(--wb-font); overflow-wrap:anywhere;
+}
+.ki-dialog-history {font:13px/1.5 var(--wb-font); color:var(--wb-mid);overflow-wrap:anywhere}
+.ki-dialog-history summary {cursor:pointer}
+.ki-dialog-history p {margin:5px 0 0 12px;white-space:pre-wrap}

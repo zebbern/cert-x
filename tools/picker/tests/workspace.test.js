@@ -24,6 +24,26 @@ function fixture() {
   vm.runInContext(source, context);
   return { context, data, files, host: value => host = value, request: (message, sender) => new Promise(resolve => listeners[0]({ type: "KI_WORKSPACE", ...message }, sender, resolve)) };
 }
+test("a capability name search is labelled and never presented as the entire catalog",async()=>{
+  const {context}=fixture();
+  const registry=["click","mouse_click",...Array.from({length:200},(_,i)=>"entry"+i),"read_page","list_tabs"];
+  context.kiPolicyInventory=async()=>({tools:registry.map(name=>({name,family:"browser"}))});
+  const check=async args=>JSON.parse((await context.kiProductTools()[0].resolveExecution(args).execute()).output);
+  const filter=await check({tool:"click"});
+  assert.deepEqual(filter.permissions.tools.map(item=>item.name),["click","mouse_click"]);
+  assert.equal(filter.permissions.filter,"click");
+  assert.equal(filter.permissions.toolCount,2);
+  assert.equal(filter.permissions.totalToolCount,registry.length);
+  assert.equal(filter.browserControl.optional,true);
+  assert.equal(filter.browserControl.connected,false);
+  const summary=await check({});
+  assert.deepEqual(summary.permissions.availableTools,registry);
+  assert.equal(summary.permissions.truncated,false);
+  const full=await check({detail:"full"});
+  assert.equal(full.permissions.tools.length,200);
+  assert.equal(full.permissions.truncated,true);
+});
+
 test("capabilities distinguish configured from ready, detect host upgrades and omit credentials", async () => {
   const f = fixture(); f.host({ version: 1, node: "v22", platform: "win32" });
   const health = await f.context.kiWorkspaceHealth();

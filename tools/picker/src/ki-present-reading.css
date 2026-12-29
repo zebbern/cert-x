@@ -1,0 +1,32 @@
+.ki-reading-sources, .ki-reading-aloud {
+  min-width: 0;
+  color: var(--wb-text);
+  font: 14px/1.5 var(--wb-font);
+  overflow-wrap: anywhere;
+}
+.ki-reading-sources p, .ki-reading-aloud p { margin: 0; }
+.ki-reading-sources ol { margin: 8px 0 0; padding-inline-start: 1.5em; list-style: decimal; }
+.ki-reading-sources li { padding: 6px 0; }
+.ki-reading-sources li + li { border-top: 1px solid var(--wb-line-faint); }
+.ki-reading-sources li::marker { color: var(--wb-mid); font-size: 12px; }
+.ki-reading-sources a, .ki-reading-sources li > span { display: block; font-size: 13px; margin-top: 3px; }
+.ki-reading-sources a { color: var(--wb-blue); text-decoration: none; }
+.ki-reading-sources a > bdi:first-child { text-decoration: underline; text-underline-offset: 2px; }
+.ki-reading-host { display: block; }
+.ki-reading-host, .ki-reading-note { color: var(--wb-mid); font-size: 12px; line-height: 1.45; }
+.ki-reading-aloud { display: grid; gap: 8px; }
+.ki-reading-text { white-space: pre-wrap; max-height: 9em; overflow-y: auto; user-select: text; }
+.ki-reading-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.ki-reading-aloud :is(button,select) {
+  min-width: 0; max-width: 100%; width: fit-content; height: auto;
+  border-radius: 8px; border: 1px solid var(--wb-line); cursor: pointer;
+  font: 13px/1.4 var(--wb-font); padding: 6px 9px; color: var(--wb-text); background: var(--wb-fill-1);
+}
+.ki-reading-aloud .ki-reading-voice { flex: 1 1 10em; text-overflow: ellipsis; }
+.ki-reading-aloud option { color: var(--wb-text); background: var(--wb-bg); }
+.ki-reading-aloud button:hover:enabled { background: var(--wb-line); }
+.ki-reading-aloud :disabled { opacity: .65; cursor: default; }
+.ki-reading-aloud [role=alert] { color: var(--wb-error); }
+.ki-reading-sources a:focus-visible, .ki-reading-aloud :focus-visible {
+  outline: 2px solid var(--wb-blue); outline-offset: 2px;
+}

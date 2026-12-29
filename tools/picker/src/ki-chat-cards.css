@@ -1,0 +1,37 @@
+.ki-chat-card {
+  box-sizing: border-box; width: 100%; min-width: 0; margin: 8px 0 12px;
+  background: var(--wb-bg); color: var(--wb-text); border: 1px solid var(--wb-line);
+  border-radius: 14px; padding: 14px; overflow-wrap: anywhere; font: 14px/1.5 var(--wb-font);
+}
+.ki-chat-card > header { display: flex; gap: 8px; justify-content: space-between; align-items: flex-start; }
+.ki-chat-card > header:not(:last-child) { margin-bottom: 12px; }
+.ki-chat-card h3 { font: 600 16px/1.35 var(--wb-font); margin: 3px 0 0; }
+.ki-card-type { font-size: 12px; font-weight: 500; color: var(--wb-mid); }
+.ki-card-fold { display: grid; place-items: center; flex: none; width: 30px; height: 30px; border: 0; background: transparent; color: var(--wb-mid); cursor: pointer; border-radius: 8px; }
+.ki-card-fold:hover, .ki-question label:hover { background: var(--wb-fill-1); }
+.ki-chat-card :is(button,a,input,summary,select):focus-visible { outline: 2px solid var(--wb-blue); outline-offset: 2px; }
+.ki-question fieldset { display: grid; min-width: 0; gap: 7px; margin: 0; padding: 0; border: none; }
+.ki-question label { display: flex; gap: 9px; align-items: center; padding: 9px 10px; border: 1px solid var(--wb-line); border-radius: 9px; cursor: pointer; }
+.ki-question label:has(:checked) { background: var(--ki-sel); border-color: var(--wb-blue); }
+.ki-question input[type=radio] { width: 14px; height: 14px; margin: 0; flex: none; accent-color: var(--wb-blue); }
+.ki-question input[type=text] { width: 100%; min-width: 0; box-sizing: border-box; padding: 10px; border: none; border-radius: 8px; background: var(--wb-fill-1); color: inherit; font: inherit; }
+.ki-question input::placeholder { color: var(--wb-mid); }
+.ki-question-actions { display: flex; justify-content: flex-end; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 5px; }
+.ki-question-actions span { color: var(--wb-mid); margin-right: auto; font-size: 12px; }
+.ki-question-actions button { padding: 7px 12px; background: transparent; color: inherit; font: 500 13px var(--wb-font); border-radius: 9px; border: 0; cursor: pointer; }
+.ki-question-actions button[type=submit] { background: var(--wb-text); color: var(--wb-bg); }
+.ki-question-actions button:disabled { cursor: default; opacity: .5; }
+.ki-question [role=alert] { color: var(--wb-error); }
+.ki-question fieldset + fieldset { margin-top: 12px; }
+.ki-question legend, .ki-question-result strong { display: block; color: var(--wb-text); font-weight: 600; margin: 0 0 6px; }
+.ki-question-other { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.ki-question-other:has(input[type=radio]) { padding-left: 11px; }
+.ki-question-other input[tabindex="-1"] { color: var(--wb-mid); }
+.ki-question-options { display: flex; flex-wrap: wrap; gap: 5px; margin: 2px 5px 7px; font: 12px/1.4 var(--wb-font); }
+.ki-question-options button { border: none; border-radius: 8px; padding: 6px 9px; color: var(--wb-text); background: var(--wb-fill-1); font: inherit; cursor: pointer; }
+.ki-question-options button:first-child { background: var(--wb-text); color: var(--wb-bg); }
+.ki-question-options button:focus-visible { outline: 2px solid var(--wb-blue); outline-offset: 1px; }
+.ki-question-options button:disabled { opacity: .5; cursor: default; }
+.ki-question-options span { align-self: center; color: var(--wb-mid); }
+.ki-question-result { margin: 0; color: var(--wb-mid); }
+@container wb-stage (width < 300px) { .ki-chat-card { padding: 10px; } }

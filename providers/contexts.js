@@ -1,3 +1,5 @@
+import { draftEditor } from "./drafts.js";
+
 const BUILTINS = new Set(["default", "research", "coding", "bugbounty"]);
 const clone = value => value == null ? value : JSON.parse(JSON.stringify(value));
 const modes = [["inherit", "Use global rule"], ["ask", "Always ask"], ["allow", "Allow"], ["disabled", "Disabled"]];
@@ -49,19 +51,32 @@ export async function initContexts(section) {
   }
   const workspaceMode = section === "workspaces";
   root.classList.add("context-settings");
-  let state, inventory = { groups: [], tools: [] }, models = [], modelError = "", draft = null, saving = false;
-  const title = workspaceMode ? "Workspaces" : "Profiles";
+  let state, inventory = { groups: [], tools: [] }, models = [], modelError = "", draft = null, saving = false, stopWatchingTabs;
+  const zh = document.documentElement.lang === "zh-CN";
+  const title = zh ? document.title : workspaceMode ? "Workspaces" : "Profiles";
+  const savedTitle = zh ? "已保存的" + title : "Saved " + title.toLowerCase();
+  const entity = workspaceMode ? (zh ? "工作区" : "workspace") : (zh ? "配置文件" : "profile");
+  const addTitle = (zh ? "新建" : "New ") + entity;
+  let openedFrom, loadingModels = true;
   const header = node("div", null, "toolbar"), list = node("div", null, "card list context-list");
   const editor = node("form", null, "card context-editor"), status = node("p", "", "hint context-status");
   editor.hidden = true; status.setAttribute("role", "status"); status.setAttribute("aria-live", "polite");
-  header.append(node("h2", title), button(workspaceMode ? "New workspace" : "New profile", () => open(), "primary"));
+  header.append(node("h2", document.body.classList.contains("embed") ? savedTitle : title),
+    button(addTitle, () => open(), "primary"));
   root.replaceChildren(header, list, editor, status);
   const message = (text, error = false) => { status.textContent = text; status.classList.toggle("error", error); };
 
-  async function load() {
-    state = await api("state");
-    renderList();
-  }
+  const edits = draftEditor(editor, {
+    cancel: close,
+    read: () => draft,
+    valid: report => report ? editor.reportValidity() : editor.checkValidity() && !!draft.name.trim(),
+    save: async () => {
+      state = workspaceMode ? await api("save_workspace", { workspace: draft }) : await api("save_profile", { profile: draft });
+      renderList();
+      close();
+      message("Saved · applies to the next message");
+    },
+  });
   function run(operation) {
     return async () => {
       if (saving) return;
@@ -73,9 +88,28 @@ export async function initContexts(section) {
   }
   function confirmAction(title, text, action) {
     const dialog = node("dialog", null, "context-confirm"), actions = node("div", null, "context-actions");
-    dialog.append(node("h2", title), node("p", text));
+    const error = node("p", null, "error");
+    error.setAttribute("role", "alert"); error.hidden = true;
+    dialog.setAttribute("aria-label", title);
+    dialog.append(node("h2", title), node("p", text), error);
     const cancel = button("Cancel", () => dialog.close());
-    const accept = button(title, run(async () => { await action(); dialog.close(); await load(); }), "primary");
+    const accept = button(title, async () => {
+      error.hidden = true;
+      accept.disabled = cancel.disabled = editor.inert = true;
+      dialog.setAttribute("aria-busy", "true");
+      try {
+        state = await action();
+        dialog.close(); renderList(); close();
+      } catch (failure) {
+        error.hidden = false;
+        error.textContent = failure.message;
+      } finally {
+        accept.disabled = cancel.disabled = editor.inert = false;
+        dialog.removeAttribute("aria-busy");
+        if (dialog.open) cancel.focus();
+      }
+    }, "primary");
+    dialog.oncancel = event => { if (accept.disabled) event.preventDefault(); };
     actions.append(cancel, accept); dialog.append(actions); root.append(dialog);
     dialog.addEventListener("close", () => dialog.remove(), { once: true }); dialog.showModal(); cancel.focus();
   }
@@ -90,12 +124,7 @@ export async function initContexts(section) {
       main.append(text);
       const actions = node("div", null, "context-actions");
       actions.append(button("Edit", () => open(item)));
-      if (!workspaceMode) actions.append(button("Duplicate", run(async () => {
-        const previous = new Set(state.profiles.map(profile => profile.id));
-        await api("duplicate_profile", { id: item.id }); await load();
-        const created = state.profiles.find(profile => !previous.has(profile.id));
-        if (created) open(created); else message("Profile duplicated. Choose it from the list.");
-      })));
+      if (!workspaceMode) actions.append(button("Duplicate", () => open(null, item)));
       row.append(main, actions); list.append(row);
     }
     if (!items.length) list.append(node("p", "No workspaces yet. Chats can stay outside a workspace.", "empty"));
@@ -108,10 +137,21 @@ export async function initContexts(section) {
     const wrapper = field("Preferred model", picker), notice = node("span", "", "hint"); wrapper.append(notice);
     const update = () => {
       notice.textContent = modelError || (picker.value === savedKey && missing ? "This model is unavailable. Choose another before sending a message." : "");
+      notice.hidden = !notice.textContent;
       notice.classList.toggle("error", !!notice.textContent);
     };
     picker.onchange = () => { const selected = picker.value ? JSON.parse(picker.value) : null; change(selected ? { connectionId: selected[0], modelId: selected[1] } : null); update(); };
     update(); return wrapper;
+  }
+  function preferredModelField() {
+    if (loadingModels) {
+      const pending = node("span", zh ? "正在加载模型…" : "Loading model choices…", "hint");
+      pending.setAttribute("role", "status");
+      pending.dataset.modelPending = "";
+      return pending;
+    }
+    return models.length || draft.model || modelError
+      ? modelEditor(draft.model, value => { draft.model = value; }) : document.createDocumentFragment();
   }
   function inheritedControl(container, property, factory, fallback) {
     if (!workspaceMode) { factory(container); return; }
@@ -143,20 +183,34 @@ export async function initContexts(section) {
     container.append(node("p", "Availability does not change approval rules. Job status and Stop remain available.", "hint"));
   }
   function mcpSettings(container) {
-    const picker = select([["all", "All configured servers"], ["selected", "Selected servers"]], draft.mcp == null ? "all" : "selected", "MCP connections");
-    const body = node("div", null, "context-custom"); container.append(picker, body);
+    // null means all for a profile and inherit for a workspace.
+    const label = zh ? "MCP 连接" : "MCP connections";
+    const choices = [["all", zh ? "所有服务器" : "All servers"], ["selected", zh ? "选定的服务器" : "Selected servers"]];
+    if (workspaceMode) choices.unshift(["inherit", zh ? "沿用配置文件" : "Profile default"]);
+    const mode = Array.isArray(draft.mcp) ? "selected" : workspaceMode && draft.mcp == null ? "inherit" : "all";
+    const picker = select(choices, mode, label);
+    const body = node("div", null, "context-servers");
+    container.append(field(label, picker), body);
+    let selected = Array.isArray(draft.mcp) ? draft.mcp : [];
     const render = () => {
-      body.replaceChildren(); body.hidden = draft.mcp == null; if (body.hidden) return;
+      body.replaceChildren(); body.hidden = picker.value !== "selected"; if (body.hidden) return;
       const groups = inventory.groups.filter(group => group.parent === "mcp");
-      for (const id of draft.mcp) if (!groups.some(group => group.id === id)) groups.push({ id, label: "Unavailable server" });
+      for (const id of selected) if (!groups.some(group => group.id === id)) groups.push({ id, label: "Unavailable server" });
       for (const group of groups) {
         const row = node("div", null, "context-setting-row");
-        row.append(node("span", group.label), toggle(group.label, draft.mcp.includes(group.id), enabled => { draft.mcp = enabled ? [...new Set([...draft.mcp, group.id])] : draft.mcp.filter(id => id !== group.id); }));
+        row.append(node("span", group.label), toggle(group.label, selected.includes(group.id), enabled => {
+          selected = enabled ? [...selected, group.id] : selected.filter(id => id !== group.id);
+          draft.mcp = selected;
+        }));
         body.append(row);
       }
       if (!groups.length) body.append(node("p", "No servers configured. Add one in MCP servers.", "hint"));
     };
-    picker.onchange = () => { draft.mcp = picker.value === "all" ? null : []; render(); }; render();
+    picker.onchange = () => {
+      draft.mcp = picker.value === "selected" ? selected : workspaceMode && picker.value === "all" ? "all" : null;
+      render();
+    };
+    render();
   }
   function permissionSettings(container) {
     draft.permissions ||= { groups: {}, tools: {} }; draft.permissions.groups ||= {}; draft.permissions.tools ||= {};
@@ -198,13 +252,36 @@ export async function initContexts(section) {
     };
     fileActions.append(file, button("Pin file", addFile));
     const tabPicker = select([["", "Choose an open page"]], "", "Page to pin"), tabActions = node("div", null, "context-inline");
-    let tabs = [];
+    let tabs = [], revision = 0;
     const refreshTabs = async () => {
+      const request = ++revision;
       try {
-        tabs = (await chrome.tabs.query({})).filter(tab => /^https?:\/\//i.test(tab.url || ""));
+        const next = await chrome.tabs.query({});
+        if (revision !== request) return;
+        const selected = tabs.find(tab => String(tab.id) === tabPicker.value);
+        tabs = next.filter(tab => /^https?:\/\//i.test(tab.url || ""));
         tabPicker.replaceChildren(node("option", "Choose an open page")); tabPicker.firstChild.value = "";
-        for (const tab of tabs) { const option = node("option", tab.title || tab.url); option.value = String(tab.id); tabPicker.append(option); }
-      } catch (error) { message(error.message, true); }
+        for (const tab of tabs) {
+          const option = node("option", tab.title || tab.url); option.value = String(tab.id);
+          option.selected = selected?.id === tab.id && selected.url === tab.url;
+          tabPicker.append(option);
+        }
+      } catch (error) { if (revision === request) message(error.message, true); }
+    };
+    const changed = (_id, info) => { if (info.url || info.title) void refreshTabs(); };
+    const stop = () => {
+      revision++;
+      chrome.tabs.onCreated.removeListener(refreshTabs);
+      chrome.tabs.onRemoved.removeListener(refreshTabs);
+      chrome.tabs.onUpdated.removeListener(changed);
+    };
+    stopWatchingTabs = stop;
+    container.ontoggle = () => {
+      if (!container.isConnected || !container.open) return stop();
+      chrome.tabs.onCreated.addListener(refreshTabs);
+      chrome.tabs.onRemoved.addListener(refreshTabs);
+      chrome.tabs.onUpdated.addListener(changed);
+      void refreshTabs();
     };
     tabActions.append(tabPicker, button("Pin page", () => {
       const tab = tabs.find(tab => String(tab.id) === tabPicker.value); if (!tab) return;
@@ -213,8 +290,8 @@ export async function initContexts(section) {
         draft.pins.push({ kind: "page", url: tab.url, title: tab.title || tab.url });
       }
       render();
-    }), button("Refresh", refreshTabs));
-    container.append(list, fileActions, tabActions, node("p", "References are shared. Contents are read only when needed.", "hint")); render(); void refreshTabs();
+    }));
+    container.append(list, fileActions, tabActions, node("p", "References are shared. Contents are read only when needed.", "hint")); render();
   }
   async function outputSettings(container, workspaceId) {
     const result = await chrome.runtime.sendMessage({ type: "KI_WORKSPACE", op: "outputs", workspaceId });
@@ -245,19 +322,40 @@ export async function initContexts(section) {
     }
     container.append(preview);
   }
-  function open(item) {
-    const profile = state.profiles.find(item => item.id === "default");
+  function open(item, duplicate) {
+    openedFrom = document.activeElement;
+    const profile = duplicate || state.profiles.find(item => item.id === "default");
     draft = clone(item || (workspaceMode ? { name: "", profileId: "default", folder: "", notes: "", pins: [], model: null, tools: null, mcp: null, permissions: null } : { ...profile, id: undefined, name: "", builtin: false }));
     editor.replaceChildren(); editor.hidden = false; list.hidden = true; header.hidden = true; message("");
     const name = input(draft.name); name.required = true; name.maxLength = 80; name.setAttribute("aria-label", "Name"); name.oninput = () => { draft.name = name.value; };
-    const heading = node("div", null, "form-head"); heading.append(node("h2", (item ? "Edit " : "New ") + (workspaceMode ? "workspace" : "profile")), button("Cancel", close));
-    editor.append(heading, field("Name", name));
+    if (duplicate) {
+      const suffix = " copy";
+      name.value = draft.name = duplicate.name.slice(0, name.maxLength - suffix.length) + suffix;
+    }
+    editor.append(node("h2", item ? (zh ? "编辑" : "Edit ") + entity : addTitle), field("Name", name));
     if (workspaceMode) {
       const profileSelect = select(state.profiles.map(profile => [profile.id, profile.name]), draft.profileId || "default", "Default profile");
       profileSelect.onchange = () => { draft.profileId = profileSelect.value; };
-      const folder = input(draft.folder, "Optional absolute folder path"); folder.maxLength = 4096; folder.oninput = () => { draft.folder = folder.value; };
+      editor.append(field("Default profile", profileSelect));
+    }
+    editor.append(preferredModelField());
+    mcpSettings(editor);
+    if (workspaceMode) {
+      const folder = input(draft.folder, "Optional absolute folder path"); folder.maxLength = 4096;
+      // Only suggest names on creation. Changing a saved folder never renames the workspace.
+      if (!item) name.placeholder = "Defaults to the working folder name";
+      folder.oninput = () => {
+        draft.folder = folder.value;
+        if (item) return;
+        const leaf = folder.value.trim().replace(/[\\/]+$/, "").split(/[\\/]/).pop();
+        const suggested = leaf && !/^(?:[A-Za-z]:|\.{1,2})$/.test(leaf) && leaf.length <= name.maxLength ? leaf : "";
+        name.placeholder = suggested || "Defaults to the working folder name";
+        name.required = !suggested;
+        draft.name = name.value.trim() || suggested;
+      };
+      if (!item) name.oninput = folder.oninput;
       const notes = node("textarea"); notes.value = draft.notes || ""; notes.rows = 5; notes.maxLength = 20000; notes.oninput = () => { draft.notes = notes.value; };
-      editor.append(field("Default profile", profileSelect), field("Working folder", folder), field("Shared notes", notes, "Project context, decisions, or testing instructions. Chat transcripts stay separate."));
+      editor.append(field("Working folder", folder), field("Shared notes", notes, "Shared across workspace chats. Transcripts stay separate."));
       const pins = disclosure("Pinned files & pages"); pinSettings(pins); editor.append(pins);
       const scope = disclosure("Testing scope");
       draft.dastScope ||= { origins: [], excludePaths: [] };
@@ -283,31 +381,10 @@ export async function initContexts(section) {
       const instructions = node("textarea"); instructions.value = draft.instructions || ""; instructions.rows = 6; instructions.maxLength = 12000; instructions.oninput = () => { draft.instructions = instructions.value; };
       editor.append(field("Instructions", instructions));
     }
-    const advanced = disclosure("Model, tools & permissions");
-    advanced.append(modelEditor(draft.model, value => { draft.model = value; }));
-    const tools = disclosure("Tools"); inheritedControl(tools, "tools", toolSettings, () => selectedProfile()?.tools || { groups: {}, tools: {} }); advanced.append(tools);
-    const mcp = disclosure("MCP connections");
-    // A workspace's null means inherit; explicit 'all' keeps all servers without
-    // copying credentials. The backend normalizes this selector independently.
-    if (workspaceMode) {
-      const picker = select([["inherit", "Use profile connections"], ["all", "All configured servers"], ["selected", "Selected servers"]], draft.mcp == null ? "inherit" : draft.mcp === "all" ? "all" : "selected", "MCP connections");
-      const body = node("div"); mcp.append(picker, body);
-      const render = () => {
-        body.replaceChildren(); body.hidden = !Array.isArray(draft.mcp);
-        if (!body.hidden) {
-          const groups = inventory.groups.filter(group => group.parent === "mcp");
-          for (const id of draft.mcp) if (!groups.some(group => group.id === id)) groups.push({ id, label: "Unavailable server" });
-          for (const group of groups) {
-            const row = node("div", null, "context-setting-row"); row.append(node("span", group.label), toggle(group.label, draft.mcp.includes(group.id), enabled => { draft.mcp = enabled ? [...new Set([...draft.mcp, group.id])] : draft.mcp.filter(id => id !== group.id); })); body.append(row);
-          }
-          if (!groups.length) body.append(node("p", "No servers configured. Add one in MCP servers.", "hint"));
-        }
-      };
-      picker.onchange = () => { draft.mcp = picker.value === "inherit" ? null : picker.value === "all" ? "all" : []; render(); }; render();
-    } else mcpSettings(mcp);
-    advanced.append(mcp);
-    const permissions = disclosure("Permission preferences"); inheritedControl(permissions, "permissions", permissionSettings, () => selectedProfile()?.permissions || { groups: {}, tools: {} }); advanced.append(permissions);
-    editor.append(advanced);
+    const tools = disclosure("Tools"), permissions = disclosure("Permission preferences");
+    inheritedControl(tools, "tools", toolSettings, () => selectedProfile()?.tools || { groups: {}, tools: {} });
+    inheritedControl(permissions, "permissions", permissionSettings, () => selectedProfile()?.permissions || { groups: {}, tools: {} });
+    editor.append(tools, permissions);
     if (workspaceMode && draft.id) {
       const outputs = disclosure("Workspace outputs"); let loaded = false;
       outputs.ontoggle = () => { if (outputs.open && !loaded) { loaded = true; outputSettings(outputs, draft.id).catch(error => { loaded = false; message(error.message, true); }); } };
@@ -315,29 +392,38 @@ export async function initContexts(section) {
     }
     const actions = node("div", null, "context-actions context-footer"), save = node("button", "Save", "primary"); save.type = "submit";
     if (item) {
-      if (!workspaceMode && BUILTINS.has(item.id)) actions.append(button("Reset profile", () => confirmAction("Reset profile", "Restore this built-in profile's original settings?", async () => { await api("reset_profile", { id: item.id }); close(); })));
-      else actions.append(button("Delete", () => confirmAction(workspaceMode ? "Delete workspace" : "Delete profile", workspaceMode ? "Chats, files, tabs and outputs will be kept." : "Workspaces using this profile switch to Default. Chats inherit their workspace profile or Default.", async () => { await api(workspaceMode ? "delete_workspace" : "delete_profile", { id: item.id }); close(); }), "danger"));
+      if (!workspaceMode && BUILTINS.has(item.id)) actions.append(button("Restore defaults", () => confirmAction("Restore built-in defaults", "Replace your saved changes and this draft with the original profile?", () => api("reset_profile", { id: item.id }))));
+      else actions.append(button("Delete", () => confirmAction(workspaceMode ? "Delete workspace" : "Delete profile", workspaceMode
+        ? (zh ? "工作区中的对话会保留在历史记录中，直到你删除它们。文件、标签页和输出也会保留。" : "Workspace chats will stay in History until you delete them. Files, tabs and outputs will be kept.")
+        : "Workspaces using this profile switch to Default. Chats inherit their workspace profile or Default.", () => api(workspaceMode ? "delete_workspace" : "delete_profile", { id: item.id })), "danger"));
     }
     actions.append(button("Cancel", close), save); editor.append(actions);
-    editor.onsubmit = event => {
-      event.preventDefault();
-      void run(async () => {
-        save.disabled = true; editor.inert = true;
-        try {
-          await api(workspaceMode ? "save_workspace" : "save_profile", workspaceMode ? { workspace: draft } : { profile: draft });
-          close(); await load(); message("Saved · applies to the next message");
-        } finally { save.disabled = false; editor.inert = false; }
-      })();
-    };
+    edits.open();
     name.focus();
   }
-  function close() { draft = null; editor.hidden = true; editor.replaceChildren(); list.hidden = false; header.hidden = false; }
-  const loaded = await Promise.allSettled([api("state"), chrome.runtime.sendMessage({ type: "KI_PERMISSIONS", op: "inventory" }), api("models")]);
+  function close() {
+    edits.close();
+    stopWatchingTabs?.();
+    draft = null;
+    editor.hidden = true;
+    editor.replaceChildren();
+    list.hidden = false;
+    header.hidden = false;
+    (openedFrom?.isConnected ? openedFrom : header.querySelector("button")).focus();
+  }
+  // Model discovery can involve remote providers. Populate just that field
+  // if an editor is still open, preserving its draft and keyboard focus.
+  void api("models").then(
+    rows => { models = rows || []; },
+    () => { modelError = "Models could not load. Existing preferences are preserved."; }
+  ).then(() => {
+    loadingModels = false;
+    if (draft) editor.querySelector("[data-model-pending]")?.replaceWith(preferredModelField());
+  });
+  const loaded = await Promise.allSettled([api("state"), chrome.runtime.sendMessage({ type: "KI_PERMISSIONS", op: "inventory" })]);
   if (loaded[0].status === "rejected") throw loaded[0].reason;
   state = loaded[0].value;
   if (loaded[1].status === "fulfilled" && loaded[1].value?.ok) inventory = loaded[1].value.result;
   else message("Tool settings could not load. Reopen settings to try again.", true);
-  if (loaded[2].status === "fulfilled") models = loaded[2].value || [];
-  else modelError = "Models could not load. Existing preferences are preserved.";
   renderList();
 }

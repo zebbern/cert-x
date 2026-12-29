@@ -66,7 +66,7 @@ async function kiWorkspaceCapture(meta, args, result, session) {
     await kiWorkspaceOutput(session, { name, kind: "download", data: data.body, encoding: data.encoding, mime: data.mimeType });
   }
 }
-async function kiWorkspaceHealth(query = "", profile = "main", session) {
+async function kiWorkspaceHealth(query = "", profile = "main", session, summary = false) {
   const taskContext = session && typeof kiContextResolve === "function" ? await kiContextResolve(session) : null;
   const owner = session ? kiWorkspaceOwner(session) : null;
   const scopedWorkspace = !!taskContext?.workspace?.dastScope?.origins?.length;
@@ -88,7 +88,8 @@ async function kiWorkspaceHealth(query = "", profile = "main", session) {
   const policy = kiPolicyClean(data[KI_POLICY_KEY]), inventory = await kiPolicyInventory();
   const configuredMcp = taskContext ? (await Promise.all([["remote", data.ki_mcp_servers || []], ["local", data.ki_native_settings?.servers || []]].flatMap(([transport, servers]) => servers.map(async server => ({ id: await kiPolicyServerGroup(server, transport), label: server.label || (transport === "local" ? server.command : new URL(server.url).host), transport }))))).filter(server => taskContext.mcp === null || taskContext.mcp.includes(server.id)) : [];
   const discovered = [...kiMcpCache.tools, ...kiNativeCache.tools];
-  const tools = inventory.tools.map(tool => {
+  const catalog = inventory.tools.filter(tool => profile === "main" || tool.name !== "agent");
+  const tools = catalog.map(tool => {
     const live = discovered.find(entry => entry.kiPolicyMeta?.id === tool.id);
     const parentEnabled = ![tool.family, tool.transport].includes("local") || data.ki_native_settings?.enabled === true;
     const globalRule = kiPolicyRule(tool, policy), rule = taskContext ? kiContextRule(tool, taskContext, globalRule) : globalRule;
@@ -106,7 +107,7 @@ async function kiWorkspaceHealth(query = "", profile = "main", session) {
     if (accountTools.has(tool.name) && !scopedWorkspace && !accountOwned) reasons.push("Account comparison needs target origins in a workspace.");
     return { reasons, name: tool.name, callName: live?.name || tool.name, group: tool.groupLabel || tool.family, rule, parentEnabled,
       available: parentEnabled && rule !== "disabled" && reasons.length === 0 };
-  }).filter(tool => (profile === "main" || tool.name !== "agent") && (!query || [tool.name, tool.callName].some(name => name.toLowerCase().includes(query.toLowerCase()))));
+  }).filter(tool => !query || [tool.name, tool.callName].some(name => name.toLowerCase().includes(query.toLowerCase())));
   const securityMeta = inventory.tools.find(tool => tool.name === "security_capabilities");
   const securityRule = securityMeta ? taskContext ? kiContextRule(securityMeta, taskContext, kiPolicyRule(securityMeta, policy)) : kiPolicyRule(securityMeta, policy) : "disabled";
   const selectedSecurityTool = query && /^security_|^ptk_/.test(query) ? tools.find(tool => tool.name === query || tool.callName === query) : null;
@@ -116,11 +117,14 @@ async function kiWorkspaceHealth(query = "", profile = "main", session) {
   return { ...(ptk ? { ptk } : {}), ...(security ? { security } : {}), ...(typeof kiTelemetrySummary === "function" ? { telemetry: kiTelemetrySummary() } : {}), ...(taskContext ? { task: { profile: { id: taskContext.profile.id, name: taskContext.profile.name }, workspace: taskContext.workspace ? { id: taskContext.workspace.id, name: taskContext.workspace.name } : null, folder: taskContext.folder, selectedMcp: taskContext.mcp, connections: configuredMcp, missingMcp: (taskContext.mcp || []).filter(id => !configuredMcp.some(server => server.id === id)), modelSource: taskContext.modelSource } } : {}), checkedAt: Date.now(), extensionVersion: chrome.runtime.getManifest().version,
     modelProviders: { configured: (data.sidepanel_connections || []).length, scope: "Custom providers only; built-in account models are not counted." },
     local: { enabled: data.ki_native_settings?.enabled === true, host },
-    browserControl: await XB.snapshot(),
+    browserControl: { ...await XB.snapshot(), optional:true, scope:"External controller only. Built-in tab tools work independently." },
     mcp: { remoteConfigured: (data.ki_mcp_servers || []).length, localConfigured: (data.ki_native_settings?.servers || []).length,
       discoveredTools: discovered.length, discoveryErrors: [...kiMcpCache.errors, ...kiNativeCache.errors].map(item => ({ label: item.label, error: item.error })), note: "Discovery reflects this worker's most recent agent turn; configured does not mean connected." },
     permissions: { mode: data.sidepanel_approval_mode || "approve_for_me", overrides: Object.keys(policy.groups).length + Object.keys(policy.tools).length,
-      toolCount: tools.length, truncated: tools.length > 200, tools: tools.slice(0, 200) } };
+      ...(query ? {filter:query, totalToolCount:catalog.length} : {}),
+      // The detail limit bounds verbose rows. Summaries count every entry
+      // before discarding the individual rules and reasons.
+      toolCount: tools.length, truncated: !summary && tools.length > 200, tools: summary ? tools : tools.slice(0, 200) } };
 }
 function kiWorkspaceAgentHealth(value, query, detail) {
   if (query || detail === "full") return value;
@@ -132,7 +136,11 @@ function kiWorkspaceAgentHealth(value, query, detail) {
 }
 function kiProductTools(profile = "main", session) {
   return [{ name: "get_capabilities", description: "Read extension setup, MCP discovery, tool rules and recent tool-failure telemetry. Pass tool:\"name\" for one tool's availability and reasons. Use to diagnose missing tools instead of guessing; does not run MCP tools or connect Browser control.", parameters: { type: "object", properties: { tool: { type: "string" }, detail: { type:"string", enum:["summary","full"], description:"Default summary lists available tool names; full includes all tool rules." } } },
-    kiPolicyMeta: { ...kiPolicyBrowserMeta("get_capabilities"), label: "Check capabilities", defaultAsk: false }, resolveExecution(args) { return { approvalRule: "allow", async execute() { const query=typeof args?.tool === "string" ? args.tool : ""; return { output: JSON.stringify(kiWorkspaceAgentHealth(await kiWorkspaceHealth(query, profile, session),query,args?.detail)) }; } }; } }];
+    kiPolicyMeta: { ...kiPolicyBrowserMeta("get_capabilities"), label: "Check capabilities", defaultAsk: false }, resolveExecution(args) { return { approvalRule: "allow", async execute() {
+      const query=typeof args?.tool === "string" ? args.tool.trim() : "";
+      const value=await kiWorkspaceHealth(query,profile,session,!query && args?.detail!=="full");
+      return { output:JSON.stringify(kiWorkspaceAgentHealth(value,query,args?.detail)) };
+    } }; } }];
 }
 async function kiWorkspaceJobs() {
   const observedAt = Date.now();

@@ -7,7 +7,8 @@ const assert = require('node:assert/strict');
 const { execFileSync } = require('node:child_process');
 const root = path.resolve(__dirname, '../../..');
 const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'cert-x-clean-build-'));
-const outputs = ['background/background.js', 'chunks/sidepanel-CUbsl7eV.js', 'assets/sidepanel-DD7JAQkM.css'];
+const outputs = ['background/background.js', 'chunks/sidepanel-CUbsl7eV.js', 'assets/sidepanel-DD7JAQkM.css',
+  'chunks/i18n-pVQL_Rp2.js', 'chunks/install-welcome-BXJMz4Wc.js', 'pages/build.json'];
 const hashes = base => Object.fromEntries(outputs.map(file => [file, crypto.createHash('sha256').update(fs.readFileSync(path.join(base, file))).digest('hex')]));
 try {
   const files = execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard', '-z'], { cwd: root, encoding: 'utf8', windowsHide: true }).split('\0').filter(Boolean);

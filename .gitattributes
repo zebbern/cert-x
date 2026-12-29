@@ -3,14 +3,16 @@
 /manifest.json text eol=lf
 /_locales/** text=auto eol=lf
 /assets/** text=auto eol=lf
-/background/** text=auto eol=lf
+# Minified build output: single lines run to 372,000 chars, so a text diff is
+# unreadable (the last rebuild alone was 2 MB). `git diff --text` shows one.
+/background/background.js text=auto eol=lf linguist-generated=true -diff
 /checkbox/** text=auto eol=lf
-/chunks/** text=auto eol=lf
-/content-scripts/** text=auto eol=lf
+/chunks/** text=auto eol=lf linguist-generated=true -diff
+/content-scripts/*.js text=auto eol=lf linguist-generated=true -diff
 /icon/** text=auto eol=lf
 /media/** text=auto eol=lf
 /pages/** text=auto eol=lf
 /providers/** text=auto eol=lf
 /security/** text=auto eol=lf
-/tools/picker/original/** text=auto eol=lf
+/tools/picker/original/** text=auto eol=lf linguist-generated=true -diff
 /tools/picker/src/** text=auto eol=lf

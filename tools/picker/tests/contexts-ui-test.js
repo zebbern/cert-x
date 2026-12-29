@@ -256,7 +256,7 @@ async function main() {
   request = await send("Native security tool discovery proof");
   const securityNames = request.tools.filter(tool => tool.function.name.startsWith("security_")).map(tool => tool.function.name).sort();
   assert.deepEqual(securityNames, ["security_capabilities","security_list_runs","security_start_scan","security_scan_status","security_stop_scan","security_get_findings","security_get_evidence","security_export_report","security_capture","security_list_requests","security_replay_request","security_macro","security_utility","security_clear_cookie_policy","security_import","security_export","security_candidates","security_evidence_package","security_api","security_browser","security_raw","security_oast","security_zap"].sort());
-  assert.ok(!securityNames.includes("security_capture_requests"), "Workspace-scoped request tools should not be advertised without target origins");
+  assert.ok(!securityNames.includes("security_targeted_capture"), "Workspace-scoped request tools should not be advertised without target origins");
   assert.ok(!request.tools.some(tool => tool.function.name.startsWith("ptk_")), "Legacy aliases are callable but not duplicated in model schemas");
   assert.ok(request.tools.find(tool => tool.function.name === "security_start_scan").function.parameters.required.includes("tabId"));
   assert.match(JSON.stringify(request.messages), /security-testing/, "Built-in testing skill is discoverable by the agent");

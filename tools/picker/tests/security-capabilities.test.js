@@ -52,11 +52,11 @@ test('agent registry omits specialist tools whose prerequisites are absent and r
  context.kiDastToolDefs=()=>[{name:'ptk_capture_requests',description:'capture',parameters:{type:'object',properties:{}}}];
  context.kiAuthzToolDefs=()=>[{name:'ptk_list_accounts',description:'accounts',parameters:{type:'object',properties:{}}}];
  let names=context.kiSecurityToolDefs('chat').map(tool=>tool.name);
- for(const name of ['security_raw','security_oast','security_zap','security_browser','security_capture_requests','security_list_accounts'])assert.ok(!names.includes(name),name);
+ for(const name of ['security_raw','security_oast','security_zap','security_browser','security_targeted_capture','security_list_accounts'])assert.ok(!names.includes(name),name);
  assert.ok(names.includes('security_start_scan'));
  context.kiNativeCache.enabled=true;context.kiContextFor=()=>({tools:{groups:{ptk:true},tools:{}},workspace:{dastScope:{origins:['https://fixture.test']}}});
  names=context.kiSecurityToolDefs('chat').map(tool=>tool.name);
- for(const name of ['security_raw','security_capture_requests','security_list_accounts'])assert.ok(names.includes(name),name);
+ for(const name of ['security_raw','security_targeted_capture','security_list_accounts'])assert.ok(names.includes(name),name);
 });
 test('selected-page inventory lists scoped routes and form methods without copying input or query values',async()=>{
  const f=await fixture();let selection;

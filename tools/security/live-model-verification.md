@@ -1,30 +1,12 @@
 # Live model verification
 
-## Command detection and in-chat report completion — 2026-10-22
+## Recorded 2026-10-22 runs
 
-The next actual MiMo run, `9ad4c72b-6210-41b1-b7b4-49183c804d32`, detected the repaired command probe on DVWA's `ip` form field, used the new `security_scan_status` queue wait, exported 43,895 bytes and finished the original chat with `finish_reason:stop`. It used 33 provider requests and 1115 final output tokens under a 4096-token allowance. There were no mid-run user prompts, budget reminders or separate report-generation calls. The model itself browsed/submitted the forms and called the scanner; only workspace/provider initialization was scripted.
-
-The run hit 240 requests and reported 18 budget skips (`incomplete`). Retained evidence contains 13 raw alerts: 9 XSS, 2 SQL, 1 command and 1 redirect. The raw narrative has an XSS count typo and calls unselected analysis engines unconfigured; the verifier preserves those issues. Exact per-module counts/selected-engine metadata were added to tool results afterward and have contract coverage. This is verified autonomous report completion, not a claim that every sentence of model prose is correct.
-
-Private artifacts: `dvwa-live-2026-10-22T20-17-02-247Z.json`, `.md`, `.command-verified.json` and `dvwa-2026-10-22T20-17-02-247Z-cert-x-security-9ad4c72b-6210-41b1-b7b4-49183c804d32.md` under `%LOCALAPPDATA%/cert-x/verification`. The native export SHA-256 is `51405d73e3e0b1ec80ec8fd89d0e08fcd974d3d707d589e0550f9cc821f4cf52`. `command-report-live-verify.cjs` passes 10 functional checks, including the actual repaired POST/HTTP 200 response and no follow-up. Cumulative conservative OpenRouter accounting reached $0.4214516734; use the latest retained accounting value for any later bounded live run.
-
-The command miss was caused by a dangling terminal pipe in the supplied payload. Local WSL syntax/engine tests and paired public computed-marker tests distinguish broken, repaired, safely quoted and reflected controls. The focused public checks used 9 requests total; the repaired legacy finding in the live run is separate evidence from those two added marker checks. See the latest section of `security/advanced-verification.md` for the declared PTK differential and remaining scope limits.
-
-## Public DVWA investigation — 2026-10-22
-
-Actual `xiaomi/mimo-v2.6-flash` calls exercised reflected-XSS, SQLi and command-input forms on `https://pentest-ground.com:4280` while one native DAST run remained active. Run `6737e02b-4771-4551-8f81-1361ad62fa0e` completed 184 probes/eight baselines, with 184/184 tasks and no skips/errors. Eleven raw alerts form two candidate groups (nine XSS variants, two SQL-error variants); command testing returned none. The SQL baseline had a missing `dvwa.users` table, so no extraction was established. The actual agent requested and completed a 38,535-byte Markdown export.
-
-The investigation was guided by the target/module task and explicit per-request budget reminders, with no scripted browser action or scan. It used 36 live inference requests under a 40-request ceiling. The narrative response hit the 1,200-token test ceiling; a separate same-model report-only request completed the concise narrative from retained tool evidence. This is not an uninterrupted successful chat turn: original `modelFinished` remains false and the verifier records the continuation explicitly. No additional scan was used to complete the report.
-
-Artifacts in `%LOCALAPPDATA%/cert-x/verification`: `dvwa-live-2026-10-22T19-09-04-186Z.json`, `.complete.md`, `.report-completion.json`, `.verified.json`, and `dvwa-2026-10-22T19-09-04-186Z-cert-x-security-6737e02b-4771-4551-8f81-1361ad62fa0e.md`. The full export hashes to `15a2b49d95617b7a575596968a844d76cd9746a7bb4a823827abf5aaa82ed4d7`. The verifier's 13 composed-outcome checks passed, including actual inputs on all three routes, non-header findings, complete queued work, ownership, report uncertainty and bounds.
-
-Earlier failed attempts are retained under `18-52-32-468Z`, `19-00-23-017Z`, and `19-04-00-805Z`. They exposed tool-call flooding, missing module-selection schemas, a 119 KB generic capability security payload, and a 24-turn limit too short for the serialized browser workflow. Product changes request non-parallel tool calls for MiMo Flash unless explicitly overridden, advertise/validate module arrays before admission, and return compact capabilities from both discovery paths. The same model sometimes used page-condition waits for scanner JSON; the skill now distinguishes them. Cache-aware accounting uses observed cached-token counts and catalog pricing, retaining the greater of computed cost and the provider bill. Cumulative conservative usage including the historical prior was $0.3976648558 against the unchanged $0.50 ceiling.
-
-See `security/advanced-verification.md` for limitations and the exact preserved methodology changes. These live results do not establish exhaustive DVWA coverage, independent exploitation, or parity with an unmodified PTK run.
+The 2026-10-22 command-detection run (`9ad4c72b-6210-41b1-b7b4-49183c804d32`, in-chat report completion) and the public DVWA investigation run (`6737e02b-4771-4551-8f81-1361ad62fa0e`) are recorded in full — evidence, budgets, artifacts, verifier checks, limitations and preserved methodology changes — in [security/advanced-verification.md](../../security/advanced-verification.md). Use the latest retained accounting value from that record for any later bounded live run. These live results do not establish exhaustive DVWA coverage, independent exploitation, or parity with an unmodified PTK run.
 
 ## Latest acquisition follow-up
 
-The final run passed all 23 checks: 11 requests, 2,253 completion tokens, 105.213 seconds, and $0.0076673744 reported cost. Conservative cumulative accounting was $0.28863408. Evidence is retained as `cert-x-live-model-results.acquisition-passing.json` in the private verification directory.
+The final acquisition run passed all 23 checks; its requests, tokens, duration, cost and evidence file are recorded in [security/advanced-verification.md](../../security/advanced-verification.md). Its conservative cumulative accounting was $0.28863408.
 
 The preceding run exposed explicit empty-page rejection and canonical input mutation failure. Those were fixed; a new verifier assertion proves `q` changed rather than a literal `param:q` parameter being added. The terminal-job check now compares the returned job and execution-run references, because a job ID can be recovered from the execution handle. Prior evidence remains `cert-x-live-model-results.acquisition-first.json`.
 

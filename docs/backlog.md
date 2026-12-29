@@ -2,9 +2,10 @@
 
 Ordered by expected value, not by age.
 
-1. **Parallel subagents** — a batch of subagents runs one after another (about
-   54 of 60 minutes in BugStore run 2). Cause, plan, the safety fixes it needs
-   (graph writes done 2026-10-28), and tests: `docs/handoff-parallel-subagents.md`.
+1. **Parallel subagents** — a batch of subagents runs one after another.
+   Cause, measurements, remaining plan, and tests:
+   `docs/handoff-parallel-subagents.md`; the graph-write fix it needed is
+   closed below (2026-10-28).
 2. **Fast mode, steps 3-4** (plan agreed 2026-10-26; step 1, the highlight and
    ref guard, and step 2, `browse(goal)`, are done): step 3 ranks and flags
    tool results with TypeSafe (`graph_digest` frontier, batch probe triage,
@@ -16,7 +17,22 @@ Ordered by expected value, not by age.
    read. Adoption, measured 2026-10-26 with the [Fast browse] prompt line and
    the snapshot hint: mimo-v2.6-pro chose `browse` in 9 of 14 tasks (median
    10.1 s vs 24.9 s with it off); Sonnet 5.5 in only 2 of 14 (it batches
-   fills itself; about 9 s either way).
+   fills itself; about 9 s either way). Before the prompt line and hint
+   existed, the measured models kept driving pages click by click and never
+   called `browse`. Decision latency: a TypeSafe key runs Jev, about 200 ms
+   per decision; OpenRouter runs Gemini 3.1 Flash Lite, about 0.7 s.
+   Re-measured 2026-12-29 on `fcc3e12`, after the browse description lost one
+   sentence that the `values` parameter repeats
+   (`node tools/picker/tests/browse-ab.cjs --model=xiaomi/mimo-v2.6-pro`, one
+   run, both modes, seven fixtures): 7/7 done either way, browse used in 3 of
+   the 7 tasks that offered it, median 9.6 s on against 10.8 s off, 74
+   chat-model requests. Three more runs the same day, 28 offered tasks in all:
+   browse used in 10 of 28 (3, 3, 1 and 3 of 7), every task done either way,
+   and ON no longer faster than OFF (medians 8.6 to 13.3 s against 10.4 to
+   12.2 s; OFF was 24.9 s in October). The sentence was restored, so the
+   description is the one that measured 9 of 14; whether adoption returns
+   with it is untested, and the faster OFF mode shows the model or the rest
+   of the extension moved since October too.
 4. **Failed subagents keep no partial work**: the failure envelope carries
    none of it; only what the subagent wrote with `graph_write` survives.
 5. **Untested features** (found 2026-10-29 while sorting unused test scripts):
@@ -60,6 +76,12 @@ Ordered by expected value, not by age.
     them even when they fail; default them to the OS temp directory with an
     opt-in refresh (as `cdp-screenshot.browser.cjs` now does) so they can join
     the runner. `collection-combinations.json` is stale against its generator.
+13. **IAST browser check**: `tools/security/tests/iast.browser.cjs:46` waits
+    30 s for `.wb-settings-back` after the attach phase and fails, on `main`
+    as of 2026-12-29. `chat-cards.browser.cjs` and
+    `writing-retention.browser.cjs` fail inside the full sequential run but
+    pass alone. `passage-ui.browser.cjs` used `path` before declaring it and
+    never ran; fixed 2026-12-29 and passing.
 
 Closed 2026-10-29: the unit suite hung on a machine without Chromium build
 1234, which 88 test files hard-coded (a Playwright update had replaced it), and
@@ -71,6 +93,22 @@ missing browser fails in about 1 s instead of hanging. The build the test
 Playwright module ships with (1212, Chromium 146) is too old: on it the macro
 and port-probe checks fail and the CSP check timed out; 1248 (Chromium 156)
 passes them.
+
+Closed 2026-12-29: on this machine the suite ran 856 passed and 38 failed of
+896. 35 failures were three files with no Chromium build installed, and 2 were
+the parity tests, whose pinned reference (`../insp/pentestkit-10.0.0-release`)
+was gone; both are provisioned now (the reference is upstream branch
+`10.0.0-release` at commit `f3e5bb9aa0`, see
+`tools/security/reference/README.md`) and the full run is 941 passed, 0
+failed, 2 skipped (tests that need the managed browser runtime). The last
+failure was real: `killTree` stamped the shell's death at the `kill()` call,
+while a shell thread inside CreateProcess finishes 1–3 ms later, so the sweep
+refused that last child as not created while its parent lived and left it
+running — 4 orphans in 200 cancels through the host, 5 in 300 in a replay.
+The stamp is now the exit event: 0 in 300. The same day every tool
+description went back within two sentences (standing prompt 12,995 to 12,486
+characters), and AGENTS.md gained a map of the tree and a vocabulary that
+`tools/picker/tests/naming.test.js` enforces.
 Same day: `local_read_file` says 512 KiB per call like the host,
 `save_as_pdf` says it saves to Downloads, and the browser runner points at
 this backlog instead of a deleted `HANDOFF.md`.
@@ -106,13 +144,34 @@ about 17 children surviving). The cost is a kill of about 1.5-2.5 s.
 Closed 2026-10-28: `tools/picker/tests/graph.test.js` (21 tests; Mimosa,
 which blocked writing it, does not run in Claude Code). Writing and reviewing
 it found graph bugs, now fixed: concurrent writes lost each other's (across
-workspaces too); one failed storage read made the next write erase every
-graph; node ids that edges could never use; the 500-node bound counted
+workspaces too; one key holds every workspace's graph); one failed storage
+read made the next write erase every graph; node ids that edges could never
+use; the 500-node bound counted
 updates; reset dropped the nodes sent with it; updates without data wiped
 stored data; duplicate edges; eviction dropped the wrong observations;
 `graph_find` traversals and id lookups returned up to 50 unrelated nodes plus
 10 playbooks, could push the requested node past the limit, and answered
 unknown ids with an empty result.
+
+Closed 2026-10-27: clearer 404 message (moved here from
+`docs/handoff-parallel-subagents.md` section 2; plan text kept as written).
+Swaps after "Same rule when the provider answers 404" in `apply-picker.js`
+plus `kiModelUnavailableText` in `ki-provider-compat.js`; a manual `/compact`
+that gets a 404 no longer switches models either. Tested by
+`tools/picker/tests/model-404.browser.cjs` (turn and compaction). In
+`d6a64b9` the vendor's 404 model recovery is off; in `apply-picker.js`,
+search for "Same rule when the provider answers 404". That recovery cleared
+the saved default model and re-sent the conversation to another model on any
+connection. The provider's raw 404 now reaches the user as
+`APIModelUnavailableError`. It is accurate, but it doesn't say what to do.
+Wanted: "Model X isn't available (provider said: …). Pick another model in
+the model menu." Per the AGENTS.md error contract, it is a user action.
+Where: the 404 becomes that error in the llm factory's generate wrapper
+(search `new rE(e.message,e.requestId)`); the wrapper also builds the llm
+with the model name. Check variable shadowing in the minified code before
+using it. Test: the mock provider answers 404 on chat/completions. The panel
+message names the model and the model menu, no other model is called, and
+`sidepanel_last_model_v2` is unchanged.
 
 Closed 2026-10-24: provider-refusal surfacing (named errors, unit-tested);
 subagent auto-resume (oP retries once via durable state, proven by

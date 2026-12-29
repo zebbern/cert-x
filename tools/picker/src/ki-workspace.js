@@ -73,7 +73,7 @@ async function kiWorkspaceHealth(query = "", profile = "main", session, summary 
   const targetedOwned = typeof kiDastBatches !== "undefined" && kiDastBatches.some(run => run.owner === owner);
   const accountOwned = typeof kiAuthzBatches !== "undefined" && kiAuthzBatches.some(run => run.owner === owner);
   const localSecurityTools = new Set(["security_browser","security_raw","security_oast","security_zap"]);
-  const targetedTools = new Set(["security_capture_requests","security_list_targeted_requests","security_prepare_targeted_test","security_run_targeted_test","security_targeted_status","security_stop_targeted_test","security_targeted_findings","security_targeted_export"]);
+  const targetedTools = new Set(["security_targeted_capture","security_targeted_list_requests","security_targeted_prepare","security_targeted_run","security_targeted_status","security_targeted_stop","security_targeted_findings","security_targeted_export"]);
   const accountTools = new Set(["security_list_accounts","security_save_account","security_verify_account","security_prepare_access_test","security_run_access_test","security_access_status","security_stop_access_test","security_access_findings","security_access_export"]);
   const securitySelected = !taskContext || taskContext.tools.groups.ptk === true || Object.entries(taskContext.tools.tools || {}).some(([name, enabled]) => enabled === true && (name.startsWith("ptk:") || name.startsWith("security_")));
   const ptk = securitySelected && typeof kiPtkHealth === "function" ? kiPtkHealth(session) : undefined;
@@ -135,7 +135,7 @@ function kiWorkspaceAgentHealth(value, query, detail) {
     details:'Use get_capabilities({tool:"tool_name"}) for a tool’s availability and reasons, or detail:"full" for the full inventory.' } };
 }
 function kiProductTools(profile = "main", session) {
-  return [{ name: "get_capabilities", description: "Read extension setup, MCP discovery, tool rules and recent tool-failure telemetry. Pass tool:\"name\" for one tool's availability and reasons. Use to diagnose missing tools instead of guessing; does not run MCP tools or connect Browser control.", parameters: { type: "object", properties: { tool: { type: "string" }, detail: { type:"string", enum:["summary","full"], description:"Default summary lists available tool names; full includes all tool rules." } } },
+  return [{ name: "get_capabilities", description: "Read extension setup, MCP discovery, tool rules and recent tool-failure telemetry; pass tool:\"name\" for one tool's availability and reasons. Use it to diagnose a missing tool instead of guessing; it runs no MCP tools and connects no Browser control.", parameters: { type: "object", properties: { tool: { type: "string" }, detail: { type:"string", enum:["summary","full"], description:"Default summary lists available tool names; full includes all tool rules." } } },
     kiPolicyMeta: { ...kiPolicyBrowserMeta("get_capabilities"), label: "Check capabilities", defaultAsk: false }, resolveExecution(args) { return { approvalRule: "allow", async execute() {
       const query=typeof args?.tool === "string" ? args.tool.trim() : "";
       const value=await kiWorkspaceHealth(query,profile,session,!query && args?.detail!=="full");

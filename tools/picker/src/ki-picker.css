@@ -4,9 +4,9 @@
 .wb-stage[data-wb-theme=dark]{--ki-pop-bg:#242426;--ki-pop-line:#ffffff1f;--ki-pop-shadow:0 12px 40px #00000099,0 2px 8px #00000066;--ki-hi:#ffffff0f;--ki-sel:#ffffff14;--ki-track:#ffffff1f}
 .ki-pop{background:var(--ki-pop-bg);border:1px solid var(--ki-pop-line);border-radius:16px;box-shadow:var(--ki-pop-shadow);color:var(--wb-text);font-family:var(--wb-font);animation:ki-rise .2s cubic-bezier(.2,.9,.3,1.15) both}
 
-.ki-mm{position:absolute;right:0;bottom:calc(100% + 8px);z-index:60;display:flex;align-items:flex-end;gap:8px;pointer-events:none}
+.ki-mm{position:absolute;right:0;bottom:calc(100% + 8px);z-index:60;display:flex;align-items:flex-end;gap:8px;pointer-events:none;max-height:var(--ki-menu-room)}
 .ki-mm>*{pointer-events:auto}
-.ki-mm-menu{width:min(264px,calc(100vw / var(--wb-zoom,1) - 24px));max-height:min(420px,calc(100vh / var(--wb-zoom,1) - 160px));display:flex;flex-direction:column;padding:4px}
+.ki-mm-menu{width:min(264px,calc(100vw / var(--wb-zoom,1) - 24px));max-height:min(420px,var(--ki-menu-room,100vh));display:flex;flex-direction:column;padding:4px;min-height:0;overflow-y:auto}
 .ki-mm-head{display:flex;align-items:center;gap:6px;padding:6px 10px 8px;margin-bottom:3px;border-bottom:1px solid var(--wb-line-faint)}
 .ki-mm-search{flex:1;min-width:0;height:auto;padding:3px 0;border:0;outline:0;background:transparent;color:var(--wb-text);font:inherit;font-size:13px;line-height:18px;box-shadow:none}
 .ki-mm-search::placeholder{color:var(--wb-dim)}
@@ -31,8 +31,12 @@
 .ki-mm-chev{flex:none;color:var(--wb-dim)}
 .ki-mm-check{flex:none;color:var(--wb-blue)}
 .ki-mm-empty{padding:12px 10px;color:var(--wb-dim);font-size:12px;line-height:16px;word-break:break-word}
+.ki-mm-list .ki-mm-row.is-hi { box-shadow: inset 0 0 0 1px var(--wb-blue); }
+.ki-mm-list .ki-mm-row:hover { background: var(--ki-hi); }
 .ki-mm-foot{margin-top:4px;padding-top:4px;border-top:1px solid var(--wb-line-faint)}
 .ki-mm-foot .wb-pop-item{width:100%;min-height:34px;border-radius:11px;font-size:13px}
+.ki-manage-models:hover{background:var(--ki-hi)}
+.ki-manage-icon{width:18px;height:18px;color:var(--wb-mid)}
 .ki-fb-row[aria-checked]{background:transparent}
 .ki-fb-row:hover,.ki-fb-row:focus-visible{background:var(--ki-hi);outline:none}
 .ki-fb-row[aria-busy=true]{cursor:progress}
@@ -54,7 +58,7 @@
 .ki-logo-img.is-avatar{border-radius:5px;object-fit:cover}
 .ki-logo-mask{width:100%;height:100%;display:block;background:var(--wb-text,currentColor);-webkit-mask:center/contain no-repeat;mask:center/contain no-repeat}
 
-.ki-mm-card{width:236px;padding:14px}
+.ki-mm-card{width:236px;padding:14px;max-height:var(--ki-menu-room);overflow-y:auto;overflow-wrap:anywhere;scrollbar-width:thin}
 .ki-card-name{font-size:14.5px;font-weight:600;line-height:1.3;word-break:break-word}
 .ki-card-vendor{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:5px;color:var(--wb-mid);font-size:11.5px;line-height:16px}
 .ki-card-via{color:var(--wb-dim)}
@@ -71,20 +75,17 @@
 .ki-range:focus-visible{outline:2px solid var(--wb-blue);outline-offset:2px;border-radius:999px}
 .ki-range-val{margin-top:5px;color:var(--wb-mid);font-size:10.5px;font-weight:600;text-align:center}
 
-@media (max-width:640px){
+@container wb-stage (width <= 640px){
 .ki-mm{flex-direction:column}
-.ki-mm-card{width:min(264px,calc(100vw / var(--wb-zoom,1) - 24px))}
+.ki-mm-card{width:min(264px,calc(100vw / var(--wb-zoom,1) - 24px));max-height:calc(var(--ki-menu-room) * .35);flex:none}
 }
 @media (max-width:480px){
 .ki-effort-label{display:none}
 }
-@media (max-width:400px){
-.wb-stage .wb-input-bar .wb-icon-button{width:32px;min-width:32px}
-.wb-stage .wb-composer-model{min-width:84px}
-.wb-stage .wb-composer-model .wb-model-chevron,.ki-effort .ki-effort-toggle>svg:last-child{display:none}
-}
-
-.wb-stage .wb-composer-model .wb-mode-toggle{gap:6px;max-width:min(200px,50vw / var(--wb-zoom,1))}
+.wb-stage .wb-composer-model .wb-mode-toggle{gap:6px;max-width:100%;padding:0 8px;font-size:13px}
+.wb-stage .wb-composer-model{max-width:200px;min-width:0;margin-right:4px}
+.wb-stage .wb-input-bar .wb-approval-toggle{font-size:13px;padding:0 8px}
+.wb-stage .wb-input-bar .wb-approval-label{font-size:inherit}
 .wb-stage .wb-composer-model .wb-model-name{min-width:0;max-width:none;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .ki-effort{position:relative;display:flex;min-width:0}
 .ki-effort .ki-effort-toggle{gap:5px;height:28px;padding:0 7px;color:var(--wb-mid);font-size:12px;font-weight:500}
@@ -100,16 +101,13 @@
 
 @keyframes ki-spin{to{transform:rotate(360deg)}}
 @keyframes ki-shimmer{0%{background-position:200% 0}100%{background-position:-200% 0}}
-.wb-stage .wb-composer>.wb-livebar{gap:9px;margin:0 18px -26px;padding:8px 14px 26px;border:1px solid var(--wb-line);border-bottom:0;border-radius:16px 16px 0 0;background:var(--ki-pop-bg);animation:ki-rise .25s ease-out both}
+.wb-stage .wb-composer>.wb-livebar{position:relative;overflow:visible;gap:9px;margin:0 18px -26px;padding:0;border:1px solid var(--wb-line);border-bottom:0;border-radius:16px 16px 0 0;background:var(--ki-pop-bg);animation:ki-rise .25s ease-out both}
 .wb-livebar-spin{display:flex;flex:none;color:var(--wb-blue)}
 .wb-livebar-spin svg{animation:ki-spin 1s linear infinite}
-.wb-stage .wb-composer>.wb-livebar .wb-livebar-label{font-size:12px;font-weight:600;line-height:16px;background:linear-gradient(90deg,var(--wb-dim) 25%,var(--wb-text) 50%,var(--wb-dim) 75%);background-size:200% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:ki-shimmer 2.2s linear infinite}
-.wb-stage .wb-composer>.wb-livebar .wb-livebar-step{flex:none;color:var(--wb-dim);font:500 11px/16px var(--wb-font);font-variant-numeric:tabular-nums}
-.wb-stage .wb-composer>.wb-livebar{padding:0;overflow:visible}
+.wb-stage .wb-composer>.wb-livebar .wb-livebar-label{flex:0 1 auto;font-size:12px;font-weight:600;line-height:16px;background:linear-gradient(90deg,var(--wb-dim) 25%,var(--wb-text) 50%,var(--wb-dim) 75%);background-size:200% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:ki-shimmer 2.2s linear infinite}
 .ki-live-row{display:flex;align-items:center;gap:9px;width:100%;min-width:0;height:auto;min-height:0;margin:0;padding:8px 14px 26px;border:0;border-radius:16px 16px 0 0;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer}
 .ki-live-row:hover,.ki-live-row:focus-visible{background:var(--ki-hi);outline:none}
 .ki-live-row:focus-visible{box-shadow:inset 0 0 0 2px var(--wb-blue)}
-.wb-stage .wb-composer>.wb-livebar .wb-livebar-label{flex:0 1 auto}
 .ki-live-target{flex:1 1 auto;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:var(--wb-dim);font:11px/16px ui-monospace,Menlo,Consolas,monospace}
 .ki-live-meta{display:flex;flex:none;align-items:center;gap:6px;margin-left:auto;color:var(--wb-dim);font-size:11px;line-height:16px;font-variant-numeric:tabular-nums}
 .ki-live-meta>span+span:before{content:"·";margin-right:6px}
@@ -122,7 +120,6 @@
 .ki-live-review{flex:none;padding:1px 8px;border-radius:999px;background:color-mix(in srgb,var(--wb-warn) 14%,transparent);color:var(--wb-warn);font-size:11px;font-weight:600;line-height:16px}
 @keyframes ki-flash{0%,30%{background:color-mix(in srgb,var(--wb-blue) 14%,transparent)}100%{background:transparent}}
 .wb-stage .ki-flash{border-radius:12px;animation:ki-flash 1.4s ease-out}
-.wb-stage .wb-composer>.wb-livebar{position:relative}
 .wb-stage .wb-composer>.wb-livebar.is-paused .wb-livebar-label{animation:none;background:none;color:var(--wb-text)}
 .ki-live-pause{flex:none;color:var(--wb-mid)}
 .ki-steps{position:absolute;z-index:40;left:-1px;right:-1px;bottom:calc(100% + 6px);display:flex;flex-direction:column;max-height:min(440px,58vh);padding:6px;border-radius:16px;cursor:default}
@@ -192,30 +189,137 @@
 .ki-topnav-record[aria-disabled]>svg{opacity:.4}
 .ki-topnav-record .wb-sk-tip{max-width:240px;white-space:normal}
 /* Task outputs use the existing composer colors and compact controls. */
-.ki-output-tray { width: 100%; border-bottom: 1px solid var(--wb-border); padding: 8px 0; font-size: 12px; }
-.ki-output-tray summary { cursor: pointer; color: var(--wb-text-2); }
+.ki-output-tray { width: 100%; border-bottom: 1px solid var(--wb-line); padding: 8px 0; font-size: 12px; }
+.ki-output-tray summary { cursor: pointer; color: var(--wb-mid); }
 .ki-output-list { max-height: 220px; overflow: auto; margin-top: 8px; }
 .ki-output-row { display: flex; align-items: center; gap: 6px; padding: 5px 0; }
 .ki-output-row > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ki-output-tray button { padding: 4px 6px; border-radius: 6px; background: var(--wb-fill-2); color: var(--wb-text); border: 0; cursor: pointer; font-size: 11px; white-space: nowrap; }
+.ki-output-tray button { padding: 4px 6px; border-radius: 6px; background: var(--wb-fill-1); color: var(--wb-text); border: 0; cursor: pointer; font-size: 11px; white-space: nowrap; }
+.ki-output-tray button:hover:enabled { background: var(--wb-bg-2); }
 .ki-output-tray button:disabled { opacity: .5; cursor: wait; }
 .ki-output-preview pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 220px; overflow: auto; }
 .ki-output-preview img { max-width: 100%; max-height: 260px; object-fit: contain; }
-/* Task selectors share the existing neutral composer/settings palette. */
-.ki-profile-control { display: inline-flex; min-width: 0; flex: 0 1 auto; position: relative; }
-.ki-profile-control select, .ki-workspace-control select, .ki-history-filter { color: var(--wb-text); background: var(--wb-fill-1); border: 1px solid var(--wb-line); border-radius: 8px; padding: 5px 8px; font: inherit; font-size: 12px; min-width: 0; max-width: 100%; cursor: pointer; }
-.ki-profile-control select { max-width: 140px; }
-.ki-profile-control option, .ki-workspace-control option, .ki-history-filter option { color: var(--wb-text); background: var(--wb-bg); }
-.ki-profile-control select:disabled, .ki-workspace-control select:disabled { opacity: .55; cursor: default; }
-.ki-workspace-control { padding: 8px 0 4px; font-size: 12px; width: 100%; }
-.ki-workspace-line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
-.ki-workspace-control select { max-width: min(240px, 100%); }
-.ki-workspace-folder { color: var(--wb-dim); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; max-width: 160px; }
-.ki-context-default { font: inherit; color: var(--wb-dim); cursor: pointer; border: 0; background: transparent; padding: 4px; margin-left: auto; }
-.ki-context-default:hover { color: var(--wb-text); }
+/* Keep the workspace in the header. The native select remains the keyboard
+   and pointer target; the current name can shrink without sizing to the list. */
+.ki-workspace-control { position: relative; margin-left: auto; min-width: 0; max-width: 260px; display: flex; align-items: center; justify-content: flex-end; }
+.wb-header > .wb-pop-anchor { flex: none; }
+.wb-header .ki-workspace-picker { display: inline-flex; align-items: center; justify-content: center; gap: 6px; overflow: hidden; }
+.wb-header .ki-workspace-picker:has(.ki-workspace-name) { width: auto; max-width: 100%; padding: 0 12px; }
+.ki-workspace-picker svg { flex: none; }
+.ki-workspace-name { font-size: 13px; font-weight: 500; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+.ki-workspace-picker select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.ki-workspace-picker:focus-within { outline: 2px solid var(--wb-blue); outline-offset: 2px; }
+.ki-workspace-control .ki-context-error { top: calc(100% + 6px); right: 0; }
+
+/* Match the lightweight model and approval buttons. */
+.ki-profile-control { display: inline-flex; position: relative; flex: 0 1 auto; min-width: 0; margin-inline: 5px 2px; }
+.ki-profile-control select, .ki-history-filter { color: var(--wb-text); background: transparent; border: 0; border-radius: 8px; padding: 6px 8px; font: inherit; font-size: 13px; min-width: 0; max-width: 100%; cursor: pointer; text-overflow: ellipsis; }
+.ki-profile-control select { appearance: none; field-sizing: content; width: fit-content; max-width: 142px; padding-right: 22px; }
+.ki-profile-control::after {
+  content: ""; position: absolute; right: 9px; top: calc(50% - 4px);
+  width: 6px; height: 6px; border: solid var(--wb-mid); border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg); pointer-events: none;
+}
+.ki-profile-control select:hover, .ki-history-filter:hover, .ki-context-default:hover { background: var(--wb-fill-1); }
+.ki-profile-control select:focus-visible, .ki-history-filter:focus-visible { outline: 2px solid var(--wb-blue); }
+.ki-profile-control option, .ki-workspace-picker option, .ki-history-filter option { color: var(--wb-text); background: var(--wb-bg); }
+.ki-profile-control select:disabled, .ki-workspace-control :disabled { cursor: default; }
+.ki-profile-control:has(:disabled), .ki-workspace-control:has(:disabled) { opacity: .55; }
+.ki-context-default { color: var(--wb-text); cursor: pointer; border: 0; background: transparent; }
+.ki-context-default:disabled { opacity: .55; cursor: default; }
 .ki-context-error { color: var(--wb-error); font-size: 12px; overflow-wrap: anywhere; }
-.ki-profile-control > .ki-context-error { position: absolute; bottom: 100%; left: 0; background: var(--wb-bg); padding: 8px; width: 220px; border: 1px solid var(--wb-line); border-radius: 8px; }
+.ki-context-error > .ki-context-default { margin-left: 6px; padding: 2px 4px; text-decoration: underline; }
+.ki-profile-control > .ki-context-error, .ki-workspace-control > .ki-context-error { position: absolute; z-index: 2; background: var(--wb-bg); padding: 8px; width: min(220px, 65vw); border: 1px solid var(--wb-line); border-radius: 8px; }
+.ki-profile-control > .ki-context-error { bottom: 100%; right: 0; }
 .ki-history-filter { margin-bottom: 12px; }
+.ki-show-all { color: var(--wb-blue); background: none; border: 0; font: inherit; padding: 6px; cursor: pointer; }
+.ki-sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
 .ki-output-scope { display: flex; gap: 8px; margin-top: 8px; }
 .ki-output-source { display: block; color: var(--wb-dim); font-size: 10px; }
-@media (max-width: 480px) { .ki-profile-control select { max-width: 100px; padding: 4px; } .wb-composer-model { min-width: 0; } .ki-workspace-folder { max-width: 100px; } }
+.ki-settings-version { margin-left: auto; padding: 5px 6px; min-width: 0; text-overflow: ellipsis; white-space: nowrap; overflow: hidden; border: 0; border-radius: 6px; cursor: copy; color: var(--wb-mid); background: transparent; font: 12px var(--wb-font); font-variant-numeric: tabular-nums; }
+.ki-settings-version:hover { background: var(--wb-fill-1); color: var(--wb-text); }
+.wb-settings-head .wb-settings-title { flex-shrink: 0; max-width: calc(100% - 76px); white-space: normal; overflow-wrap: anywhere; }
+.ki-settings-tab { display: none; color: var(--wb-mid); border-radius: 8px; margin-left: auto; padding: 8px; }
+.ki-settings-tab:hover { background: var(--wb-fill-1); color: var(--wb-text); }
+.wb-settings-body.ki-settings-home { padding: 14px 16px 18px; gap: 16px; }
+.ki-settings-home .wb-set-group { gap: 6px; }
+.ki-settings-home .wb-set-group-label { font-size: 13px; font-weight: 500; }
+.ki-settings-home .wb-set-row { min-height: 42px; padding: 5px 12px; gap: 10px; }
+.ki-settings-home .wb-set-row-icon { width: 18px; height: 18px; color: var(--wb-mid); }
+.ki-settings-home .wb-set-row-chevron { width: 16px; height: 16px; }
+.ki-settings-home .wb-set-row + .wb-set-row::before {
+  content: ""; position: absolute; left: 40px; right: 12px; top: 0; border-top: 1px solid var(--wb-line-faint);
+}
+.ki-choice { display: inline-flex; align-items: center; gap: 2px; background: var(--wb-fill-1); border-radius: 9px; padding: 2px; }
+.ki-choice label { display: inline-flex; align-items: center; justify-content: center; gap: 5px; position: relative; min-height: 28px; padding: 0 9px; cursor: pointer; color: var(--wb-mid); font-size: 12px; border-radius: 7px; }
+.ki-choice input { position: absolute; opacity: 0; inset: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
+.ki-choice svg { width: 15px; height: 15px; }
+.ki-choice label:hover { color: var(--wb-text); background: var(--wb-fill-1); }
+.ki-choice label:has(:checked) { color: var(--wb-text); background: var(--wb-bg); box-shadow: 0 1px 3px #0002; }
+.ki-choice label:has(:focus-visible) { outline: 2px solid var(--wb-blue); }
+
+/* Keep the welcome content clear of the floating header and the composer. */
+.wb-empty.wb-empty--welcome { max-width: clamp(320px, 58cqh, 560px); gap: 12px; padding-block: clamp(8px, 12cqh - 78px, 64px) 12px; }
+.wb-empty--welcome .wb-empty-head { flex-direction: row; align-items: center; }
+.wb-empty--welcome .wb-empty-avatar { flex: none; }
+.wb-empty--welcome .wb-empty-title { max-width: none; font-size: 18px; line-height: 24px; }
+.wb-empty--welcome .wb-welcome-prompt { padding-block: 8px; }
+.ki-setup { display: grid; justify-items: start; gap: 12px; padding: 0 0 8px; }
+.ki-setup p { color: var(--wb-mid); font-size: 14px; line-height: 1.45; margin: 0; }
+.ki-setup-action, .ki-play-demo { font: inherit; font-size: 14px; font-weight: 600; line-height: 20px; border: 0; cursor: pointer; }
+.ki-setup-action { background: var(--wb-text); color: var(--wb-bg); border-radius: 10px; padding: 9px 16px; }
+.ki-setup-action:hover { opacity: .86; }
+.wb-home-welcome-video { position: relative; }
+.ki-play-demo { display: flex; align-items: center; gap: 7px; position: absolute; bottom: 10px; left: 10px; border-radius: 99px; padding: 5px 12px; font-size: 13px; background: #fff; color: #18181b; box-shadow: 0 2px 10px #0003; }
+.ki-play-demo::before { content: ""; border: 6px solid transparent; border-right: 0; border-left: 9px solid currentColor; }
+.ki-play-demo:hover { background: #eee; }
+.ki-play-demo:focus-visible, .ki-setup-action:focus-visible, .ki-settings-version:focus-visible, .ki-show-all:focus-visible { outline: 2px solid var(--wb-blue); outline-offset: 2px; }
+
+/* Use the post-zoom panel width, so narrow layouts keep Send in view. */
+@container wb-stage (width <= 480px) {
+  .ki-settings-tab { display: inline-flex; }
+  .ki-profile-control select { max-width: 112px; padding-left: 6px; }
+  .wb-stage .wb-composer-model .wb-model-chevron, .ki-effort .ki-effort-toggle>svg:last-child { display: none; }
+  .wb-stage .wb-input-bar > .wb-context-indicator { margin-left: 4px; }
+  .wb-stage .wb-composer-model .wb-mode-toggle { padding: 0 5px; }
+}
+@container wb-stage (width <= 420px) {
+  .ki-choice label:has(svg) { width: 36px; padding: 0; }
+  .ki-choice label:has(svg) span { display: none; }
+}
+@container wb-stage (width <= 390px) {
+  .wb-stage .wb-header { gap: 6px; padding-inline: 10px; }
+  .wb-stage .wb-topnav-circle { min-width: 36px; width: 36px; height: 36px; }
+  .wb-stage .wb-composer { padding-inline: 10px; }
+  .wb-stage .wb-input-bar .wb-icon-button { width: 30px; min-width: 30px; }
+  .ki-profile-control { margin-inline: 2px; flex-shrink: 0; }
+  .ki-profile-control select { max-width: 96px; }
+}
+@container wb-stage (width < 300px) {
+  .ki-build-id { display: none; }
+  .wb-stage .wb-header { gap: 4px; padding-inline: 6px; }
+  .wb-stage .wb-topnav-left { gap: 4px; }
+  .wb-stage .wb-topnav-circle { min-width: 30px; width: 30px; height: 30px; }
+  .ki-settings-home .wb-set-row { flex-wrap: wrap; gap: 4px 8px; }
+  .ki-settings-home .wb-set-row-label { min-width: min-content; }
+  .ki-settings-home .wb-set-navrow { display: grid; grid-template-columns: auto minmax(0,1fr) auto; }
+  .ki-settings-home .wb-set-row-chevron { grid-area: 1 / 3; }
+  .ki-settings-home .wb-set-row-value { grid-column: 2 / 4; max-width: none; font-size: 12px; }
+  .ki-play-demo { bottom: 5px; left: 6px; padding: 3px 8px; font-size: 12px; }
+  .wb-empty--welcome .wb-empty-head { gap: 8px; }
+  .wb-empty--welcome .wb-empty-title { font-size: 16px; line-height: 20px; }
+}
+@container wb-stage (width < 260px) {
+  .wb-header .ki-workspace-picker:has(.ki-workspace-name) { padding: 0; width: 30px; color: var(--wb-blue); }
+  .ki-workspace-name { display: none; }
+  .ki-profile-control select { max-width: 84px; }
+}
+/* A second line holds the model and Send together when the bar is very narrow. */
+@container wb-stage (width < 310px) {
+  .wb-stage .wb-input-bar { flex-wrap: wrap; }
+  .wb-stage .wb-input-bar::after { content: ""; order: 1; flex-basis: 100%; }
+  .wb-stage .wb-input-bar > :is(.wb-composer-model, .ki-effort, .wb-send, .wb-stop-button) { order: 2; }
+  .wb-stage .wb-composer-model { flex: 1; }
+  .wb-stage .wb-input-bar > :is(.wb-send, .wb-stop-button) { margin-left: auto; }
+}

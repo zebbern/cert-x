@@ -44,6 +44,8 @@
     "default_title": "__MSG_actionTitle__"
   },
   "commands": {
+    "focus-chat": { "description": "Focus the cert-x message box" },
+    "stop-reply": { "description": "Stop the current cert-x reply" },
     "_execute_action": {
       "suggested_key": {
         "default": "Ctrl+Shift+K",
@@ -52,7 +54,7 @@
     }
   },
   "content_security_policy": {
-    "extension_pages": "script-src 'self'; object-src 'self'; connect-src 'self' ws://*:* wss://*:* http://*:* https://*:* https://www.zebbern.com https://www.zebbern.ai https://gator.volces.com https://agent-gw.zebbern.com;"
+    "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'; connect-src 'self' ws://*:* wss://*:* http://*:* https://*:*;"
   },
   "background": {
     "service_worker": "background/entry.js",

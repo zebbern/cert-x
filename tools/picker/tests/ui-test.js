@@ -7,7 +7,6 @@ const { chromium } = require("C:/Users/zeb/AppData/Roaming/npm/node_modules/@pla
 const ext = path.join(__dirname, "..", "..", "..");
 const shots = path.join(__dirname, "shots");
 fs.mkdirSync(shots, { recursive: true });
-fs.mkdirSync(shots, { recursive: true });
 
 const catalog = [
   ["minimax/minimax-m3.1", "MiniMax: MiniMax M3.1", 1000000],
@@ -100,12 +99,11 @@ async function main() {
     await page.waitForTimeout(400);
     console.log("after closing menu, livebar visible:", await page.locator(".wb-livebar").count());
     await page.evaluate(() => {
-      const bar = document.querySelector(".wb-livebar");
+      const bar = document.querySelector(".wb-livebar .ki-live-row");
       bar.querySelector(".wb-livebar-label").textContent = "Fill";
       const step = document.createElement("span");
-      step.className = "wb-livebar-step";
       step.textContent = "14 steps";
-      bar.insertBefore(step, bar.querySelector(".wb-livebar-track"));
+      bar.querySelector(".ki-live-meta").prepend(step);
     });
     await page.waitForTimeout(300);
     await page.locator(".wb-composer").screenshot({ path: path.join(shots, `${tag}-l3-livebar-steps.png`) });

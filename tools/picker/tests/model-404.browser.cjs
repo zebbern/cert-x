@@ -24,7 +24,8 @@ const provider = http.createServer((req, res) => {
     const { model, stream } = JSON.parse(body);
     if (gone) requested.push(model);
     if (gone && model === GONE) {
-      res.writeHead(404, { 'Content-Type': 'application/json' });
+      res.writeHead(404, { 'Content-Type': 'application/json', 'x-ratelimit-limit-requests':'100',
+        'x-ratelimit-remaining-requests':'3','x-ratelimit-reset-requests':'15m' });
       return res.end(JSON.stringify({ error: { message: PROVIDER_SAID, code: 404 } }));
     }
     if (!stream) { res.setHeader('Content-Type', 'application/json'); return res.end(JSON.stringify({ id: 'model-404', object: 'chat.completion', model, choices: [{ index: 0, message: { role: 'assistant', content: 'HELLO-OK' }, finish_reason: 'stop' }] })); }
@@ -52,11 +53,21 @@ async function main() {
     const idle = () => panel.waitForFunction(() => document.querySelector('[aria-label="Profile"]')?.disabled === false, null, { timeout: 60000 });
     const send = async text => { await panel.locator('.wb-editor').first().click(); await panel.keyboard.type(text); await panel.keyboard.press('Enter'); };
     await idle();
+    // A text-only reply still needs a completion announcement. The live
+    // region must not include the elapsed timer or interactive controls.
+    const live = panel.locator('.wb-composer > .ki-sr-only[role=status]');
+    await live.waitFor({ state: 'attached' });
+    await live.evaluate(el => {
+      window.replyStates = [];
+      new MutationObserver(() => window.replyStates.push(el.textContent)).observe(el, { subtree: true, characterData: true, childList: true });
+    });
 
     // A working turn first, so the conversation has something to compact.
     await send('MODEL-404 say hi');
     await panel.getByText('HELLO-OK').first().waitFor({ timeout: 60000 });
     await idle();
+    assert.equal(await live.textContent(), 'Response complete');
+    assert.deepEqual(await panel.evaluate(() => window.replyStates), ['Responding…', 'Response complete']);
     gone = true;
 
     await send('MODEL-404 again');
@@ -66,6 +77,10 @@ async function main() {
     notice = await panel.locator('.wb-notice-error .wb-notice-text').first().innerText();
     console.log('notice   ', JSON.stringify(notice));
     const afterTurn = requested.length;
+    assert.equal(await live.textContent(), 'Failed');
+    const retryWith = panel.getByRole('button',{name:/Retry with Mock .*mock\/other/});
+    await retryWith.waitFor({timeout:10000});
+    await panel.locator('.ki-chat-limit').filter({hasText:/3\/100 requests left.*resets/}).waitFor({timeout:10000});
 
     await send('/compact'); // Enter picks the command from the slash menu; the next Enter sends it
     await sleep(300); await panel.keyboard.press('Enter');
@@ -86,6 +101,16 @@ async function main() {
     assert.deepEqual([...new Set(requested)], [GONE], 'no other model is called');
     assert.doesNotMatch(await panel.locator('body').innerText(), /switched to/, 'no model switch notice');
     assert.deepEqual((await worker.evaluate(() => chrome.storage.local.get('sidepanel_last_model_v2'))).sidepanel_last_model_v2, SAVED, 'the saved default model is unchanged');
+    await send('MODEL-404 retry explicitly');
+    await retryWith.waitFor({timeout:12000});
+    await idle();
+    const count=requested.length;
+    await retryWith.click();
+    await panel.getByText('HELLO-OK',{exact:true}).nth(1).waitFor({timeout:15000});
+    await idle();
+    assert.deepEqual(requested.slice(count),[OTHER],'explicit retry uses the named model only once');
+    assert.deepEqual((await worker.evaluate(() => chrome.storage.local.get('sidepanel_last_model_v2'))).sidepanel_last_model_v2,SAVED);
+    assert.equal(await panel.locator('.ki-chat-limit').count(),0, 'successful response without rate metadata clears the old limit');
     assert.deepEqual(pageErrors, [], 'no page errors');
     console.log('MODEL-404-PASS');
   } catch (error) {
@@ -95,7 +120,9 @@ async function main() {
     console.error('DEBUG', JSON.stringify({ notice, compactNotice, requested, pageErrors, notices, editor }));
     process.exitCode = 1;
   } finally {
-    try { await Promise.race([browser?.close(), sleep(5000)]); } catch {}
+    // Chrome can take more than five seconds to release its profile on
+    // Windows. Wait for shutdown before removing the test's own files.
+    await browser?.close();
     provider.close(); fs.rmSync(temp, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
     process.exit(process.exitCode || 0);
   }

@@ -114,6 +114,9 @@ async function main() {
   await page.waitForFunction(() => !document.querySelector("main").inert);
   assert.equal(await page.title(), "MCP servers");
   await page.locator("#mcp-add").click();
+  assert.ok(await page.locator("#mcp-test").isHidden());
+  assert.ok(await page.locator("#mcp-signin").isHidden());
+  assert.ok(await page.locator("#mcp-name").isHidden());
   await page.evaluate(() => {
     const original = chrome.runtime.sendMessage.bind(chrome.runtime);
     chrome.runtime.sendMessage = message => message.type === "KI_MCP" && message.op === "test" && message.server.url.endsWith("/reject")
@@ -124,7 +127,11 @@ async function main() {
   await page.locator("#mcp-status").filter({ hasText: "Fixture connection rejected" }).waitFor();
   assert.equal((await sw.evaluate(() => chrome.storage.local.get("ki_mcp_servers"))).ki_mcp_servers?.length || 0, 0);
   assert.equal(await page.locator("#mcp-form").isVisible(), true);
-  await page.locator("#mcp-options > summary").click();
+  assert.ok(await page.locator("#mcp-test").isVisible());
+  await page.locator("#mcp-edit-name").click();
+  assert.ok(await page.locator("#mcp-name").isVisible());
+  assert.equal(await page.locator("#mcp-name").getAttribute("placeholder"), "127.0.0.1:" + port);
+  assert.ok(await page.locator("#mcp-token").isVisible());
   await page.locator("#mcp-name").fill("Remote fixture");
   await page.locator("#mcp-url").fill(`http://127.0.0.1:${port}/mcp`);
   await page.locator("#mcp-save").click();
@@ -153,8 +160,11 @@ async function main() {
   await page.locator("#local-add").click();
   await page.locator("#local-command").fill(process.execPath);
   await page.locator("#local-args").fill(path.join(root, "tools/host/tests/fixture-mcp.js"));
-  await page.locator("#local-options > summary").click();
+  assert.ok(await page.locator("#local-name").isHidden());
+  await page.locator("#local-edit-name").click();
+  assert.ok(await page.locator("#local-name").isVisible());
   await page.locator("#local-name").fill("Fixture");
+  await page.locator("#local-options > summary").click();
   await page.locator("#local-cwd").fill(temp);
   await page.locator("#local-env").fill("invalid entry");
   await page.locator("#local-form button[type=submit]").click();

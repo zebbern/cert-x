@@ -1,1 +1,48 @@
-import"./virtual-wxt-html-plugins-BIj0fXWt.js";var e=document.querySelector(`#open`),t=document.querySelector(`#error`),n=document.querySelector(`#retry-window`),r,i=chrome.i18n.getUILanguage().startsWith(`zh`);i||(document.documentElement.lang=`en`,document.querySelector(`#title`).textContent=`zebbern is here`,document.querySelector(`#description`).textContent=`Let cert-x handle your browser tasks`,e.textContent=`Open zebbern`,n.textContent=`Retry`,document.querySelector(`#hint`).textContent=`Pin zebbern from the extensions menu`,document.querySelector(`#close`).setAttribute(`aria-label`,`Close`));async function a(){r=void 0,e.disabled=!0,n.disabled=!0,t.hidden=!0;try{let t=await chrome.windows.getCurrent();if(t.id===void 0)throw Error(`Missing window ID`);r=t.id,n.hidden=!0,e.disabled=!1}catch{t.textContent=i?`无法获取当前窗口，点击重试`:`Couldn’t get the current window. Try again`,t.hidden=!1,n.hidden=!1}finally{n.disabled=!1}}n.addEventListener(`click`,()=>{a()}),a(),chrome.action.getUserSettings().then(({isOnToolbar:e})=>{document.querySelector(`#hint`).hidden=e!==!1}).catch(()=>{}),document.querySelector(`#close`).addEventListener(`click`,()=>window.close()),e.addEventListener(`click`,()=>{r!==void 0&&(e.disabled=!0,chrome.sidePanel.open({windowId:r}).then(()=>window.close()).catch(()=>{t.textContent=i?`侧边栏未能打开，点击右上角 zebbern 图标重试`:`Couldn’t open the side panel. Click the zebbern icon to retry`,t.hidden=!1,e.disabled=!1}))}),document.addEventListener(`keydown`,e=>{e.key===`Escape`&&window.close()});
+import { i as browserLanguage, r as translate } from "./i18n-pVQL_Rp2.js";
+
+const lang = browserLanguage();
+const button = document.querySelector("#open");
+const retry = document.querySelector("#retry-window");
+const error = document.querySelector("#error");
+const close = document.querySelector("#close");
+const hint = document.querySelector("#hint");
+let windowId;
+
+document.documentElement.lang = lang;
+document.querySelector("#description").textContent = translate(lang, "welcome.videoTitle");
+button.textContent = chrome.i18n.getMessage("actionTitle");
+close.setAttribute("aria-label", translate(lang, "common.close"));
+retry.textContent = translate(lang, "common.retry");
+hint.textContent = translate(lang, "pinGuide.title");
+chrome.action.getUserSettings().then(settings => { hint.hidden = settings.isOnToolbar !== false; }).catch(() => {});
+
+// Resolve the window before the click so opening the panel keeps user activation.
+async function loadWindow() {
+  error.hidden = true;
+  retry.disabled = true;
+  try {
+    windowId = (await chrome.windows.getCurrent()).id;
+    if (windowId === undefined) throw Error("Missing window ID");
+    retry.hidden = true;
+    button.disabled = false;
+  } catch {
+    error.textContent = lang === "zh-CN" ? "无法获取当前窗口，点击重试" : "Couldn’t get the current window. Try again.";
+    error.hidden = retry.hidden = false;
+  } finally {
+    retry.disabled = false;
+  }
+}
+retry.addEventListener("click", loadWindow);
+close.addEventListener("click", () => window.close());
+document.addEventListener("keydown", event => { if (event.key === "Escape") window.close(); });
+button.addEventListener("click", async () => {
+  button.disabled = true;
+  try {
+    await chrome.sidePanel.open({ windowId });
+    window.close();
+  } catch {
+    error.textContent = lang === "zh-CN" ? "侧边栏未能打开，点击 cert-x 图标重试" : "Couldn’t open the side panel. Click the cert-x icon to retry.";
+    error.hidden = button.disabled = false;
+  }
+});
+loadWindow();

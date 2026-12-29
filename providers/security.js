@@ -94,7 +94,7 @@ export async function initSecurity({ view = "scans" } = {}) {
   const params = new URLSearchParams(location.search), session = params.get("session") || null;
   let state = { runs: [], accounts: [], config: {}, settings: {} }, tabs = [], busy = false, disposed = false, timer, revision = "", catalogueRevision = "", historyRevision = "", selectedRun = null, nextOffset = null;
   const reportChoices = new Map();
-  const header = el("header"); header.append(el("h1", "Security testing"), el("p", "Test the application and investigate findings."));
+  const header = el("header"); header.append(el("h1", "Security testing"));
   const main = el("section", null, "card security-card"), target = select("Target page", []), account = select("Account", [["", "Current browser session"]]);
   const preset = select("Testing preset", [["thorough", "Thorough"], ["ptk-defaults", "PTK defaults"]]);
   const notice = el("p", "", "security-notice"); notice.setAttribute("role", "status");

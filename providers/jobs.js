@@ -1,12 +1,16 @@
 const $ = id => document.getElementById(id);
-let busy = false, selected = null, cursor = 0, output = "", lastList = "";
+const section = $("jobs-section");
+let timer = null, busy = false, selected = null, lastList = "";
 async function request(op, extra = {}) {
   const response = await chrome.runtime.sendMessage({ type: "KI_WORKSPACE", op, ...extra });
   if (!response?.ok) throw Error(response?.error || "Job request failed.");
   return response.result;
 }
 async function refresh() {
-  if (busy || document.hidden) return; busy = true;
+  if (!section.open || document.hidden) return;
+  if (selected) void readOutput(selected);
+  if (busy) return;
+  busy = true;
   try {
     const data = await request("jobs");
     $("jobs-status").textContent = data.available ? (data.jobs.length ? "" : "No background commands yet.") : /Unknown native operation/.test(data.error) ? "Update the native host to use background jobs." : data.error;
@@ -22,7 +26,13 @@ async function refresh() {
         info.append(title, detail); main.append(info);
         const actions = document.createElement("div"); actions.className = "actions";
         const show = document.createElement("button"); show.textContent = "Output"; show.type = "button";
-        show.onclick = () => { selected = job.jobId; cursor = 0; output = ""; $("job-output-panel").hidden = false; };
+        show.onclick = () => {
+          selected = { id: job.jobId, cursor: 0, output: "" };
+          $("job-output-state").textContent = job.state;
+          $("job-output").textContent = "";
+          $("job-output-panel").hidden = false;
+          void readOutput(selected);
+        };
         actions.append(show);
         if (["running", "cancelling"].includes(job.state)) {
           const stop = document.createElement("button"); stop.type = "button"; stop.textContent = "Stop"; stop.disabled = job.state === "cancelling";
@@ -32,22 +42,40 @@ async function refresh() {
         row.append(main, actions); $("jobs-list").append(row);
       }
     }
-    if (selected) {
-      try {
-        const data = await request("job_read", { id: selected, cursor });
-        if (data.truncated) output += "\n[Earlier output was evicted]\n";
-        output += data.chunks.map(chunk => (chunk.stream === "stderr" ? "[stderr] " : "") + chunk.text).join(""); cursor = data.nextCursor;
-        if (output.length > 262144) output = "[Earlier preview omitted]\n" + output.slice(-250000);
-        $("job-output").textContent = output || "No output yet.";
-        $("job-output-state").textContent = data.state + (data.hasMore ? " · reading more…" : "");
-      } catch (error) { $("job-output").textContent = error.message; selected = null; }
-    }
   } catch (error) { $("jobs-status").textContent = error.message; }
   finally { busy = false; }
 }
-$("jobs-refresh").onclick = refresh;
+async function readOutput(view) {
+  if (view.reading || !section.open || document.hidden) return;
+  view.reading = true;
+  try {
+    const data = await request("job_read", { id: view.id, cursor: view.cursor });
+    if (selected !== view) return;
+    if (data.truncated) view.output += "\n[Earlier output was evicted]\n";
+    view.output += data.chunks.map(chunk => (chunk.stream === "stderr" ? "[stderr] " : "") + chunk.text).join("");
+    view.cursor = data.nextCursor;
+    if (view.output.length > 262144) view.output = "[Earlier preview omitted]\n" + view.output.slice(-250000);
+    $("job-output").textContent = view.output || "No output yet.";
+    $("job-output-state").textContent = data.state + (data.hasMore ? " · reading more…" : "");
+  } catch (error) {
+    if (selected !== view) return;
+    $("job-output").textContent = error.message;
+    selected = null;
+  } finally { view.reading = false; }
+}
+function stopRefresh() {
+  clearInterval(timer);
+  timer = null;
+}
+function syncRefresh() {
+  if (!section.open || document.hidden) return stopRefresh();
+  if (timer !== null) return;
+  void refresh();
+  timer = setInterval(refresh, 2000);
+}
 $("job-output-close").onclick = () => { selected = null; $("job-output-panel").hidden = true; };
-void refresh();
-const timer = setInterval(refresh, 2000);
-window.addEventListener("pagehide", () => clearInterval(timer), { once: true });
-document.addEventListener("visibilitychange", refresh);
+section.addEventListener("toggle", syncRefresh);
+document.addEventListener("visibilitychange", syncRefresh);
+window.addEventListener("pagehide", stopRefresh);
+window.addEventListener("pageshow", syncRefresh);
+syncRefresh();

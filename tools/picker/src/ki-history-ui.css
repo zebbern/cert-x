@@ -1,0 +1,23 @@
+.ki-history-banner, .ki-history-rename, .ki-history-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.ki-history-rename { width: 100%; min-width: 0; }
+.ki-history-banner { justify-content: space-between; background: var(--wb-fill-1); padding: 10px 12px; border-radius: 10px; }
+.ki-history-banner, .ki-history-rename, .wb-history-body > [role] { font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; }
+.ki-history-actions { margin-left: auto; }
+.ki-history-banner button, .ki-history-actions button { background: var(--wb-fill-1); color: var(--wb-text); padding: 6px 10px; border: 0; border-radius: 8px; font: inherit; cursor: pointer; }
+.ki-history-banner button:hover, .ki-history-actions button:hover { text-decoration: underline; }
+.wb-history-body [role="alert"] { color: var(--wb-error); }
+.wb-history-body .wb-history-row.is-editing { padding: 10px 12px; }
+.ki-history-search {
+  box-sizing: border-box; width: 100%; padding: 9px 12px; margin-bottom: 8px;
+  font: 14px/1.4 var(--wb-font); border-radius: 10px; color: var(--wb-text);
+  background: var(--wb-fill-1); border: 1px solid var(--wb-line);
+}
+.ki-history-trash small { display: block; color: var(--wb-mid); }
+.ki-history-trash .ki-history-banner + .ki-history-banner { margin-top: 4px; }
+.ki-history-results { list-style: none; display: grid; padding: 0 8px 8px; }
+.ki-history-results button {
+  border: 0; background: none; color: var(--wb-mid); cursor: pointer;
+  font: 13px/1.5 var(--wb-font); text-align: start; padding: 6px 10px;
+  border-radius: 8px; overflow-wrap: anywhere; min-width: 0;
+}
+.ki-history-results button:hover, .ki-history-results button:focus-visible { color: var(--wb-text); background: var(--wb-fill-1); }

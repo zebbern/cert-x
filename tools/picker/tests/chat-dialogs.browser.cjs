@@ -1,0 +1,256 @@
+// Check both human dismissal and responses through the chat's dialog tool.
+const assert = require("node:assert/strict"), http = require("node:http"), path = require("node:path");
+const {chromium}=require(process.env.PLAYWRIGHT_MODULE || path.join(process.env.APPDATA,"npm/node_modules/@playwright/cli/node_modules/playwright-core"));
+const root=path.resolve(__dirname,"../../..");
+const forms=[
+  {type:"alert",text:"The books have arrived.",late:true},
+  {type:"alert",text:"The library is open."},
+  {type:"confirm",text:"Reserve the reading room?"},
+  {type:"prompt",text:"Name your book club."},
+];
+let step, tabId;
+const errors=[];
+const server=http.createServer(async(req,res)=>{
+  res.setHeader("Access-Control-Allow-Origin","*");
+  res.setHeader("Access-Control-Allow-Headers","*");
+  if(req.method==="OPTIONS")return res.end();
+  if(req.url==="/library"||req.url==="/branch"){
+    res.setHeader("Content-Type","text/html");
+    return res.end('<!doctype html><title>Public library</title><h1>Reading club</h1><script>window.count=0;'+
+      'function join(){count++;setTimeout(()=>{const name=prompt("Display name?");'+
+      'const extra=confirm("Add a meeting for "+name+"?");alert("Saved");window.joined={name,extra}},1500)}</script>'+
+      '<button id="join" onclick="join()">Join</button>'+
+      '<button id="replace" onclick="count++;confirm(\'Keep?\');window.kept=confirm(\'Keep?\')">Keep</button>'+
+      '<button id="branch" onclick="count++;window.branch=confirm(\'Reserve a desk?\')">Desk</button>'+
+      '<button id="names" onclick="count++;window.names=[prompt(\'Nickname?\',\'Cedar\'),prompt(\'Alias?\',\'Birch\')]">Names</button>'+
+      forms.map(({type,text,late})=>'<button id="'+(late?"later":type)+'" onclick="count++;'+
+        (late?"setTimeout(()=>alert('"+text+"'),1500)":type+"('"+text+"')")+";this.textContent='Closed'\">"+type+'</button>').join(""));
+  }
+  if(req.url.endsWith("/models"))return res.end(JSON.stringify({data:[{id:"library/chat",name:"Librarian"}]}));
+  if(!req.url.endsWith("/chat/completions"))return res.writeHead(404).end();
+  const bytes=[];
+  for await(const chunk of req)bytes.push(chunk);
+  const {messages,model,tools}=JSON.parse(Buffer.concat(bytes));
+  const test=step;
+  if (!test || !tools.some(t=>t.function.name==="dialog")) return res.writeHead(400).end();
+  const result=messages.find(m=>m.role==="tool" && m.tool_call_id===test.id);
+  const frame=(delta,finish_reason=null)=>"data: "+JSON.stringify({id:"library",model,
+    object:"chat.completion.chunk",choices:[{index:0,delta,finish_reason}]})+"\n\n";
+  if(test.sequence){
+    if(result){
+      const text=typeof result.content==="string"?result.content:result.content.map(p=>p.text).join("");
+      test.receipts.push(JSON.parse(text.replace(/^<system>[^<]*<\/system>\s*/,"")));
+      if(test.receipts.length===1 && test.held){
+        test.held.resolve();
+        await test.replaced.promise;
+      }
+    }
+    const next=test.sequence[test.receipts.length];
+    const args=typeof next?.[1]==="function"?next[1](test.receipts):next?.[1];
+    test.id=(test.label||"join")+"_"+test.receipts.length;
+    const delta=next?{tool_calls:[{index:0,id:test.id,type:"function",function:{
+      name:next[0],arguments:JSON.stringify({tab:tabId,...args})}}]}:{content:test.label||"Joined the reading club."};
+    res.writeHead(200,{"Content-Type":"text/event-stream"});
+    return res.end(frame({role:"assistant"})+frame(delta)+frame({},next?"tool_calls":"stop")+"data: [DONE]\n\n");
+  }
+  const environment=messages.filter(m=>m.role==="user" && typeof m.content==="string" &&
+    m.content.includes("<browser_environment>")).at(-1)?.content;
+  if(!test.requests) test.initialEnvironment=environment;
+  if(test.late && test.requests===2 && !test.probe){
+    test.reminded=messages.some(m=>m.role==="user"&&JSON.stringify(m.content).includes("Check dialog status before reporting"));
+    test.requests++;
+    res.writeHead(200,{"Content-Type":"text/event-stream"});
+    return res.end(frame({role:"assistant",content:"Waiting for your response."})+frame({},"stop")+"data: [DONE]\n\n");
+  }
+  if(test.probe) {
+    test.probeEnvironment=environment;
+    test.requests++;
+    res.writeHead(200,{"Content-Type":"text/event-stream"});
+    return res.end(frame({role:"assistant",content:"Dialog noted."})+frame({},"stop")+"data: [DONE]\n\n");
+  }
+  const delta={tool_calls:[{index:0,id:test.id,type:"function",function:{name:"click",
+    arguments:JSON.stringify({tab:tabId,selector:"#"+test.key})}}]};
+  if(result) {
+    test.receipt.resolve(typeof result.content==="string"?result.content:result.content.map(p=>p.text).join(""));
+    await test.closed.promise;
+  }
+  test.requests++;
+  res.writeHead(200,{"Content-Type":"text/event-stream"});
+  res.end(frame({role:"assistant"})+frame(result?{content:"Recorded "+test.key}:delta)+frame({},result?"stop":"tool_calls")+"data: [DONE]\n\n");
+});
+async function check(ctx){
+  const sw=ctx.serviceWorkers()[0]||await ctx.waitForEvent("serviceworker");
+  const base="chrome-extension://"+new URL(sw.url()).host, host="http://127.0.0.1:"+server.address().port;
+  const p=await ctx.newPage();
+  p.setDefaultTimeout(18000);
+  p.on("pageerror",e=>errors.push(e.message));
+  await p.goto(base+"/pages/options.html");
+  await sw.evaluate(host=>chrome.storage.local.set({
+    sidepanel_language:"en",sidepanel_approval_mode:"full_access",
+    sidepanel_connections:[{id:"fixture",label:"Sample",host,apiKey:"",presetId:"local"}]
+  }),host+"/v1");
+  // A real side panel isn't a tab to which Chrome can switch when the
+  // dialog takes focus. Keep the test panel in its own window too.
+  const opened=ctx.waitForEvent("page");
+  await sw.evaluate(url=>chrome.windows.create({url,focused:true}),host+"/library");
+  const article=await opened;
+  await article.waitForURL(host+"/library");
+  tabId=await sw.evaluate(async url=>(await chrome.tabs.query({})).find(t=>t.url===url).id,article.url());
+  await p.goto(base+"/pages/sidepanel.html?tabId="+tabId);
+  await p.getByText("Librarian",{exact:true}).first().waitFor();
+  await p.locator(".ki-profile-control select:enabled").waitFor();
+  let count=0;
+  for(const f of forms){
+    const key=f.late?"later":f.type;
+    const current=step={...f,key,id:"book_"+key,requests:0,receipt:Promise.withResolvers(),closed:Promise.withResolvers()};
+    const dialog=article.waitForEvent("dialog",{timeout:18000});
+    await p.locator(".wb-editor").first().fill("Show the sample "+f.type+" on the library page.");
+    await p.locator(".wb-send:enabled").click();
+    const native=await dialog;
+    let timer;
+    try {
+      assert.equal(native.type(),f.type);
+      assert.equal(native.message(),f.text);
+      const receipt=await Promise.race([current.receipt.promise,new Promise(resolve=>{timer=setTimeout(()=>resolve(null),6500);})]);
+      console.log(f.type, "receipt before dismissal",receipt?.slice(0,460)||"missing");
+      assert.ok(receipt,"provider did not receive the pending dialog");
+      const banner=p.locator(".ki-native-dialog");
+      await banner.waitFor({timeout:5000});
+      const label=f.type==="confirm"?"confirmation":f.type;
+      assert.match(await banner.innerText(),new RegExp(label));
+      if(f.type==="prompt"){
+        await p.reload();
+        await banner.waitFor();
+        assert.match(await banner.innerText(),/Browser prompt open/);
+        assert.equal(await p.locator(".ki-native-dialog").count(),1);
+        if(process.env.CARD_SHOTS)await p.screenshot({path:path.join(process.env.CARD_SHOTS,"native-prompt.png")});
+      }
+      await p.locator(".ki-sr-only[role=status]").filter({hasText:label}).waitFor({state:"attached"});
+      assert.equal(await p.locator(".ki-live-time.is-slow,.ki-question").count(),0);
+      if(!f.late){
+        const result=JSON.parse(receipt);
+        const row=p.locator(".ki-dialog-history").filter({hasText:f.text});
+        await row.locator("summary").waitFor();
+        assert.match(await row.locator("summary").innerText(),/Interrupted by a browser dialog/);
+        assert.equal(result.status,"waiting_for_browser_dialog");
+        assert.deepEqual(result.dialog,{open:true,type:f.type,message:f.text});
+        assert.equal(result.tabId,tabId);
+        assert.equal(result.interrupted,true);
+        assert.equal(result.retryable,false);
+        assert.equal(result.complete,false);
+        assert.doesNotMatch(current.initialEnvironment||"",/Browser waiting for a response/);
+      }else{
+        current.closed.resolve();
+        await p.getByText("Recorded later",{exact:true}).waitFor();
+        await p.locator(".ki-profile-control select:enabled").waitFor();
+        assert.equal(current.reminded,true,"must signal a late opening during the same turn");
+        await banner.waitFor();
+        current.probe=true;
+        await p.locator(".wb-editor").first().fill("Is the page waiting?");
+        await p.locator(".wb-send:enabled").click();
+        await p.getByText("Dialog noted.",{exact:true}).waitFor();
+        assert.ok(current.probeEnvironment?.includes("alert in tab "+tabId),current.probeEnvironment);
+        assert.ok(!current.probeEnvironment.includes(f.text));
+      }
+    } finally {
+      clearTimeout(timer);
+      await native.dismiss();
+      current.closed.resolve();
+    }
+    await p.locator(".ki-native-dialog").waitFor({state:"detached"});
+    await p.locator(".wb-assistant-body").filter({hasText:"Recorded "+key}).waitFor().catch(async e=>{
+      console.log("After close",current.requests,await p.evaluate(()=>document.visibilityState),(await p.locator("body").innerText()).slice(-600));
+      throw e;
+    });
+    assert.equal(current.requests,f.late?4:2);
+    assert.equal(await article.evaluate(()=>window.count),++count,"the page action must run only once");
+  }
+  // Keep a listener for the whole sequence. Without one Playwright would
+  // dismiss the dialogs automatically, hiding a broken response path.
+  const opens=[];
+  article.on("dialog",dialog=>opens.push(dialog.type()));
+  step={receipts:[],sequence:[
+    ["click",{selector:"#join"}],["dialog",{action:"status"}],
+    ["dialog",{action:"accept",text:"Blue Oak 42"}],
+    ["dialog",{action:"dismiss"}],["dialog",{action:"accept"}]
+  ]};
+  await p.locator(".wb-editor").first().fill("Join the reading club.");
+  await p.locator(".wb-send:enabled").click();
+  await p.locator(".wb-assistant-body").filter({hasText:"Joined the reading club."}).waitFor();
+  await p.locator(".ki-native-dialog").waitFor({state:"detached"});
+  const [click,status,prompt,confirm,alert]=step.receipts;
+  assert.equal(click.success,true);
+  assert.equal(status.open,true);
+  assert.equal(status.type,"prompt");
+  assert.equal(prompt.nextDialog.message,"Add a meeting for Blue Oak 42?");
+  assert.equal(confirm.nextDialog.type,"alert");
+  assert.equal(alert.nextDialog,undefined);
+  assert.deepEqual([prompt,confirm,alert].map(r=>r.success&&r.action),["accept","dismiss","accept"]);
+  assert.deepEqual(opens,["prompt","confirm","alert"]);
+  assert.deepEqual(await article.evaluate(()=>[window.count,window.joined]),[count+1,{name:"Blue Oak 42",extra:false}]);
+  // Change the dialog while the provider is still composing a response.
+  // Both dialogs have exactly the same type, tab and question.
+  const race=step={label:"Replacement checked",held:Promise.withResolvers(),replaced:Promise.withResolvers(),receipts:[],sequence:[
+    ["click",{selector:"#replace"}],["dialog",{action:"accept"}],
+    ["dialog",{action:"status"}],["dialog",{action:"dismiss"}],["click",{selector:"#replace"}]
+  ]};
+  const first=article.waitForEvent("dialog",{timeout:10000});
+  await p.locator(".wb-editor").first().fill("Review the keep choice.");
+  await p.locator(".wb-send:enabled").click();
+  const old=await first;
+  await Promise.race([race.held.promise,p.waitForTimeout(5000)]);
+  assert.equal(race.receipts.length,1);
+  const second=article.waitForEvent("dialog",{timeout:10000});
+  await old.dismiss();
+  assert.equal((await second).message(),old.message());
+  race.replaced.resolve();
+  await p.locator(".wb-assistant-body").filter({hasText:race.label}).waitFor();
+  const [,stale,replacement,dismiss,repeated]=race.receipts;
+  assert.equal(stale.responseApplied,false);
+  assert.equal(replacement.open,true);
+  assert.equal(dismiss.success,true);
+  assert.equal(dismiss.action,"dismiss");
+  assert.equal(repeated.success,false);
+  assert.match(repeated.recovery,/already opened/);
+  assert.equal(opens.length,5);
+  assert.deepEqual(await article.evaluate(()=>[window.count,window.kept]),[count+2,false]);
+  const names=step={label:"Names checked",receipts:[],sequence:[
+    ["click",{selector:"#names"}],["dialog",{action:"accept"}],["dialog",{action:"accept",text:""}]
+  ]};
+  await p.locator(".wb-editor").first().fill("Keep the nickname and clear the alias.");
+  await p.locator(".wb-send:enabled").click();
+  await p.locator(".wb-assistant-body").filter({hasText:names.label}).waitFor();
+  assert.deepEqual(await article.evaluate(()=>[window.count,window.names]),[count+3,["Cedar",""]]);
+  assert.equal(names.receipts[2].success,true);
+  const branch=ctx.waitForEvent("page").then(page=>{
+    page.on("dialog",dialog=>opens.push(dialog.type()));
+    return page;
+  });
+  const pair=step={label:"Both branches checked",receipts:[],sequence:[
+    ["navigate",{url:host+"/branch",newTab:true}],
+    ["click",{selector:"#branch"}],
+    ["click",([other])=>({tab:other.tabId,selector:"#branch"})],
+    ["dialog",([other])=>({tab:other.tabId,action:"accept"})],
+    ["dialog",{action:"dismiss"}]
+  ]};
+  await p.locator(".wb-editor").first().fill("Compare the two library branches.");
+  await p.locator(".wb-send:enabled").click();
+  await p.locator(".wb-assistant-body").filter({hasText:pair.label}).waitFor();
+  const [other,left,right,accepted,declined]=pair.receipts;
+  assert.notEqual(other.tabId,tabId);
+  assert.equal(left.tabId,tabId);
+  assert.equal(right.tabId,other.tabId);
+  assert.equal(accepted.success,true);
+  assert.equal(declined.success,true);
+  assert.equal(opens.length,9);
+  assert.deepEqual(await article.evaluate(()=>[window.count,window.branch]),[count+4,false]);
+  assert.deepEqual(await (await branch).evaluate(()=>[window.count,window.branch]),[1,true]);
+  console.log("Native dialogs, delayed reminders, manual intervention, repeated clicks and simultaneous tabs passed.");
+  assert.deepEqual(errors,[]);
+}
+(async()=>{
+  await new Promise(resolve=>server.listen(0,"127.0.0.1",resolve));
+  const ctx=await chromium.launchPersistentContext("",{headless:true,executablePath:require("../../chromium-path.cjs"),
+    viewport:{width:420,height:840},args:["--disable-extensions-except="+root,"--load-extension="+root,"--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1"]});
+  try{await check(ctx);}finally{step?.closed?.resolve();step?.replaced?.resolve();await ctx.close();}
+})().catch(e=>{console.error(errors,e.stack?.slice(0,750));process.exitCode=1;}).finally(()=>{server.closeAllConnections();server.close();});

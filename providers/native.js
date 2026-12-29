@@ -14,6 +14,14 @@ function installationCommand() {
   $("native-install").textContent = 'powershell -NoProfile -ExecutionPolicy Bypass -File .\\tools\\host\\install.ps1 -ExtensionId ' + chrome.runtime.id + ' -Browser ' + $("native-browser").value;
   $("native-copy-status").textContent = "";
 }
+function detectedBrowser() {
+  const brands = navigator.userAgentData?.brands?.map(({ brand }) => brand) || [];
+  if (brands.includes("Microsoft Edge") || /\bEdg\//.test(navigator.userAgent)) return "Edge";
+  if (brands.includes("Google Chrome")) return "Chrome";
+  if (/\bChromium\//.test(navigator.userAgent)) return "Chromium";
+  // A Chromium brand or Chrome/ token alone is shared by several browsers.
+  return null;
+}
 async function checkHost() {
   $("native-check").disabled = true;
   $("native-status").textContent = "Checking…";
@@ -51,7 +59,18 @@ $("native-enabled").addEventListener("click", async () => {
     $("native-access-status").textContent = "Could not save: " + error.message;
   } finally { $("native-enabled").disabled = false; }
 });
-if (/Edg\//.test(navigator.userAgent)) $("native-browser").value = "Edge";
+const browser = detectedBrowser();
+if (browser) {
+  $("native-browser").value = browser;
+  $("native-browser-name").textContent = browser;
+  $("native-detected").hidden = false;
+  $("native-browser-picker").hidden = true;
+  $("native-browser-change").addEventListener("click", () => {
+    $("native-detected").hidden = true;
+    $("native-browser-picker").hidden = false;
+    $("native-browser").focus();
+  });
+}
 installationCommand();
 try {
   const stored = (await chrome.storage.local.get(KEY))[KEY];

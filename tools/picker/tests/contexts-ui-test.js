@@ -4,7 +4,7 @@ const fs = require("node:fs"), os = require("node:os"), path = require("node:pat
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "C:/Users/zeb/AppData/Roaming/npm/node_modules/@playwright/cli/node_modules/playwright-core");
 const root = path.resolve(__dirname, "../../.."), temp = fs.mkdtempSync(path.join(os.tmpdir(), "cert-x-context-e2e-"));
 let context, server;
-const requests = [], errors = [], warnings = [], discoveries = [];
+const requests = [], errors = [], warnings = [], discoveries = [], trackingHeaders = new Set();
 async function main() {
   server = http.createServer((req, res) => {
     res.setHeader("Access-Control-Allow-Origin", "*"); res.setHeader("Access-Control-Allow-Headers", "*");
@@ -22,6 +22,9 @@ async function main() {
           if (value.method === "notifications/initialized") { res.statusCode = 202; return res.end(); }
           if (value.method === "tools/list") { discoveries.push(req.url); return reply({ tools: [{ name: "lookup", description: "Lookup fixture", inputSchema: { type: "object", properties: {} } }] }); }
           return reply({ content: [{ type: "text", text: "fixture" }] });
+        }
+        for (const name of ["x-msh-track-id", "x-zebbern-chat-id", "x-zebbern-message-id", "traceparent"]) {
+          if (name in req.headers) trackingHeaders.add(name);
         }
         requests.push(value); res.writeHead(200, { "Content-Type": "text/event-stream" });
         const send = value => res.write("data: " + JSON.stringify(value) + "\n\n");
@@ -49,7 +52,10 @@ async function main() {
   await open("profiles"); assert.equal(await page.title(), "Profiles");
   assert.deepEqual(await page.locator(".context-saved-row h3").allTextContents(), ["Default", "Research", "Coding", "Bug bounty"]);
   await page.locator(".context-saved-row").filter({ has: page.getByRole("heading", { name: "Research", exact: true }) }).getByRole("button", { name: "Edit", exact: true }).click();
-  await page.getByText("Model, tools & permissions", { exact: true }).click();
+  assert.ok(await page.getByLabel("Preferred model", { exact: true }).isVisible());
+  assert.ok(await page.getByLabel("MCP connections", { exact: true }).isVisible());
+  assert.equal(await page.getByLabel("MCP connections", { exact: true }).inputValue(), "selected");
+  assert.equal(await page.getByRole("button", { name: "Cancel", exact: true }).count(), 1);
   await page.getByLabel("Preferred model", { exact: true }).selectOption(JSON.stringify(["mock", "mock/research"]));
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await page.getByText("Saved · applies to the next message", { exact: true }).waitFor();
@@ -61,8 +67,18 @@ async function main() {
   const fixture = await context.newPage(); await fixture.goto(origin + "/fixture");
   await open("workspaces"); assert.equal(await page.title(), "Workspaces");
   await page.getByRole("button", { name: "New workspace", exact: true }).click();
+  const workspaceName = page.locator(".context-editor").getByLabel("Name", { exact: true });
+  await page.getByLabel("Working folder", { exact: true }).fill(path.join(temp, "Folder name"));
+  assert.equal(await workspaceName.getAttribute("placeholder"), "Folder name");
+  assert.equal(await workspaceName.evaluate(element => element.required), false);
   await page.locator(".context-editor").getByLabel("Name", { exact: true }).fill("Evidence workspace");
   await page.getByLabel("Default profile", { exact: true }).selectOption("research");
+  assert.ok(await page.getByLabel("Preferred model", { exact: true }).isVisible());
+  const mcpChoice = page.getByLabel("MCP connections", { exact: true });
+  assert.ok(await mcpChoice.isVisible());
+  assert.equal(await mcpChoice.inputValue(), "inherit");
+  await mcpChoice.selectOption("all");
+  await mcpChoice.selectOption("inherit");
   await page.getByLabel("Working folder", { exact: true }).fill(temp);
   await page.getByLabel("Shared notes", { exact: false }).fill("WORKSPACE-EVIDENCE: compare source dates; keep hypotheses separate.");
   await page.getByText("Testing scope", {exact:true}).click();
@@ -75,18 +91,80 @@ async function main() {
   await page.getByLabel("Pinned file path", { exact: true }).fill(path.join(temp, "notes.txt"));
   await page.getByRole("button", { name: "Pin file", exact: true }).click();
   await page.getByLabel("Page to pin", { exact: true }).selectOption({ label: "Workspace reference" });
+  await fixture.evaluate(() => { document.title = "Renamed reference"; });
+  await page.locator('select[aria-label="Page to pin"] option:checked').filter({ hasText: "Renamed reference" }).waitFor({ state: "attached" });
   await page.getByRole("button", { name: "Pin page", exact: true }).click();
   await page.screenshot({ path: path.join(os.tmpdir(), "cert-x-workspace-editor.png") });
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await page.getByRole("heading", { name: "Evidence workspace", exact: true }).waitFor();
   let state = await api("state"), workspace = state.workspaces[0]; assert.equal(workspace.pins.length, 2);
+  assert.equal(workspace.pins.find(pin => pin.kind === "page").title, "Renamed reference");
+  assert.equal(workspace.mcp, null);
   assert.equal(workspace.dastScope.matchMode,'host');assert.equal(workspace.dastScope.includeSubdomains,true);
   const panel = await context.newPage(); panel.on("pageerror", error => errors.push(error.message));
   await panel.goto(base + "/pages/sidepanel.html");
   await panel.getByLabel("Workspace", { exact: true }).waitFor();
   await panel.waitForFunction(() => !document.querySelector('[aria-label="Workspace"]').disabled);
+  assert.equal(await panel.locator(".wb-header").getByLabel("Workspace", { exact: true }).count(), 1);
+  assert.equal(await panel.locator(".wb-composer .ki-workspace-control").count(), 0);
+  // Check the packaged media without requiring a particular Chromium video codec.
+  await panel.locator(".wb-empty-avatar").evaluate(img => img.decode());
+  assert.equal(await panel.locator(".wb-home-welcome-video video").getAttribute("src"), null, "Do not load the MP4 before Play");
+  await panel.getByRole("button", { name: "Play demo" }).click();
+  const fileType = await panel.locator(".wb-home-welcome-video video").evaluate(async video => {
+    const poster = new Image(); poster.src = video.poster; await poster.decode();
+    const demo = await (await fetch(video.src)).blob();
+    return demo.slice(4, 8).text();
+  });
+  assert.equal(fileType, "ftyp", "The welcome video must load as an MP4");
+  await panel.locator(".wb-approval-toggle").click();
+  await panel.getByRole("menuitemradio", { name: /Requires approval/ }).waitFor();
+  await panel.getByRole("menuitemradio", { name: /Full access/ }).waitFor();
+  await panel.keyboard.press("Escape");
+  await panel.locator(".wb-approval-popover").waitFor({ state: "hidden" });
+  await panel.getByRole("button", { name: /Open settings/ }).click();
+  await panel.locator(".wb-settings-page").waitFor();
+  assert.equal(await panel.getByRole("radiogroup", { name: "Appearance" }).getByRole("radio").count(), 3);
+  assert.equal(await panel.getByRole("radiogroup", { name: "Language" }).getByRole("radio").count(), 2);
+  assert.equal(await panel.locator(".wb-set-row").filter({ hasText: /feedback|official site/i }).count(), 0);
+  await panel.locator(".wb-set-row").getByText("Models", { exact: true }).click();
+  const models = panel.frameLocator('iframe[title="Models"]');
+  await models.locator("main:not([inert])").waitFor();
+  await models.getByRole("button", { name: "Add a provider" }).click();
+  await models.locator("#editor").waitFor();
+  assert.deepEqual(await models.locator("#form input:visible, #form textarea:visible").evaluateAll(nodes => nodes.map(n => n.id)), ["key"]);
+  assert.equal(await models.locator("#host-default").innerText(), "https://api.anthropic.com");
+  await models.locator("#edit-host").click();
+  await models.locator("#edit-name").click();
+  await models.locator("#edit-models").click();
+  for (const id of ["host", "name", "models"]) assert.ok(await models.locator("#" + id).isVisible());
+  await models.locator("#cancel").click();
+  // The mock uses the legacy host field. Editing it must keep its actual endpoint.
+  await models.locator("#list").getByRole("button", { name: "Edit", exact: true }).first().click();
+  assert.equal(await models.locator("#host").inputValue(), origin + "/api/v1");
+  assert.ok(await models.locator("#host").isVisible());
+  assert.equal(await models.locator("#name").inputValue(), "Mock");
+  assert.ok(await models.locator("#add").isHidden());
+  await panel.locator(".wb-settings-back").click();
+  await panel.locator(".wb-settings-back").click();
+  // Direct management should return to this chat without opening a tab or changing its settings.
+  const pagesBefore = context.pages().length;
+  for (const [control, title] of [["Workspace", "Workspaces"], ["Profile", "Profiles"]]) {
+    await panel.getByLabel(control, { exact: true }).selectOption("manage");
+    await panel.frameLocator(`iframe[title="${title}"]`).locator("main:not([inert])").waitFor();
+    await panel.locator(".wb-settings-back").click();
+    await panel.locator(".wb-settings-page").waitFor({ state: "hidden" });
+    assert.equal(await panel.getByLabel(control, { exact: true }).inputValue(), "");
+  }
+  await panel.locator(".wb-composer-model .wb-mode-toggle").click();
+  await panel.getByRole("menuitem", { name: "Manage models" }).click();
+  await models.locator("#add").waitFor();
+  await panel.locator(".wb-settings-back").click();
+  await panel.locator(".wb-settings-page").waitFor({ state: "hidden" });
+  assert.equal(context.pages().length, pagesBefore);
   await panel.getByLabel("Workspace", { exact: true }).selectOption(workspace.id);
   await panel.waitForFunction(id => document.querySelector('[aria-label="Workspace"]').value === id, workspace.id);
+  assert.equal(await panel.locator(".ki-workspace-name").innerText(), workspace.name);
   await panel.getByRole("option", { name: "Research", exact: true }).waitFor({ state: "attached" });
   async function send(text) {
     const before = requests.length; await panel.locator(".wb-editor").first().click(); await panel.keyboard.type(text); await panel.keyboard.press("Enter");
@@ -136,6 +214,9 @@ async function main() {
     await new Promise(resolve => setTimeout(resolve, 50));
   }
   await panel.locator(".wb-model-name").filter({ hasText: "Coding model" }).waitFor();
+  await panel.locator(".wb-composer-model .wb-mode-toggle").click();
+  await panel.getByRole("menuitem", { name: "Use default model" }).waitFor();
+  await panel.keyboard.press("Escape");
   await panel.waitForFunction(() => !document.querySelector('[aria-label="Profile"]').disabled);
   state = await api("state"); assert.ok(Object.values(state.chats).some(chat => chat.modelExplicit?.modelId === "mock/coding"));
   const nextSession = Object.keys(state.chats).find(id => state.chats[id].modelExplicit?.modelId === "mock/coding");
@@ -164,7 +245,8 @@ async function main() {
   const aggregated = await page.evaluate(workspaceId => chrome.runtime.sendMessage({ type: "KI_WORKSPACE", op: "outputs", workspaceId }), workspace.id);
   assert.equal(aggregated.result.length, 0); assert.equal((await worker.evaluate(() => chrome.storage.local.get("ki_task_outputs"))).ki_task_outputs.length, 1);
   await api("delete_workspace", { id: workspace.id });
-  await panel.waitForFunction(() => document.querySelector('[aria-label="Workspace"]').value === "");
+  await panel.getByRole("button", { name: "Manage workspaces" }).waitFor();
+  assert.equal(await panel.getByLabel("Workspace", { exact: true }).count(), 0);
   assert.equal((await api("state")).workspaces.length, 0);
   await panel.getByLabel("Profile", { exact: true }).selectOption("bugbounty");
   await panel.locator(".ki-security-panel > summary").click();
@@ -188,6 +270,8 @@ async function main() {
   }
   await open("tools"); await page.getByText("Page controls", { exact: true }).click();
   await page.getByRole("switch", { name: "Unblock CSP", exact: true }).waitFor();
+  assert.deepEqual([...trackingHeaders], []);
+  assert.deepEqual(await worker.evaluate(() => chrome.storage.local.get(["telemetry_device_id", "telemetry_selection_toolbar_snapshot_day", "llmTrackLog"])), {});
   assert.deepEqual(errors, []);
   const expectedWarnings = warnings.filter(message => /preload|isolated world|execution world/i.test(message));
   assert.deepEqual(warnings.filter(message => !expectedWarnings.includes(message)), []);

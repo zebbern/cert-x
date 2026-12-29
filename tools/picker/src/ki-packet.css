@@ -1,0 +1,40 @@
+.ki-packet, .ki-staged-revision, .ki-shelf-body, .ki-reference-review {
+  min-width: 0; overflow-wrap: anywhere; color: var(--wb-text); font: 13px/1.45 var(--wb-font);
+}
+.ki-packet p { margin: 0 0 7px; color: var(--wb-mid); }
+.ki-packet-row { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 9px; padding: 10px 0; border-block-end: 1px solid var(--wb-line); }
+.ki-packet-row label { display: flex; gap: 8px; flex: 1 1 145px; cursor: pointer; align-items: center; min-width: 0; }
+.ki-packet-row input { flex: none; width: 15px; height: 15px; margin: 0; }
+.ki-packet-messages { min-width: 0; max-width: 100%; color: var(--wb-mid); font-size: 12px; }
+.ki-packet-messages summary { cursor: pointer; }
+.ki-packet-messages[open] { width: 100%; }
+.ki-packet-messages > div { margin-top: 6px; max-height: 24vh; overflow-y: auto; user-select: text; }
+.ki-packet-messages p { white-space: pre-wrap; }
+.ki-packet-excerpt { width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ki-packet-row small, .ki-shelf-entry small { color: var(--wb-mid); font-size: 12px; }
+.ki-packet-row select, .ki-shelf-body input[type=search] { background: var(--wb-fill-1); border: 0; border-radius: 8px; color: inherit; font: inherit; padding: 7px; min-width: 0; max-width: 100%; }
+.ki-packet-row select option { background: var(--wb-bg); color: var(--wb-text); }
+.ki-shelf-body input[type=search] { width: 100%; }
+.ki-shelf-entry { border-bottom: 1px solid var(--wb-line); padding-block: 7px; }
+.ki-shelf-entry small { display: block; }
+.ki-shelf-entry .ki-shelf-open, .ki-shelf-entry > details button, .ki-staged-revision button, .ki-reference-review button, .ki-clear-tab {
+  border: 0; border-radius: 7px; padding: 5px 8px; font: inherit; margin-top: 4px;
+  background: var(--wb-fill-1); color: var(--wb-text); cursor: pointer;
+}
+.ki-shelf-entry pre, .ki-staged-revision pre { white-space: pre-wrap; max-height: 28vh; overflow: auto; user-select: text; margin: 6px 0; font: inherit; }
+.ki-staged-revision { padding: 2px 6px; font-size: 12px; }
+.ki-staged-revision summary, .ki-reference-review summary { cursor:pointer; color: var(--wb-mid); }
+.ki-packet [role=status]:not(:empty) { margin-top: 6px; color: var(--wb-mid); }
+.ki-shelf-entry > summary { max-width: 100%; }
+.ki-reference-review { margin: 5px; }
+.ki-reference-review[open] { max-height:26vh; overflow:auto; }
+.ki-reference-row { border-top:1px solid var(--wb-line); padding:6px 0; }
+.ki-reference-row button {margin-right:5px;}
+.ki-tab-description { display: block; font-size: 11px; color: var(--wb-mid); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ki-tab-option { flex: 1; min-width: 0; }
+.wb-tab-mention-item .ki-tab-option .wb-tab-mention-name { display:block; width:100%; }
+.ki-tab-state { padding: 5px 10px; color: var(--wb-mid); font-size: 13px; overflow-wrap: anywhere; }
+.ki-quoted-text { font-size: 13px; padding: 9px 12px; border: 1px solid var(--wb-line); border-radius: 12px; max-width:100%; min-width: 0; overflow-wrap: anywhere; }
+.ki-quoted-text blockquote {margin:0 0 6px; max-height: 10rem; overflow:auto; white-space: pre-wrap; user-select:text;}
+.ki-quoted-text .ki-passage-link {font-size:12px;}
+.ki-tab-anchor { text-decoration: underline; text-underline-offset: 2px; }

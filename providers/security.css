@@ -8,11 +8,11 @@
 .security-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 10px 0; }
 .security-actions select { width: auto; max-width: 100%; padding: 6px 10px; font-size: 13px; }
 .security-meta, .security-notice { color: var(--security-muted); font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; }
-.security-notice:empty { display: none; }
+.security-notice:empty, .security-meta:empty, .security-actions:empty { display: none; }
 .security-error { color: #c24636; overflow-wrap: anywhere; }
 :root[data-theme="dark"] .security-error { color: #f9a399; }
 .security-advanced { padding: 12px 0; border-top: 1px solid var(--security-line); }
-.security-advanced > summary { cursor: pointer; font-weight: 500; }
+.security-advanced > summary, .ki-security-panel > summary { cursor: pointer; font-weight: 500; }
 .security-root pre, .ki-security-panel pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 280px; overflow: auto; font-size: 12px; line-height: 1.5; }
 .security-run, .security-finding { padding: 14px 0; border-bottom: 1px solid var(--security-line); }
 .security-run:last-child, .security-finding:last-child { border-bottom: 0; }
@@ -22,10 +22,42 @@
 .security-attribution { margin: 16px 0; }
 .security-attribution a { color: inherit; }
 .security-root [hidden], .ki-security-panel [hidden] { display: none !important; }
-.ki-security-panel { padding: 8px 0; border-bottom: 1px solid var(--security-line); }
-.ki-security-panel > summary { cursor: pointer; font-weight: 500; }
-.ki-security-panel button { background: var(--security-fill); color: var(--security-text); border: 0; border-radius: 6px; font: inherit; padding: 6px 9px; cursor: pointer; }
+.wb-stage .ki-security-panel {
+  --security-text: var(--wb-text);
+  --security-muted: var(--wb-mid);
+  --security-line: var(--wb-line);
+  --security-fill: var(--wb-fill-1);
+  color-scheme: light;
+}
+.wb-stage[data-wb-theme="dark"] .ki-security-panel { color-scheme: dark; }
+.ki-security-panel { min-width: 0; font-size: 13px; line-height: 18px; }
+.ki-security-panel > summary { width: fit-content; color: var(--security-muted); padding: 4px 2px; }
+.ki-security-panel > summary:hover, .ki-security-panel[open] > summary { color: var(--security-text); }
+.ki-security-panel[open]::details-content { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding-top: 4px; }
+.ki-security-panel .security-field { flex: 1 1 0; gap: 6px; padding: 0; font-size: 12px; color: var(--security-muted); }
+.ki-security-panel .security-field > span { flex: none; }
+.ki-security-panel .security-actions { gap: 6px; margin: 0; }
+.ki-security-panel :is(button, select) {
+  color: var(--security-text); background-color: var(--security-fill); font: inherit;
+  border: 1px solid transparent; border-radius: 8px; min-height: 30px; padding: 4px 9px;
+}
+.ki-security-panel button { cursor: pointer; }
+.ki-security-panel :is(button, select):enabled:hover { background-color: var(--wb-bg-2, var(--security-fill)); }
+.ki-security-panel :is(button, select, summary):focus-visible { outline: 2px solid var(--wb-blue, currentColor); outline-offset: 2px; }
 .ki-security-panel button:disabled { opacity: .5; cursor: default; }
-.ki-security-panel .security-run { padding: 8px 0; }
-.ki-security-panel select { background: var(--wb-bg, var(--security-fill)); color: var(--security-text); border: 1px solid var(--security-line); border-radius: 6px; font: inherit; padding: 6px; }
+.ki-security-panel :is(.security-run, .security-error) { flex-basis: 100%; min-width: 0; margin: 0; padding: 4px 0; }
+.ki-security-panel select { flex: 1 1 0; text-overflow: ellipsis; padding-inline: 7px; }
+.ki-security-panel option { background-color: var(--wb-bg); color: var(--wb-text); }
+.ki-security-panel select:has(> option:only-child) { appearance: none; background: transparent; padding-inline: 0; }
+/* Stack the labels when two fields plus the actions no longer fit side by side. */
+@container wb-stage (width < 640px) {
+  .ki-security-panel .security-field { flex-direction: column; gap: 2px; align-items: stretch; }
+  .ki-security-panel .security-field select { width: 100%; flex: none; }
+  .ki-security-panel .security-actions { flex-basis: 100%; }
+}
+@container wb-stage (width < 305px) {
+  .ki-security-panel .security-field { flex-direction: row; flex-basis: 100%; }
+  .ki-security-panel .security-field > span { min-width: 4em; align-self: center; }
+  .ki-security-panel .security-field select { flex: 1; }
+}
 @media (max-width: 460px) { .security-root .security-card { padding: 12px; } .security-field { gap: 10px; } .security-actions button { min-width: 0; } }

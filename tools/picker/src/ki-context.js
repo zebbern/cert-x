@@ -91,6 +91,7 @@ async function kiContextLoad() {
   for (const [id, value] of Object.entries(raw?.chats || {})) if (kiContextId(id) && value && typeof value === "object") {
     let modelExplicit = null; try { modelExplicit = kiContextModel(value.modelExplicit); } catch {}
     state.chats[id] = { workspaceId: Object.hasOwn(state.workspaces, value.workspaceId) ? value.workspaceId : null,
+      ...(value.kept === true ? { kept: true } : {}),
       profileId: Object.hasOwn(state.profiles, value.profileId) ? value.profileId : null, ...(Object.hasOwn(value, "modelExplicit") ? { modelExplicit } : {}) };
   }
   return state;
@@ -107,6 +108,18 @@ function kiContextResolveState(state, session) {
     permissions: kiContextMergeBuckets(profile.permissions, workspace?.permissions) };
 }
 async function kiContextResolve(session) { await kiContextWrites; return kiContextResolveState(await kiContextLoad(), session); }
+async function kiSelectTurnModel(session) {
+  const context = await kiContextPrepare(session);
+  const preference = context.model || await Vl();
+  const { models, failures } = await pu({ connectionId: preference?.connectionId, firstOnly: true });
+  if (!models.length) return { choice:null, failures };
+  // The resolver has already considered legacy pins. Re-reading one here
+  // could undo "Use default model" after the picker showed the first model.
+  const model = preference ? models.find(row=>row.connectionId===preference.connectionId && row.modelId===preference.modelId)
+    : models[0];
+  if (!model) throw Error("Preferred model unavailable. Choose an available model to continue.");
+  return { choice:{selection:await cu(model,ou(model,await iu()))}, failures };
+}
 async function kiContextPrepare(session) { const owner = kiContextOwner(session); if (owner !== session && kiContextTurns.has(owner)) return kiContextTurns.get(owner); const value = await kiContextResolve(session); kiContextTurns.set(owner, value); return value; }
 function kiContextFor(session) { return kiContextTurns.get(kiContextOwner(session)) || kiContextResolveState({ profiles: kiContextBuiltins(), workspaces: {}, chats: {} }, session); }
 function kiContextPrompt(session) {
@@ -162,9 +175,6 @@ async function kiContextMutation(message) {
   const state = await kiContextLoad();
   if (message.op === "save_profile") {
     const id = message.profile?.id || crypto.randomUUID(); const value = kiContextProfile(message.profile, id); state.profiles[id] = value;
-  } else if (message.op === "duplicate_profile") {
-    const original = state.profiles[message.id]; if (!original) throw Error("Profile not found.");
-    const id = crypto.randomUUID(); state.profiles[id] = { ...original, id, builtin: false, name: (original.name.slice(0, 70) + " copy") };
   } else if (message.op === "reset_profile") {
     const original = kiContextBuiltins()[message.id]; if (!original) throw Error("Only built-in profiles can be reset."); state.profiles[message.id] = original;
   } else if (message.op === "delete_profile") {
@@ -177,7 +187,12 @@ async function kiContextMutation(message) {
     if (!Object.hasOwn(state.profiles, value.profileId)) throw Error("Profile not found."); state.workspaces[id] = value;
   } else if (message.op === "delete_workspace") {
     if (!Object.hasOwn(state.workspaces, message.id)) throw Error("Workspace not found."); delete state.workspaces[message.id];
-    for (const chat of Object.values(state.chats)) if (chat.workspaceId === message.id) chat.workspaceId = null;
+    // Removing the grouping must not put its existing chats into the ordinary
+    // ten-chat cleanup. Newly initialized chats do not inherit this marker.
+    for (const chat of Object.values(state.chats)) if (chat.workspaceId === message.id) {
+      chat.workspaceId = null;
+      chat.kept = true;
+    }
   } else if (message.op === "initialize_chat") {
     if (!kiContextId(message.session) || (message.previousSession != null && !kiContextId(message.previousSession))) throw Error("Invalid chat identifier.");
     // Initialization and picker writes share the same queue. Never overwrite a

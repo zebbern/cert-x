@@ -1,25 +1,49 @@
+import { kiSettingsDirectory } from "./settings-directory.js";
 const $ = id => document.getElementById(id);
+const lang = document.documentElement.lang;
+const statusLabel = state => kiSettingsDirectory.browserStatus(state, lang);
 let busy = false, initialized = false, pendingUrl = "", actionError = "", currentState = null, editingEndpoint = false;
+let sequence = 0, displayed = 0, confirmedAt = "", statusError = "";
 async function request(op, extra = {}) {
   const response = await chrome.runtime.sendMessage({ type: "KI_BROWSER_CONTROL", op, ...extra });
   if (!response?.ok) throw Error(response?.error || "Browser control did not respond.");
   return response.result;
 }
 function render(state) {
-  currentState = state;
+  // These two live regions should announce changes, not every status check.
+  const label = statusLabel(statusError ? null : state);
+  const error = statusError || actionError || state?.reason || "";
+  if ($("browser-status").textContent !== label) $("browser-status").textContent = label;
+  $("browser-status").className = !statusError && state?.connected ? "connection-ok" : "";
+  if ($("browser-error").textContent !== error) $("browser-error").textContent = error;
+  $("browser-controller").textContent = statusError
+    ? (state ? (lang === "zh-CN" ? "上次确认 " : "Last confirmed ") + statusLabel(state) + " · " + confirmedAt : "")
+    : state?.controller ? `${state.controller.name} ${state.controller.version} · ${state.url}` : "";
+  if (!state) return;
   if (!initialized) { $("browser-url").value = state.url; initialized = true; }
-  $("browser-status").textContent = state.connected ? "Connected" : state.state === "connecting" ? "Connecting…" : "Not connected";
-  $("browser-status").className = state.connected ? "connection-ok" : "";
-  $("browser-controller").textContent = state.controller ? `${state.controller.name} ${state.controller.version} · ${state.url}` : "";
-  $("browser-error").textContent = actionError || state.reason || "";
   $("browser-connect").disabled = busy || state.state === "connecting";
   $("browser-connect").textContent = state.connected && !editingEndpoint ? "Change controller" : "Connect";
   $("browser-disconnect").hidden = !state.authorized && !state.reconnect && !state.connected;
   $("browser-disconnect").disabled = busy;
 }
+function confirmStatus(state) {
+  currentState = state;
+  confirmedAt = new Date().toLocaleTimeString(lang);
+  statusError = "";
+  render(state);
+}
 async function refresh() {
   if (busy || document.hidden) return;
-  try { render(await request("status")); } catch (error) { $("browser-error").textContent = error.message; }
+  const read = ++sequence;
+  let state;
+  try { state = await request("status"); } catch {}
+  if (busy || read < displayed) return;
+  displayed = read;
+  if (typeof state?.connected === "boolean") confirmStatus(state);
+  else {
+    statusError = lang === "zh-CN" ? "未能读取当前状态，正在重试。" : "Couldn’t read current status. Retrying…";
+    render(currentState);
+  }
 }
 $("browser-connect").onclick = async () => {
   if (currentState?.connected && !editingEndpoint) {
@@ -34,6 +58,7 @@ $("browser-connect").onclick = async () => {
 $("browser-cancel").onclick = () => $("browser-authorize").close();
 async function connect(authorize) {
   if (busy) return;
+  displayed = ++sequence;
   $("browser-authorize").close(); busy = true; actionError = "";
   $("browser-connect").disabled = true;
   try { await request("connect", { url: pendingUrl, authorize }); editingEndpoint = false; }
@@ -43,14 +68,16 @@ async function connect(authorize) {
 $("browser-allow").onclick = () => connect(true);
 $("browser-disconnect").onclick = async () => {
   if (busy) return;
+  displayed = ++sequence;
   busy = true; actionError = ""; $("browser-disconnect").disabled = true;
-  try { render(await request("disconnect")); }
+  try { confirmStatus(await request("disconnect")); }
   catch (error) { actionError = error.message; $("browser-error").textContent = actionError; }
   finally { busy = false; await refresh(); }
 };
 $("browser-url").oninput = () => { editingEndpoint = true; if (currentState) render(currentState); };
 $("browser-default").onclick = () => { $("browser-url").value = "ws://127.0.0.1:10086/ws"; editingEndpoint = true; if (currentState) render(currentState); };
-await refresh();
+$("browser-status").textContent = statusLabel(undefined);
+void refresh();
 await import("./permission-requests.js");
 const timer = setInterval(refresh, 1000);
 window.addEventListener("pagehide", () => clearInterval(timer), { once: true });

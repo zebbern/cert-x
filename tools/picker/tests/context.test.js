@@ -113,10 +113,28 @@ test("model precedence preserves legacy choices and supports explicit inheritanc
   const catalog = await f.request({ type: "KI_CONTEXT", op: "models" }); assert.equal(catalog.ok, true); assert.equal(JSON.stringify(catalog).includes("DO-NOT-EXPOSE"), false);
 });
 
+test("workspace deletion keeps its conversations through a second settings write and reload", async () => {
+  const f = fixture();
+  await f.saveWorkspace("club");
+  await f.assign("archived", { workspaceId: "club" });
+  await f.assign("ordinary", { workspaceId: null });
+  await f.mutate({ op:"delete_workspace", id:"club" });
+  await f.assign("archived", { profileId:"default" });
+  await f.mutate({ op:"initialize_chat", session:"new", previousSession:"archived" });
+  const { chats } = await f.context.kiContextLoad();
+  assert.equal(chats.archived.kept,true);
+  assert.equal(chats.archived.workspaceId,null);
+  assert.ok(!chats.ordinary.kept && !chats.new.kept);
+});
+
 test("profile duplicate/reset/delete keeps associations valid and validates trusted input", async () => {
   const f = fixture();
-  await f.saveProfile("research", { instructions: "Custom research" });
-  const duplicate = await f.mutate({ op: "duplicate_profile", id: "research" }); const custom = duplicate.profiles.find(profile => !profile.builtin);
+  const saved = await f.saveProfile("research", { instructions: "Custom research" });
+  const original = saved.profiles.find(profile => profile.id === "research");
+  const duplicate = await f.mutate({ op: "save_profile", profile: { ...original, id: undefined, name: "Research copy" } });
+  const custom = duplicate.profiles.find(profile => !profile.builtin);
+  assert.equal(custom.instructions, original.instructions);
+  assert.notEqual(custom.id, original.id);
   await f.saveWorkspace("researching", { profileId: custom.id }); await f.assign("chat", { profileId: custom.id });
   await f.mutate({ op: "delete_profile", id: custom.id }); assert.equal((await f.context.kiContextResolve("chat")).profile.id, "default");
   await f.mutate({ op: "reset_profile", id: "research" }); assert.notEqual((await f.context.kiContextLoad()).profiles.research.instructions, "Custom research");

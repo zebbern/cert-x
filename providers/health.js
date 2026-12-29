@@ -21,8 +21,9 @@ async function refresh() {
       row("Custom models", health.modelProviders.configured + " configured", "Provider configuration; credentials are not tested here.", "models"),
       row("Local computer", host.state !== "connected" ? "Not connected" : host.updateNeeded ? "Update host" : health.local.enabled ? "Ready" : "Access off", host.error || (host.updateNeeded ? "Re-run the host installer for jobs and task outputs." : "Native host " + host.revision + " · " + host.platform), "local", health.local.enabled && host.state === "connected" && !host.updateNeeded),
       row("MCP servers", health.mcp.discoveredTools + " tools discovered", health.mcp.remoteConfigured + " remote · " + health.mcp.localConfigured + " local configured", "mcp"),
-      ...(health.ptk ? [row("PTK analysis", "Check page", "PTK v10 readiness is checked on the selected browser tab.", "ptk")] : []),
-      row("Browser control", health.browserControl.connected ? "Connected" : "Not connected", health.browserControl.controller?.name || health.browserControl.reason || "External agent connection", "browser", health.browserControl.connected),
+      ...(health.ptk ? [row("Security testing", "Check page", "PTK v10 readiness is checked on the selected browser tab.", "ptk")] : []),
+      row("External controller (optional)", health.browserControl.connected ? "Connected" : "Not connected",
+        [health.browserControl.controller?.name, "Built-in tab tools work independently."].filter(Boolean).join(" · "), "browser", health.browserControl.connected),
       row("Tool permissions", health.permissions.overrides + " overrides", health.permissions.mode === "full_access" ? "Full access" : "Requires approval", "tools"),
     );
     $("health-details").textContent = ["Extension " + health.extensionVersion, health.mcp.note, ...health.mcp.discoveryErrors.map(item => item.label + ": " + item.error)].join("\n");
@@ -31,4 +32,5 @@ async function refresh() {
   finally { busy = false; $("health-refresh").disabled = false; }
 }
 $("health-refresh").onclick = refresh;
-await refresh();
+// The status line already describes the pending check. Keep navigation usable.
+void refresh();

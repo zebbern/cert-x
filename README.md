@@ -19,19 +19,79 @@ The side panel and background are built files. Edits to the agent UI, live statu
 node tools/picker/apply-picker.js
 ```
 
-That rewrites `background/background.js`, `chunks/sidepanel-CUbsl7eV.js`, and `assets/sidepanel-DD7JAQkM.css`. Reload the extension after it finishes. The script checks that every file named in `manifest.json` is still on disk.
+That rebuilds the worker, side panel, shared English and Chinese translations, and welcome page script. Reload the extension after it finishes. The script checks that every file named in `manifest.json` is still on disk.
+
+Click the version in Settings to copy the version and build ID. Each rebuild writes `pages/build.json`. Run `node tools/picker/build-inventory.cjs` to print the matching file list, sizes, hashes and duplicate groups. The inventory covers extension resources and leaves tests, local connection data, development tools and evidence in the checkout.
 
 ## Profiles and workspaces
 
+Use **Add a provider** on first launch or **Manage models** in the model menu. Open profiles and workspaces from the panel or Settings. **Duplicate** creates a draft until you press **Save**. Back asks about unsaved edits. In narrow panels, **Open saved settings in a new tab** leaves the draft in the panel and opens the saved section separately.
+
+For a standard hosted provider, choose the provider and enter your key. cert-x supplies its name and URL and discovers models automatically. Use **Set name**, **Change URL** or **Set model IDs** for exceptions. Local and custom endpoints stay editable.
+
 Choose a profile beside the model picker. **Default** offers every tool and MCP server except security testing; **Research** starts with browser and file tools, while **Coding** and **Bug bounty** also include commands. Job status and Stop remain available. Research, Coding and Bug bounty start with no MCP servers selected; choose existing connections under **Settings → Profiles**. Profiles do not enable local access or change your approval mode.
 
-Profiles contain instructions, an optional model preference, tool selections, MCP connections and permission preferences. Edit or duplicate any profile; reset built-ins or delete custom profiles. Advanced controls stay under **Model, tools & permissions**. Global Disabled and Always ask rules still apply; a profile cannot relax them.
+Profiles contain instructions, an optional model preference, tool selections, MCP connections and permission preferences. Edit or duplicate any profile, reset built-ins or delete custom profiles. **Preferred model** and **MCP connections** appear directly in the editor. Expand **Tools** or **Permission preferences** for individual rules. Global Disabled and Always ask rules still apply.
 
-Use **Settings → Workspaces** to create a project, then choose it above the composer. A workspace can hold a default profile, working folder, shared notes, pinned file/page references and optional model/tool/connection overrides. New chats started from a workspace inherit its workspace; existing chats can be moved with the selector. History offers All chats, No workspace and workspace filters. Workspace chats are retained until explicitly deleted; other chats keep the latest ten.
+Use the folder icon beside Settings to create or choose a workspace. Leave the name blank to use the working folder’s name. Changing that folder later preserves the saved name. A workspace can hold a default profile, shared notes, pinned files and pages, and optional model, tool and connection overrides. New chats inherit their workspace. Once you create a workspace, history can filter by it. Removing a workspace marks its chats **Kept** so they remain available until you delete them. History retains the ten newest ordinary chats.
+
+## Interactive replies
+
+In an ordinary chat, select a model that supports function calling. Describe the result you want in your message. The model can choose these eleven tools without a separate command or toggle. They are available to the main chat outside security-testing profiles.
+
+Ordinary chat accepts a batch of calls from any supported model. Separate tab reads and independent display cards can run together. A read following one navigation can omit the tab ID and use the result automatically. If several pages open together, the model can use `afterUrl` to identify an earlier navigation by its exact URL. An explicit tab ID always refers to that tab. Reads that scroll the same page stay in order. Failed or ambiguous navigation results require clarification before a dependent read can proceed.
+
+Ready documents, charts and tables appear while you answer a question. The model receives the results in their original order. A packet listing specific items can open for review as soon as those items are ready. A table that exactly repeats a chart from the same reply starts folded when you asked for a chart alone. Expand it to filter and export its rows independently.
+
+When Chrome reports a native alert, confirmation or prompt in an ordinary chat, the panel shows what the page is waiting for. Respond in the browser tab. If a dialog interrupts a page action, the model receives an incomplete result with the dialog type and message. A dialog that opens later appears in the next model request if it is still open. After closing it, check what changed before repeating the action.
+
+| Ask for | Tool | What opens in the conversation |
+|---|---|---|
+| “Ask me which date and venue work before drafting the invitation.” | `ask_user` | One or more questions with optional choices. Review the answers together, send them or skip. When typing in the main composer, choose **Use as answer** or **Queue separately**. |
+| “Make these expenses searchable and let me download the rows.” | `present_table` | Search all columns or one column. Click a value to filter and click it again to clear. Use Home and End to reach the first and last rows. Download all matches or just the checked matches in their current order. |
+| “Draft an invitation I can edit.” | `create_document` | A local editor with named versions, find and replace, and text download. |
+| “Compare these two versions and show only changes.” | `compare_drafts` | A line-by-line comparison with a Changes only control. |
+| “Shorten the invitation I just shared. Show me the edits for review.” | `propose_revision` | Review individual changes, apply selected edits or keep a separate version. A stale proposal cannot replace newer writing. |
+| “Compare these two quotations and show the differences.” | `compare_passages` | The passages stay attached to their sources, with changed words highlighted. |
+| “Make a reading outline of this article.” | `reading_outline` | Ordered sections, summaries, and links back to quoted passages when available. |
+| “Prepare a packet containing the invitation and the filtered guest list.” | `prepare_packet` | Review earlier cards, document editions and row counts, then download a printable HTML file. |
+| “Plot attendance each month as a line chart.” | `present_chart` | An interactive line or bar chart and a data table. |
+| “List which reference supports each statement.” | `show_sources` | Claims paired with links. Model-supplied references are labelled unverified. |
+| “Read this invitation aloud.” | `read_aloud` | A player that uses available on-device voices. Press Play to start. |
+
+**Save** keeps your local document and protects its chat from ordinary history cleanup. Find saved work under **History → Documents**. Use **Save version** for a named milestone. **Use this revision** attaches a snapshot for the next message. Inspect or remove it before sending. Later edits stay local unless you update the attachment. Permanently deleting the chat also deletes its saved revisions.
+
+Use **Bookmark line** in a document to mark a place and move between marks. Save the document to keep its bookmarks. **+ → Open chat in a tab** opens a wider reader at the current message. Use **Refresh** for newer messages. The original composer stays in the panel.
+
+Attach a PDF and choose **Review** to see the text found on each page. Pages without embedded text go through local English OCR. Check scanned text against the page. Text coverage does not include everything in a chart. For an image-capable model, **Attach page image** adds that page to the message using one attachment slot. After a reload, reattach the original PDF to add more images.
+
+Identical PDF or DOCX files in one active draft can share the work of reading their contents. Each copy keeps its own filename, preview and attachment slot. Scanned pages share a queue sized to the device. Files with embedded text can finish while OCR is running.
+
+Ask for a flowchart or sequence diagram to get a Mermaid preview. **Show source** and **Copy** keep the original text available. Unsupported diagrams display the source.
+
+Type **@** to choose a page in the current tab group. If the page changes, review the reference and choose whether to keep its original link or use the current page. Passage actions include comparing two quotes, copying with attribution, and saving links in a named reading set. **Find passage** uses the browser’s text highlighting where supported. If the text changed or occurs more than once, use the saved words with the browser’s Find command. **Back to passage** returns to the originating card while it remains open.
+
+## Keeping drafts and backing up chats
+
+Choose **+ → Keep draft** to store the current text and filenames on this device. Choose **Update** to replace the saved snapshot after editing. After a restart, open the chat marked **Draft** in History. A draft with no sent messages can be restored into an empty chat. Attach its files again before sending. Sending the draft clears the saved copy. **Remove saved copy** leaves the text in the current editor.
+
+In **History → Back up or restore chats**, select chats to download a plain-text JSON backup. It includes chat text, titles, dates and kept status. Check **Include saved documents and versions** to add originals, edits and named milestones. Attachments and connection settings are excluded. Anything typed into a message or included document can appear in the file. Appearance, language and zoom are optional.
+
+**Open backup** previews new, unchanged and conflicting records before restore. Restored copies are read-only in History. Conflicts are skipped unless you choose separate copies. **History** searches message text and opens matching replies. Removing a chat offers **Undo** for ten seconds, then **Recently deleted** keeps it recoverable for seven days. Restore one or several chats, or choose **Delete now** for permanent removal.
+
+### Reusing prompts
+
+Choose **Save as prompt** on a message or **+ → Saved prompts** in the composer. Inserting a prompt preserves your current draft. A prompt stays local until you send it or explicitly schedule it. Daily and weekly schedules use local time and the model selected in the prompt editor. Scheduled writing sends only the saved text, without chat history, tools or attachments. Each run may incur provider charges. Chrome needs to be running for alarms to fire on time. Find the latest result under **Saved prompts**. Set the schedule to **Off** to stop future runs.
+
+**+ → Dictate** appears when Chrome supports speech recognition. Start listening, review the words and insert them into your draft. Chrome may process speech online. Assign keyboard shortcuts for focusing the composer and stopping a reply in Chrome’s extension shortcut settings. **Ask cert-x** in a link or editable field’s context menu stages the link or selected text.
 
 Chats share only saved workspace context and a workspace output view, not each other's transcripts. Pinned references are not automatically opened or read. File references require absolute paths; page references are selected from open HTTP(S) tabs. Notes can include project decisions, targets, exclusions or account/role details. There are no automatically generated cross-chat summaries or background model calls.
 
-Model selection follows **explicit chat choice → workspace preference → profile preference → app default**. Existing chat model choices are preserved. **Use default model** clears a chat override. Missing preferred models block sending and ask you to choose an available model. Profile/workspace changes take effect on the next message; newly restricted tools are blocked immediately, including calls awaiting approval. Subagents inherit their parent's task configuration.
+Model selection follows **explicit chat choice → workspace preference → profile preference → app default**. Existing chat model choices are preserved. **Use default model** in the model menu clears a chat override. Missing preferred models block sending and ask you to choose an available model. Profile/workspace changes take effect on the next message; newly restricted tools are blocked immediately, including calls awaiting approval. Subagents inherit their parent's task configuration.
+
+The selection toolbar's **Explain** and **Translate** actions use your app default model. If the saved default is unavailable, cert-x won't send your selection to another provider.
+
+Model search matches words in any order across the model name, ID and provider. The picker lists results as providers respond. You can use a ready model while other providers load. The saved preference or configured order determines the initial choice regardless of response time. If a reply fails, **Retry with** names the alternative provider and model before resending the turn. This changes the current chat only. When the provider reports remaining request or token limits, the model picker shows the latest counts and reset times. A reminder appears as the reported window runs low.
 
 With a working folder, `local_run_command` may omit `cwd`; the extension resolves the absolute directory before approval. Other file paths remain absolute. A working folder and target notes are context, not access sandboxes. MCP discovery during a chat only starts selected connections; settings connection checks can still test configured servers explicitly. Removing a connection from one workspace does not stop another chat's jobs.
 
@@ -61,7 +121,7 @@ Findings and evidence remain owned by their chat and aggregate through workspace
 
 Recon and findings build a persistent map of the target, stored per workspace and shared across its chats (a chat outside a workspace keeps its own). `graph_write` adds typed nodes (origins, routes, params, tech, roles, accounts, findings, observations, evidence) and edges; `graph_find` filters or traverses; `graph_digest` returns the decision summary — coverage counts, unvisited routes, untested inputs, chainable findings and playbook suggestions. Playbook seeds distilled from common methodology (sources: `checkbox/bugbounty.html`, the file-upload attack map and the Agentic AI Red Team Checklist in `checkbox/`; file-upload chains, SQLi through WAF bypass, LFI wrappers, XXE, OAuth/2FA takeover, IDOR, business logic, SSRF, deserialization, agentic-AI/LLM attacks) are matched against the frontier on demand, never stored in the prompt. The map survives restarts and holds up to 500 nodes; past 2 MiB the oldest observations are dropped first. `graph_write` with `reset:true` clears it.
 
-Tool-failure telemetry — per-tool call and error counts and which tool ran next after each error — is collected automatically and surfaced through `get_capabilities` under `telemetry`.
+cert-x stores tool call counts, error counts, and which tools succeeded after an error in local Chrome storage. The agent can read a summary through `get_capabilities` under `telemetry` to identify repeated failures.
 
 ## Fast browse
 
@@ -73,11 +133,11 @@ The extension can be exercised end-to-end against a practice target with a real 
 
 ## MCP connections
 
-In the side panel, open **Settings → MCP servers**. Choose **Add a server**, paste its URL, then **Connect** to test and save in one step. API keys and names are optional fields; servers that request OAuth open sign-in. Postman (US) uses sign-in. Postman (EU) uses a key from the EU account. Local stdio MCP servers run through the optional native host below.
+In the side panel, open **Settings → MCP servers**. Choose **Add a server**, paste its URL, then **Connect**. cert-x tests the server, opens sign-in if requested, and uses the hostname as the name unless you choose **Set name**. Postman (US) uses sign-in. Postman (EU) uses a key from the EU account. Local stdio MCP servers run through the optional native host below.
 
 ## Local computer access (Windows)
 
-The native host adds `local_run_command`, `local_read_file`, `local_write_file`, `local_list_directory`, `local_read_job`, `local_cancel_job`, and tools discovered from local stdio MCP servers. Install Node.js 22 or newer, reload the extension, then open **Settings → Local computer**. Expand **Set up connection**, select your browser, and use **Copy command** and run it from this repository folder:
+The native host adds `local_run_command`, `local_read_file`, `local_write_file`, `local_list_directory`, `local_read_job`, `local_cancel_job`, and tools discovered from local stdio MCP servers. Install Node.js 22 or newer, reload the extension, then open **Settings → Local computer**. Under **Set up connection**, check the detected browser or select one if prompted. Use **Change** to override detection. Copy the command and run it from this repository folder.
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\host\install.ps1 -ExtensionId YOUR_32_CHARACTER_EXTENSION_ID
@@ -93,7 +153,7 @@ Foreground command duration is limited to 120 seconds (30 seconds by default), w
 
 ### Local MCP servers
 
-Open **Settings → MCP servers → Add local server**. Enter the executable in **Command** and one argument per line in **Arguments**. Name, working directory and environment variables are under **More options**. Use **Save server**; **Test** is optional. Existing stored configurations are retained. The equivalent stored configuration looks like:
+Open **Settings → MCP servers → Add local server**. Enter the executable in **Command** and one argument per line in **Arguments**. The command doubles as the server name unless you choose **Set name**. Expand **Working directory & environment** only if needed. Use **Save server** to keep the configuration. **Test** is optional. Existing stored configurations are retained.
 
 ```json
 [
@@ -150,7 +210,7 @@ Browser control obeys the same rules. Calls needing approval appear in both its 
 
 **Settings → Browser control** lets an external WebBridge controller drive browser tools. This is separate from **Local computer**, which lets cert-x access local files and commands.
 
-Start your installed companion, then choose **Connect → Allow & connect**. The default is `ws://127.0.0.1:10086/ws`. **Custom address** accepts local WebSocket endpoints or TLS (`wss://`) endpoints on other computers; credentials, query strings, fragments, and paths other than `/ws` are rejected. The installed Kimi WebBridge CLI supports `kimi-webbridge start`; the UI shows its Windows invocation without downloading or executing a remote installer.
+The side panel, model providers, MCP, and Local computer work without WebBridge. To use an external controller, start a compatible companion and choose **Connect → Allow & connect**. The default is `ws://127.0.0.1:10086/ws`. **Custom address** accepts local WebSocket endpoints or TLS (`wss://`) endpoints on other computers. Credentials, query strings, fragments, and paths other than `/ws` are rejected.
 
 Authorization is explicit and scoped to the normalized endpoint. Existing `ws_should_connect` settings alone do not grant access: after updating, authorize the controller once. A connection becomes **Connected** only after `hello_ack` and a successful `/status` response with `running: true` and a semantic `version`. If the acknowledgement provides `daemonVersion` or `version`, it must match `/status`. The page shows the controller's reported name (or WebBridge), version and address, and reports unavailable services, handshake failures and the companion's already-in-use response (4409).
 
@@ -182,6 +242,7 @@ node tools/picker/tests/native-test.js
 node tools/picker/tests/dvwa-rehearsal.cjs
 node tools/picker/tests/browser-control-ui-test.js
 node tools/picker/tests/contexts-ui-test.js
+node tools/picker/tests/selection-model.browser.cjs
 node tools/picker/tests/csp-ui-test.js
 node tools/picker/tests/record-arm.browser.cjs
 node tools/picker/tests/model-404.browser.cjs

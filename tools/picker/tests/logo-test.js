@@ -55,7 +55,6 @@ async function main() {
   await pill.click();
   await page.waitForTimeout(600);
   await page.screenshot({ path: path.join(shots, `logos-${theme}-1.png`) });
-  const list = page.locator(".ki-mm-list, .ki-mm-scroll, .ki-mm [role=listbox]").first();
   const stats = await page.evaluate(() => {
     const rows = [...document.querySelectorAll(".ki-mm-row")];
     const letters = rows.filter((r) => r.querySelector(".ki-glyph:not(.ki-glyph-logo)")).map((r) => r.querySelector(".ki-mm-name")?.textContent);

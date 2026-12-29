@@ -5,14 +5,17 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Model providers</title>
   <link rel="stylesheet" href="providers.css">
+  <link rel="stylesheet" href="../pages/startup.css">
+  <script defer src="../pages/startup.js"></script>
 </head>
 <body>
+  <div id="startup" role="status"><span>Loading settings…</span> <a href="">Reload</a></div>
   <main class="page" inert>
-    <nav class="settings-nav" aria-label="Settings"><a href="?section=profiles">Profiles</a><a href="?section=workspaces">Workspaces</a><a href="?section=models">Models</a><a href="?section=mcp">MCP servers</a><a href="?section=security">Security testing</a><a href="?section=local">Local computer</a><a href="?section=browser">Browser control</a><a href="?section=tools">Tools &amp; permissions</a></nav>
+    <nav class="settings-nav" aria-label="Settings"></nav>
     <section id="models-panel">
     <header>
       <h1 id="title">Your models</h1>
-      <p id="intro">Use your own API key, or a model running on this computer. Signed-in membership models stay in the same menu.</p>
+      <p id="intro">Connect a provider, then choose its model in chat.</p>
     </header>
     <div class="toolbar" id="saved-bar">
       <h2 id="saved-heading">Saved providers</h2>
@@ -32,9 +35,12 @@
           <ul id="results" class="results" hidden></ul>
         </div>
         <div class="field">
-          <label id="label-preset" for="preset-button">Provider</label>
+          <div class="auto-setting">
+            <label id="label-preset" for="preset-button">Provider</label>
+            <button type="button" id="edit-name">Set name</button>
+          </div>
           <div class="picker" id="preset-picker">
-            <button type="button" id="preset-button" class="picker-button" aria-haspopup="listbox" aria-expanded="false" aria-controls="preset-menu" aria-labelledby="label-preset">
+            <button type="button" id="preset-button" class="picker-button" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-controls="preset-menu" aria-labelledby="label-preset">
               <span id="preset-value"></span>
               <svg class="picker-chevron" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"></path></svg>
             </button>
@@ -42,7 +48,15 @@
           </div>
           <select id="preset" name="preset" class="picker-native" tabindex="-1" aria-hidden="true"></select>
         </div>
-        <label>
+        <label id="name-field" hidden>
+          <span id="label-name">Name (optional)</span>
+          <input id="name" name="name" type="text" autocomplete="off" spellcheck="false">
+        </label>
+        <div id="host-summary" class="auto-setting">
+          <span id="host-default"></span>
+          <button type="button" id="edit-host">Change URL</button>
+        </div>
+        <label id="host-field" hidden>
           <span id="label-host">Base URL</span>
           <input id="host" name="host" type="url" inputmode="url" autocomplete="off" spellcheck="false" aria-describedby="host-hint">
           <span class="hint" id="host-hint"></span>
@@ -57,18 +71,15 @@
           <span class="hint" id="key-hint"></span>
           <span class="error" id="key-error" hidden></span>
         </label>
-        <button type="button" id="more" class="more-toggle" aria-expanded="false" aria-controls="more-fields">More</button>
-        <div id="more-fields" hidden>
-          <label>
-            <span id="label-name">Name</span>
-            <input id="name" name="name" type="text" autocomplete="off" spellcheck="false">
-          </label>
-          <label>
-            <span id="label-models">Model ids</span>
-            <textarea id="models" name="models" spellcheck="false" aria-describedby="models-hint"></textarea>
-            <span class="hint" id="models-hint">Optional. One id per line. Leave this empty to show up to 40 models from the provider. Fill it in to show only those.</span>
-          </label>
+        <div id="models-summary" class="auto-setting">
+          <span id="models-auto">Automatic model discovery</span>
+          <button type="button" id="edit-models">Set model IDs</button>
         </div>
+        <label id="models-field" hidden>
+          <span id="label-models">Model IDs (optional)</span>
+          <textarea id="models" name="models" rows="2" spellcheck="false" aria-describedby="models-hint"></textarea>
+          <span class="hint" id="models-hint">Enter one ID per line or leave blank to show up to 40 models.</span>
+        </label>
         <div class="form-actions">
           <button type="button" id="cancel">Cancel</button>
           <button type="submit" id="save" class="primary">Save</button>
@@ -96,39 +107,47 @@
     </section>
     <section id="mcp" hidden>
       <header><h1>MCP servers</h1><p>Connect tools to your agent.</p></header>
-      <details class="setup-details"><summary>Import configuration</summary><p class="hint">Paste an mcpServers export. Local programs may start after import if local access is enabled.</p><textarea id="mcp-import-json" rows="4" aria-label="MCP configuration JSON" spellcheck="false" placeholder='{"mcpServers": {...}}'></textarea><button type="button" id="mcp-import-preview">Preview import</button><div id="mcp-import-list"></div><button type="button" id="mcp-import-save" class="primary" hidden>Import selected</button><p id="mcp-import-status" class="hint" role="status"></p></details>
+      <details class="setup-details">
+        <summary>Import configuration</summary>
+        <p class="hint">Paste an mcpServers export. Local programs may start after import if local access is enabled.</p>
+        <textarea id="mcp-import-json" rows="4" aria-label="MCP configuration JSON" aria-describedby="mcp-import-status" spellcheck="false" placeholder='{"mcpServers": {...}}'></textarea>
+        <button type="button" id="mcp-import-preview">Preview import</button>
+        <div id="mcp-import-list"></div>
+        <button type="button" id="mcp-import-save" class="primary" hidden>Import selected</button>
+        <p id="mcp-import-status" class="hint" role="status"></p>
+      </details>
       <div class="toolbar">
         <h2 id="mcp-heading">MCP servers</h2>
         <button type="button" id="mcp-add" class="primary">Add a server</button>
       </div>
-      <p class="note" id="mcp-note" hidden></p>
       <p id="mcp-status" class="note" role="status"></p>
       <details class="quick-connect"><summary id="mcp-known-heading">Quick connect</summary><div id="mcp-known" class="list"></div></details>
       <section class="card">
         <div id="mcp-list" class="list"></div>
       </section>
-      <form id="mcp-form" class="card" hidden>
+      <form id="mcp-form" class="card" hidden novalidate>
         <div class="form-head">
           <h2 id="mcp-form-title">Add an MCP server</h2>
-          <button type="button" id="mcp-test">Test connection</button>
+          <button type="button" id="mcp-test" hidden>Test connection</button>
+        </div>
+        <div class="field">
+          <div class="auto-setting">
+            <label for="mcp-url" id="mcp-label-url">Server URL</label>
+            <button type="button" id="mcp-edit-name">Set name</button>
+          </div>
+          <input id="mcp-url" type="url" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://example.com/mcp">
         </div>
         <label>
-          <span id="mcp-label-url">Server URL</span>
-          <input id="mcp-url" type="url" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://example.com/mcp">
-        </label>
-        <details id="mcp-options"><summary>API key & name (optional)</summary>
-        <label>
-          <span id="mcp-label-name">Name</span>
-          <input id="mcp-name" type="text" autocomplete="off" spellcheck="false">
-        </label>
-        <label>
-          <span id="mcp-label-token">Token</span>
-          <input id="mcp-token" type="password" autocomplete="off" spellcheck="false">
+          <span id="mcp-label-token">Token (optional)</span>
+          <input id="mcp-token" type="password" autocomplete="off" spellcheck="false" aria-describedby="mcp-token-hint">
           <span class="hint" id="mcp-token-hint"></span>
         </label>
-        </details>
+        <label id="mcp-name-field" hidden>
+          <span id="mcp-label-name">Name (optional)</span>
+          <input id="mcp-name" type="text" autocomplete="off" spellcheck="false">
+        </label>
         <div class="form-actions">
-          <button type="button" id="mcp-signin">Sign in</button>
+          <button type="button" id="mcp-signin" hidden>Sign in</button>
           <button type="button" id="mcp-cancel">Cancel</button>
           <button type="submit" id="mcp-save" class="primary">Save</button>
         </div>
@@ -138,12 +157,18 @@
         <div class="toolbar"><h2>On this computer</h2><button type="button" id="local-add">Add local server</button></div>
         <p id="local-requirement" class="hint" hidden>Enable <a href="?section=local">Local computer access</a> to run these servers.</p>
         <div id="local-list" class="card list"></div>
-        <form id="local-form" class="card server-form" hidden>
+        <form id="local-form" class="card" hidden>
           <div class="form-head"><h2 id="local-title">Add local server</h2><button type="button" id="local-test">Test</button></div>
-          <label>Command<input id="local-command" required placeholder="npx" autocomplete="off" spellcheck="false"></label>
+          <div class="field">
+            <div class="auto-setting">
+              <label for="local-command">Command</label>
+              <button type="button" id="local-edit-name">Set name</button>
+            </div>
+            <input id="local-command" required placeholder="npx" autocomplete="off" spellcheck="false">
+          </div>
           <label>Arguments<textarea id="local-args" rows="3" placeholder="-y&#10;@package/server" spellcheck="false"></textarea><span class="hint">One argument per line.</span></label>
-          <details id="local-options"><summary>More options</summary>
-            <label>Name<input id="local-name" autocomplete="off"></label>
+          <label id="local-name-field" hidden>Name (optional)<input id="local-name" autocomplete="off"></label>
+          <details id="local-options"><summary>Working directory &amp; environment</summary>
             <label>Working directory<input id="local-cwd" placeholder="Optional" spellcheck="false"></label>
             <label>Environment variables<textarea id="local-env" rows="2" placeholder="NAME=value" spellcheck="false"></textarea><span class="hint">One NAME=value per line. Stored on this device.</span></label>
           </details>
@@ -161,13 +186,17 @@
       </div>
       <details id="native-setup" class="card setup-details"><summary>Set up connection</summary>
         <p class="hint">Requires Node.js 22+. Run this once from the cert-x folder.</p>
-        <label>Browser<select id="native-browser"><option>Chrome</option><option>Edge</option><option>Chromium</option></select></label>
+        <div id="native-detected" class="toolbar" hidden>
+          <span>Detected <strong id="native-browser-name"></strong></span>
+          <button type="button" id="native-browser-change" aria-label="Change browser">Change</button>
+        </div>
+        <label id="native-browser-picker">Browser<select id="native-browser"><option>Chrome</option><option>Edge</option><option>Chromium</option></select></label>
         <pre id="native-install" class="native-code"></pre><button type="button" id="native-copy">Copy command</button><span id="native-copy-status" role="status"></span>
       </details>
       <details class="setup-details"><summary>Access & troubleshooting</summary><p class="hint">Full access runs local tools without prompts unless a tool rule says otherwise. Tools use your OS account permissions.</p><a href="?section=tools" class="section-link">Tools &amp; permissions →</a><p id="native-detail" class="hint"></p></details>
       <a href="?section=mcp" class="section-link">Manage MCP servers →</a>
       <details class="setup-details" id="jobs-section"><summary>Background jobs</summary>
-        <div class="toolbar"><span class="hint">Commands keep running between messages.</span><button type="button" id="jobs-refresh">Refresh</button></div>
+        <p class="hint">Commands keep running between messages.</p>
         <p id="jobs-status" class="hint" role="status"></p><div id="jobs-list" class="card list"></div>
         <section id="job-output-panel" hidden><div class="toolbar"><span id="job-output-state" class="hint"></span><button type="button" id="job-output-close">Close output</button></div><pre id="job-output" class="permission-preview"></pre></section>
         <p class="hint">Jobs stop if the browser or native host disconnects. The latest 1 MiB of output is retained per job.</p>
@@ -187,10 +216,7 @@
         <p class="hint">Local connections use ws://. Other computers require wss://.</p>
       </details>
       <details class="setup-details"><summary>Setup & access</summary>
-        <p class="hint">Start your installed WebBridge companion, then connect here. This does not use the Local computer native host.</p>
-        <p class="hint">For the installed Kimi WebBridge companion on Windows:</p>
-        <pre class="native-code">&amp; "$env:USERPROFILE\.kimi-webbridge\bin\kimi-webbridge.exe" start</pre>
-        <p class="hint">No companion installed? Install a compatible WebBridge service from its publisher. cert-x does not download or run a remote installer.</p>
+        <p class="hint">Only connect if you want an external app to control this browser. Start a compatible WebBridge companion first. The cert-x side panel and Local computer work without it.</p>
         <p class="hint">Authorization trusts the selected address. The legacy protocol does not authenticate individual agents. Tool rules still apply; approval requests appear here and in Tools &amp; permissions. Disconnect revokes access and stops reconnection; an operation already running may finish.</p>
       </details>
       <dialog id="browser-authorize" aria-labelledby="browser-authorize-title">

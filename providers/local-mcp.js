@@ -55,6 +55,9 @@ function open(index = null) {
   $("local-command").value = original?.command || "";
   $("local-args").value = (original?.args || []).join("\n");
   $("local-name").value = original?.label || "";
+  $("local-name-field").hidden = !original?.label;
+  $("local-edit-name").hidden = !!original?.label;
+  $("local-name").placeholder = $("local-command").value;
   $("local-cwd").value = original?.cwd || "";
   $("local-env").value = Object.entries(original?.env || {}).map(([key, value]) => key + "=" + value).join("\n");
   envFileInput.value = original?.envFileRef || ''; secretNotice.hidden = !original?.secretRef;
@@ -67,6 +70,12 @@ function draft() {
     label: $("local-name").value, cwd: $("local-cwd").value, env: $("local-env").value, envFileRef: envFileInput.value }, original);
 }
 $("local-add").onclick = () => open();
+$("local-edit-name").onclick = () => {
+  $("local-name-field").hidden = false;
+  $("local-edit-name").hidden = true;
+  $("local-name").focus();
+};
+$("local-command").oninput = () => { $("local-name").placeholder = $("local-command").value.trim(); };
 $("local-cancel").onclick = () => { $("local-form").hidden = true; editing = null; original = null; };
 $("local-test").onclick = async () => {
   if (busy) return;

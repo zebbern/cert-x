@@ -1,0 +1,68 @@
+const assert = require("node:assert/strict");
+const fs = require("node:fs"), http = require("node:http"), os = require("node:os"), path = require("node:path");
+const { chromium } = require(process.env.PLAYWRIGHT_MODULE || path.join(process.env.APPDATA, "npm/node_modules/@playwright/cli/node_modules/playwright-core"));
+const root = path.resolve(__dirname, "../../..");
+const errors = [];
+const requests = [];
+let responseText, answers = 0;
+
+// Only the local synthetic text catalog and its canned replies are used.
+const server = http.createServer(async (req, res) => {
+  res.setHeader("Access-Control-Allow-Origin", "*");
+  res.setHeader("Access-Control-Allow-Headers", "*");
+  if (req.method === "OPTIONS") return res.end();
+  res.setHeader("Content-Type", "application/json");
+  if (req.url.endsWith("/models")) return res.end(JSON.stringify({ data: [{ id: "example/text", name: "Text" }] }));
+  if (!req.url.endsWith("/chat/completions")) return res.writeHead(404).end();
+  const chunks = [];
+  for await (const part of req) chunks.push(part);
+  const body = JSON.parse(Buffer.concat(chunks).toString());
+  requests.push(body);
+  const { model, stream } = body;
+  const message = { role: "assistant", content: responseText };
+  answers++;
+  if (!stream) return res.end(JSON.stringify({ id: "demo", model, choices: [{ index: 0, message, finish_reason: "stop" }] }));
+  const event = (delta, finish_reason) => "data: " + JSON.stringify({
+    id: "demo", model, object: "chat.completion.chunk", choices: [{ index: 0, delta, finish_reason }],
+  }) + "\n\n";
+  res.writeHead(200, { "Content-Type": "text/event-stream" });
+  res.end(event(message, null) + event({}, "stop") + "data: [DONE]\n\n");
+});
+
+async function openPanel(profile, restart, use) {
+  const context = await chromium.launchPersistentContext(profile, {
+    headless: true, executablePath: require("../../chromium-path.cjs"), viewport: { width: 410, height: 844 },
+    args: ["--disable-extensions-except=" + root, "--load-extension=" + root, "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1"],
+  });
+  try {
+    const worker = context.serviceWorkers()[0] || await context.waitForEvent("serviceworker");
+    const origin = "chrome-extension://" + new URL(worker.url()).host;
+    const page = await context.newPage();
+    page.on("pageerror", e => errors.push(e.message));
+    await page.goto(origin + "/pages/options.html");
+    if (!restart) await worker.evaluate(host => chrome.storage.local.set({
+      sidepanel_language: "en", sidepanel_connections: [{ id: "local", label: "Sample", apiKey: "", presetId: "local", host }],
+    }), "http://127.0.0.1:" + server.address().port + "/v1");
+
+    await page.goto(origin + "/pages/sidepanel.html");
+    await page.locator(".wb-model-name").filter({ hasText: "Text" }).waitFor();
+    await page.locator(".ki-profile-control select:enabled").waitFor();
+    await use(page, answer => { responseText = answer; }, requests);
+  } finally { await context.close(); }
+}
+
+async function withProfile(run) {
+  const temp = fs.realpathSync(os.tmpdir());
+  const profile = fs.mkdtempSync(path.join(temp, "cert-x-chat-ui-"));
+  try {
+    await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+    await run((restart, use) => openPanel(profile, restart, use));
+    assert.deepEqual(errors, []);
+  } finally {
+    server.close();
+    assert.equal(path.dirname(profile), temp);
+    assert.equal(fs.realpathSync(profile), profile);
+    fs.rmSync(profile, { recursive: true, force: true, maxRetries: 5 });
+  }
+}
+module.exports = { withProfile, get answers() { return answers; } };

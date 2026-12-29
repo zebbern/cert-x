@@ -1,0 +1,41 @@
+.wb-assistant-body :is(.wb-rt-pre,.wb-rt-tablewrap)[tabindex]:focus-visible {
+  outline: 2px solid var(--wb-blue);
+  outline-offset: 2px;
+}
+.wb-assistant-body .wb-rt-pre { white-space: pre; user-select: text; }
+.ki-highlight, .ki-copy-issue button {
+  background: transparent; color: var(--wb-text);
+  font: 12px/1.5 var(--wb-font); text-decoration: underline;
+  text-underline-offset: 2px; padding: 4px; border: 0; cursor: pointer;
+}
+.ki-highlight { color: var(--wb-mid); display: block; margin: -5px 0 6px; }
+.wb-assistant .wb-feedback:has(.ki-copy-issue) { opacity: 1; flex-wrap: wrap; }
+.ki-copy-issue { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; color: var(--wb-error); font-size: 12px; }
+.wb-feedback .ki-copy-issue { order: 1; flex-basis: 100%; }
+.wb-turn-bar-row:has(.ki-copy-issue) { flex-wrap: wrap; }
+.wb-turn-bar-row .ki-copy-issue { order: 1; flex-basis: 100%; justify-content: flex-end; }
+.ki-copy-issue dialog {
+  width: min(92vw, 480px); margin: auto; padding: 12px; border: 1px solid var(--wb-line);
+  border-radius: 12px; background: var(--wb-bg); color: var(--wb-text);
+}
+.ki-copy-issue dialog::backdrop { background: #0006; }
+.ki-copy-issue textarea {
+  display: block; width: 100%; height: 40vh; padding: 8px; border-radius: 6px;
+  font: 13px/1.5 var(--wb-mono); color: var(--wb-text); background: var(--wb-fill-1);
+}
+.ki-copy-issue dialog button { display: block; margin: 8px 0 0 auto; }
+.ki-render-fallback, .ki-diagram {
+  color: var(--wb-text); margin: 8px 0; border: 1px solid var(--wb-line); border-radius: 10px; min-width: 0;
+}
+.ki-render-fallback { padding: 10px; font: 13px/1.5 var(--wb-font); }
+.ki-render-fallback pre { white-space: pre-wrap; user-select: text; overflow-wrap: anywhere; margin: 8px 0 0; }
+.ki-diagram-tools { display: flex; gap: 4px; align-items: center; flex-wrap: wrap; padding: 4px 8px; font-size: 12px; color: var(--wb-mid); }
+.ki-diagram-tools > span { margin-inline-end: auto; }
+.ki-diagram .ki-diagram-tools > button, .ki-render-fallback > button {
+  position: static; visibility: visible; opacity: 1; pointer-events: auto; cursor: pointer; font: inherit; color: var(--wb-text);
+  border: 0; border-radius: 5px; padding: 4px 7px; background: var(--wb-fill-1);
+}
+.ki-render-fallback > button { margin-inline-start: 8px; }
+.ki-diagram-view { overflow: auto; max-height: 55vh; border-radius: 0 0 10px 10px; }
+.ki-diagram-view img { display: block; max-width: 100%; margin: auto; height: auto; }
+.ki-diagram-view.actual img { max-width: none; }

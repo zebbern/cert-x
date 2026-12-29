@@ -2,7 +2,7 @@
 // This tests real tool execution through the chat loop, not live model inference.
 // Browser plugin is unavailable; use the project's isolated Chromium harness.
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),http=require('node:http'),assert=require('node:assert/strict'),{execFileSync,spawn}=require('node:child_process');
-const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'C:/Users/zeb/AppData/Roaming/npm/node_modules/@playwright/cli/node_modules/playwright-core');
+const {chromium}=require("../../playwright-module.cjs");
 const root=path.resolve(__dirname,'../../..'),temp=fs.mkdtempSync(path.join(os.tmpdir(),'cert-x-managed-agent-'));
 const registry='HKCU\\Software\\Chromium\\NativeMessagingHosts\\com.cert_x.host';
 const installed=process.env.CERT_X_MANAGED_COMPONENTS||path.join(process.env.CERT_X_TEST_RUNTIME||path.join(process.env.LOCALAPPDATA||os.homedir(),'cert-x','security-runtime'),'installed.json');

@@ -1,6 +1,6 @@
 // Body-only detection on opaque resource URLs, isolated authenticated documents.
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),http=require('node:http'),assert=require('node:assert/strict');
-const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'C:/Users/zeb/AppData/Roaming/npm/node_modules/@playwright/cli/node_modules/playwright-core');
+const {chromium}=require("../../playwright-module.cjs");
 const {resolveReference}=require('../prepare-reference.cjs');
 const root=path.resolve(__dirname,'../../..'),temp=fs.mkdtempSync(path.join(os.tmpdir(),'cert-x-sca-auth-')),file=path.join(root,'tools/security/evidence/sca-authenticated-browser.json');
 const source=fs.readFileSync(path.join(__dirname,'fixtures/angular/angular-1.1.5.min.js'),'utf8'),wire=[],evidence={wire,fixture:'Real AngularJS 1.1.5 served behind HttpOnly session cookie at opaque bundle.js/fragment.js paths; B receives clean JavaScript.'};

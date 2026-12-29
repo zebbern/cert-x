@@ -1,7 +1,7 @@
 // Isolated Chromium: real settings, chat runtime and model traffic; no user profile/native registration.
 const assert = require("node:assert/strict");
 const fs = require("node:fs"), os = require("node:os"), path = require("node:path"), http = require("node:http");
-const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "C:/Users/zeb/AppData/Roaming/npm/node_modules/@playwright/cli/node_modules/playwright-core");
+const { chromium } = require("../../playwright-module.cjs");
 const root = path.resolve(__dirname, "../../.."), temp = fs.mkdtempSync(path.join(os.tmpdir(), "cert-x-context-e2e-"));
 let context, server;
 const requests = [], errors = [], warnings = [], discoveries = [], trackingHeaders = new Set();

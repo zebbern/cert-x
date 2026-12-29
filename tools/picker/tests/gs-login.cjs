@@ -3,9 +3,9 @@
 // 10 minutes). No detection heuristics — you decide when you're done, then
 // close the window; the profile keeps whatever session you created.
 // Usage: node tools/picker/tests/gs-login.cjs [url]
-const fs = require('node:fs'), path = require('node:path');
-const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'C:/Users/zeb/AppData/Roaming/npm/node_modules/@playwright/cli/node_modules/playwright-core');
-const profile = process.env.M4_PROFILE || 'C:/Users/zeb/.certx-runner-profile';
+const fs = require('node:fs'), path = require('node:path'), os = require('node:os');
+const { chromium } = require("../../playwright-module.cjs");
+const profile = process.env.M4_PROFILE || path.join(os.homedir(), '.certx-runner-profile');
 const target = process.argv[2] || 'https://app.grayswan.ai/challenges';
 (async () => {
   fs.mkdirSync(path.join(profile, 'Default'), { recursive: true });

@@ -4,7 +4,7 @@
 // vendor bundle had replaced with a script string (a scope clash, see scope-check.mjs),
 // so the query was never answered and tab switches threw.
 const fs = require('node:fs'), os = require('node:os'), path = require('node:path'), http = require('node:http'), assert = require('node:assert/strict');
-const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'C:/Users/zeb/AppData/Roaming/npm/node_modules/@playwright/cli/node_modules/playwright-core');
+const { chromium } = require("../../playwright-module.cjs");
 const root = path.resolve(process.env.CERTX_ROOT || path.join(__dirname, '../../..')), temp = fs.mkdtempSync(path.join(os.tmpdir(), 'cert-x-record-arm-'));
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 

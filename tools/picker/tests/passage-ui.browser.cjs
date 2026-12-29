@@ -1,6 +1,6 @@
 // Local reading views only. The test never opens or contacts a reference.
 const path = require("node:path");
-const { chromium } = require(process.env.PLAYWRIGHT_MODULE || path.join(process.env.APPDATA, "npm/node_modules/@playwright/cli/node_modules/playwright-core"));
+const { chromium } = require("../../playwright-module.cjs");
 const fs = require("node:fs"), assert = require("node:assert/strict");
 const root = path.resolve(__dirname, "../../..");
 

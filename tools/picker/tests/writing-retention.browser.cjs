@@ -1,7 +1,7 @@
 // Exercise automatic history cleanup with one explicitly saved document and
 // ten ordinary chats. The provider is scripted, offline, and text-only.
 const assert = require("node:assert/strict"), path = require("node:path"), http = require("node:http");
-const { chromium } = require(process.env.PLAYWRIGHT_MODULE || path.join(process.env.APPDATA, "npm/node_modules/@playwright/cli/node_modules/playwright-core"));
+const { chromium } = require("../../playwright-module.cjs");
 const root = path.resolve(__dirname, "../../..");
 const original = "Members meet at the library.", saved = "Our club location is Rose Yard.";
 const title = "Reading club invitation", first = "Invitation drafts for July";

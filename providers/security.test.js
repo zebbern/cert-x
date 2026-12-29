@@ -1,5 +1,5 @@
 const test = require("node:test"), assert = require("node:assert/strict"), http = require("node:http"), fs = require("node:fs"), path = require("node:path"), os = require("node:os");
-const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "C:/Users/zeb/AppData/Roaming/npm/node_modules/@playwright/cli/node_modules/playwright-core");
+const { chromium } = require("../tools/playwright-module.cjs");
 
 // Browser plugin not available. Exercise the actual UI module with the KI_SECURITY contract.
 test("security settings preserve explicit limits, show lifecycle and evidence, and handle failures at 420/720px", async () => {

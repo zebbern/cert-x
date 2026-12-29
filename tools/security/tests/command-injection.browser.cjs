@@ -1,7 +1,7 @@
 // Actual extension planner + POST transport + controlled POSIX shell; no file reads.
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),http=require('node:http'),assert=require('node:assert/strict'),{execFile}=require('node:child_process');
 const {promisify}=require('node:util'),run=promisify(execFile);
-const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'C:/Users/zeb/AppData/Roaming/npm/node_modules/@playwright/cli/node_modules/playwright-core');
+const {chromium}=require("../../playwright-module.cjs");
 const root=path.resolve(__dirname,'../../..'),temp=fs.mkdtempSync(path.join(os.tmpdir(),'cert-x-command-fixture-'));
 const evidenceFile=path.join(root,'tools/security/evidence/command-injection-browser.json'),wire=[],cases=[];
 let browser,server;

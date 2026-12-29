@@ -5,7 +5,7 @@
 // checkboxes and Enter, stall detection, Stop, and the changed-element guard.
 // Needs a test build: KI_TEST_HOOKS=1 node tools/picker/apply-picker.js
 const fs = require('node:fs'), path = require('node:path'), os = require('node:os'), http = require('node:http'), assert = require('node:assert/strict');
-const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'C:/Users/zeb/AppData/Roaming/npm/node_modules/@playwright/cli/node_modules/playwright-core');
+const { chromium } = require("../../playwright-module.cjs");
 const root = path.resolve(__dirname, '../../..'), temp = fs.mkdtempSync(path.join(os.tmpdir(), 'cert-x-browse-'));
 const SECRET = 's3cret-Pass!', EMAIL = 'alice@example.test';
 const hits = { login: 0, api: [], search: [] };

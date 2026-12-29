@@ -2,7 +2,7 @@
 // plus Hugging Face org avatars. Run vendor-avatars.js first to fetch them into %TEMP%\kiicons.
 const fs = require("fs");
 const path = require("path");
-const { chromium } = require("C:/Users/zeb/AppData/Roaming/npm/node_modules/@playwright/cli/node_modules/playwright-core");
+const { chromium } = require("../../playwright-module.cjs");
 
 const src = path.join(process.env.TEMP, "kiicons");
 const out = path.join(__dirname, "..", "..", "..", "icon", "vendors");

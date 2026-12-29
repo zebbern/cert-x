@@ -1,6 +1,6 @@
 // Same-host opt-in must reach passive source acquisition, not only request guards.
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),http=require('node:http'),assert=require('node:assert/strict');
-const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'C:/Users/zeb/AppData/Roaming/npm/node_modules/@playwright/cli/node_modules/playwright-core');
+const {chromium}=require("../../playwright-module.cjs");
 const root=path.resolve(__dirname,'../../..'),temp=fs.mkdtempSync(path.join(os.tmpdir(),'cert-x-collection-host-')),servers=[],wire=[],evidence={wire};let browser,primary,secondary;
 async function main(){
  for(const name of ['primary','secondary']){const server=http.createServer((req,res)=>{wire.push({name,path:req.url});res.setHeader('Cache-Control','no-store');if(req.url==='/app'){res.setHeader('Content-Type','text/html');return res.end('<!doctype html><div id="sink"></div><script src="'+secondary+'/allowed.js"></script><script src="'+secondary+'/excluded/hidden.js"></script><script src="'+secondary+'/jquery-1.12.4.js"></script>');}res.setHeader('Content-Type','application/javascript');res.end(req.url.includes('jquery')?'/* filename/version collection fixture */':'function sourceFixture(){document.getElementById("sink").innerHTML=new URLSearchParams(location.search).get("value")}');});servers.push(server);await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));if(name==='primary')primary='http://127.0.0.1:'+server.address().port;else secondary='http://127.0.0.1:'+server.address().port;}

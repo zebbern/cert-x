@@ -1,6 +1,6 @@
 // Ephemeral profile with synthetic files, a local catalog fixture and a mock send sink.
 const assert = require("node:assert/strict"), path = require("node:path");
-const { chromium } = require(process.env.PLAYWRIGHT_MODULE || path.join(process.env.APPDATA || "", "npm/node_modules/@playwright/cli/node_modules/playwright-core"));
+const { chromium } = require("../../playwright-module.cjs");
 const root = path.resolve(__dirname, "../../..");
 async function main() {
   const context = await chromium.launchPersistentContext("", {

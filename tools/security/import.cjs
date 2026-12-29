@@ -1,8 +1,8 @@
 // One-time, auditable import. Normal builds use the maintained checkout, not inspiration folders.
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
 const repo=path.resolve(__dirname,'../..');
-const source=path.resolve(process.argv[2]||'C:/Users/zeb/Downloads/insp/pentestkit-10.0.0-release');
-const previous=path.resolve(process.argv[3]||'C:/Users/zeb/Downloads/insp/pentestkit-9.9.9');
+const source=path.resolve(process.argv[2]||path.resolve(repo,'../insp/pentestkit-10.0.0-release'));
+const previous=path.resolve(process.argv[3]||path.resolve(repo,'../insp/pentestkit-9.9.9'));
 const prepared=path.join(process.env.LOCALAPPDATA,'cert-x/ptk/v10/src/ptk');
 const dest=path.join(repo,'security/ptk');
 if(fs.existsSync(dest))throw Error('Owned runtime already exists; edit it directly rather than reimporting.');

@@ -1,7 +1,7 @@
 // Load only the status labels. No extension worker, remote controller, or live
 // connection is involved. The test clock drives only the existing status read.
 const assert = require("node:assert/strict"), path = require("node:path"), fs = require("node:fs");
-const { chromium } = require(process.env.PLAYWRIGHT_MODULE || path.join(process.env.APPDATA,"npm/node_modules/@playwright/cli/node_modules/playwright-core"));
+const { chromium } = require("../../playwright-module.cjs");
 const root = path.resolve(__dirname,"../../..");
 const read = name => fs.readFileSync(path.join(root,name),"utf8");
 

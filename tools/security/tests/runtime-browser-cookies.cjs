@@ -1,5 +1,5 @@
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),assert=require('node:assert/strict');
-const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'C:/Users/zeb/AppData/Roaming/npm/node_modules/@playwright/cli/node_modules/playwright-core');
+const {chromium}=require("../../playwright-module.cjs");
 const root=path.resolve(__dirname,'../../..'),temp=fs.mkdtempSync(path.join(os.tmpdir(),'cert-x-cookie-runtime-'));let browser,worker;
 const origin='https://cookies.fixture.test',url=origin+'/a',workspaceId='cookies-w';
 async function launch(){browser=await chromium.launchPersistentContext(path.join(temp,'profile'),{headless:true,executablePath:require('../../chromium-path.cjs'),args:['--disable-extensions-except='+root,'--load-extension='+root]});worker=browser.serviceWorkers()[0]||await browser.waitForEvent('serviceworker');await worker.evaluate(async({origin,workspaceId})=>{await certXSecurity.ready;globalThis.cookieFixtureAllowed=true;globalThis.certXSecurityCookiePolicyContext=async record=>{if(!cookieFixtureAllowed)throw Error('fixture revoked');return {owner:record.owner,workspaceId,scope:{origins:[origin],excludePaths:[]},recheck:async()=>{if(!cookieFixtureAllowed)throw Error('fixture revoked');}};};},{origin,workspaceId});}

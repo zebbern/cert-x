@@ -2,7 +2,7 @@
 // bounded and separate from deterministic localhost regressions.
 if(process.env.CERT_X_PUBLIC_SMOKE!=='1')throw Error('Set CERT_X_PUBLIC_SMOKE=1 for the bounded Pentest Ground check.');
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),assert=require('node:assert/strict');
-const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'C:/Users/zeb/AppData/Roaming/npm/node_modules/@playwright/cli/node_modules/playwright-core');
+const {chromium}=require("../../playwright-module.cjs");
 const root=path.resolve(__dirname,'../../..'),temp=fs.mkdtempSync(path.join(os.tmpdir(),'cert-x-public-dast-')),origin='https://pentest-ground.com:81',evidence={target:origin+'/search',bounds:{maxRequests:12,requestsPerSecond:1,seconds:25},startedAt:new Date().toISOString()};
 const pack=JSON.parse(fs.readFileSync(path.join(root,'security/ptk/background/dast/modules/modules.json'),'utf8'));const rulepack={...pack,modules:pack.modules.filter(m=>m.id==='xss').map(m=>({...m,attacks:m.attacks.filter(a=>a.id==='xss_1')}))};let browser,worker,run;
 async function main(){

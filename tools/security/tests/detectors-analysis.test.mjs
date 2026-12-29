@@ -59,7 +59,7 @@ const iastFixtures = [
 ];
 let browser, server, origin, instrumented;
 before(async () => {
- const require=createRequire(import.meta.url),{chromium}=require(process.env.PLAYWRIGHT_MODULE || 'C:/Users/zeb/AppData/Roaming/npm/node_modules/@playwright/cli/node_modules/playwright-core');
+ const require=createRequire(import.meta.url),{chromium}=require("../../playwright-module.cjs");
  server=http.createServer((_request,response)=>{response.setHeader('Content-Type','text/html');response.end('<!doctype html><html><body><div id="sink"></div></body></html>');});await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));origin='http://127.0.0.1:'+server.address().port;
  browser=await chromium.launch({headless:true,executablePath:require('../../chromium-path.cjs')});
  const source=await fs.readFile(new URL('security/ptk/content/iast.js',root),'utf8'),end=source.lastIndexOf('})();');assert.ok(end>0);

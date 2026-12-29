@@ -2,7 +2,7 @@
 // ref whose element changed since it was read must not be acted on blindly.
 // Needs a test build: KI_TEST_HOOKS=1 node tools/picker/apply-picker.js
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),http=require('node:http'),assert=require('node:assert/strict');
-const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'C:/Users/zeb/AppData/Roaming/npm/node_modules/@playwright/cli/node_modules/playwright-core');
+const {chromium}=require("../../playwright-module.cjs");
 const root=path.resolve(__dirname,'../../..'),temp=fs.mkdtempSync(path.join(os.tmpdir(),'cert-x-ref-guard-'));
 const fixture='<!doctype html><title>Ref guard fixture</title><style>html{scroll-behavior:smooth}</style><body style="font:16px sans-serif;padding:40px">'+
  '<button id="target" onclick="clicks.push(this.textContent)">Delete</button> '+

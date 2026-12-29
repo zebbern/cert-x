@@ -1,7 +1,7 @@
 // Ordinary GET capture only: prove multi-origin HTTP/route correlation and
 // exclusions using real browser traffic, not synthetic network events.
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),http=require('node:http'),assert=require('node:assert/strict');
-const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'C:/Users/zeb/AppData/Roaming/npm/node_modules/@playwright/cli/node_modules/playwright-core');
+const {chromium}=require("../../playwright-module.cjs");
 const root=path.resolve(__dirname,'../../..'),temp=fs.mkdtempSync(path.join(os.tmpdir(),'cert-x-iast-http-')),dir=path.join(root,'tools/security/evidence');fs.mkdirSync(dir,{recursive:true});const hostMode=process.env.SCOPE_HOST_MODE==='1',file=path.join(dir,hostMode?'iast-http-host-scope.json':'iast-http-scope.json');
 let browser;const servers=[],wire=[],evidence={schema:1,scope:'Real ordinary GET HTTP/route correlation across declared origins and excluded controls.',wire};const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 function handler(label){return(req,res)=>{wire.push({server:label,method:req.method,path:req.url});res.setHeader('Access-Control-Allow-Origin','*');res.setHeader('Cache-Control','no-store');if(req.url==='/app'){res.setHeader('Content-Type','text/html');return res.end('<!doctype html><title>HTTP correlation fixture</title><button id="request">Fetch ordinary endpoints</button><pre id="result"></pre>');}res.setHeader('Content-Type','application/json');res.end(JSON.stringify({ok:true,server:label,path:req.url}));};}

@@ -1,6 +1,6 @@
 // Three local articles in one disposable window. No external controller or model.
 const assert = require("node:assert/strict"), path = require("node:path");
-const { chromium } = require(process.env.PLAYWRIGHT_MODULE || path.join(process.env.APPDATA,"npm/node_modules/@playwright/cli/node_modules/playwright-core"));
+const { chromium } = require("../../playwright-module.cjs");
 const root=path.resolve(__dirname,"../../.."), origin="https://library.test/";
 async function check(ctx){
   const worker=ctx.serviceWorkers()[0] || await ctx.waitForEvent("serviceworker");

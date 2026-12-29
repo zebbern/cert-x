@@ -1,7 +1,7 @@
 // Bounded end-to-end fixtures using real SQLite, Jinja2 and the native cert-x compatibility strategies.
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os'),http=require('node:http'),cp=require('node:child_process');
 const { DatabaseSync }=require('node:sqlite');
-const { chromium }=require(process.env.PLAYWRIGHT_MODULE||'C:/Users/zeb/AppData/Roaming/npm/node_modules/@playwright/cli/node_modules/playwright-core');
+const { chromium }=require("../../playwright-module.cjs");
 const root=path.resolve(__dirname,'../../..');
 const temp=fs.mkdtempSync(path.join(os.tmpdir(),'cert-x-dast-coverage-')),events=[],errors=[],db=new DatabaseSync(':memory:');
 db.exec("CREATE TABLE items(id INTEGER PRIMARY KEY, name TEXT); INSERT INTO items VALUES(1,'alpha'),(2,'beta');");

@@ -1,6 +1,6 @@
 // Preloaded executable source acquisition in an authenticated local browser fixture.
 const fs = require('node:fs'), path = require('node:path'), os = require('node:os'), http = require('node:https'), assert = require('node:assert/strict');
-const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'C:/Users/zeb/AppData/Roaming/npm/node_modules/@playwright/cli/node_modules/playwright-core');
+const { chromium } = require("../../playwright-module.cjs");
 const root = path.resolve(__dirname, '../../..');
 const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'cert-x-sca-frames-stop-'));
 const evidenceFile = path.join(root, 'tools/security/evidence/sca-frames-stop-browser.json');

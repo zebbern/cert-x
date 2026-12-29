@@ -1,7 +1,7 @@
 // Real extension UI persistence/routing checks, separate from engine parity fixtures.
 // Browser plugin not available: use the repository's isolated Chromium workflow.
 const fs = require('node:fs'), path = require('node:path'), os = require('node:os'), http = require('node:http'), assert = require('node:assert/strict');
-const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'C:/Users/zeb/AppData/Roaming/npm/node_modules/@playwright/cli/node_modules/playwright-core');
+const { chromium } = require("../../playwright-module.cjs");
 const root = path.resolve(__dirname, '../../..'), temp = fs.mkdtempSync(path.join(os.tmpdir(), 'cert-x-security-ui-'));
 let browser, server;
 async function main() {

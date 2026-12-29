@@ -1,6 +1,6 @@
 // Native cert-x compatibility regression. Only isolated localhost fixtures receive requests.
 const assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path'), os = require('node:os'), http = require('node:http');
-const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'C:/Users/zeb/AppData/Roaming/npm/node_modules/@playwright/cli/node_modules/playwright-core');
+const { chromium } = require("../../playwright-module.cjs");
 const root = path.resolve(__dirname, '../../..');
 const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'cert-x-dast-real-')), events = [], outsideEvents = [], pageErrors = [];
 const auth = 'Bearer fixture-private-auth', cookie = 'fixture_session=fixture-private-cookie', body = 'q=baseline%20space&keep=a%2Bb';

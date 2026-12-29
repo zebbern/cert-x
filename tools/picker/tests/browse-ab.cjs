@@ -7,7 +7,7 @@
 //   node tools/picker/tests/browse-ab.cjs --model=xiaomi/mimo-v2.6-pro [--modes=on,off] [--runs=1] [--only=login,signup]
 // AB_DUMP=<file> saves the first chat request body (system prompt and tool list).
 const fs = require('node:fs'), path = require('node:path'), os = require('node:os'), http = require('node:http');
-const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'C:/Users/zeb/AppData/Roaming/npm/node_modules/@playwright/cli/node_modules/playwright-core');
+const { chromium } = require("../../playwright-module.cjs");
 const { handler, scenarios, reset, env } = require('./browse-live.cjs');
 const root = path.resolve(__dirname, '../../..'), args = process.argv.slice(2);
 const opt = (name, fallback) => (args.find(a => a.startsWith('--' + name + '=')) || '').slice(name.length + 3) || fallback;

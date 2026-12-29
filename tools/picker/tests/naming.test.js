@@ -8,7 +8,8 @@ const fs = require("node:fs"), path = require("node:path");
 const { execFileSync } = require("node:child_process");
 
 const root = path.join(__dirname, "..", "..", "..");
-const agents = fs.readFileSync(path.join(root, "AGENTS.md"), "utf8");
+// AGENTS.md has no eol rule, so Windows checks it out with CRLF.
+const agents = fs.readFileSync(path.join(root, "AGENTS.md"), "utf8").replace(/\r\n/g, "\n");
 const tracked = new Set(execFileSync("git", ["ls-files"], { cwd: root, encoding: "utf8" })
   .split("\n").filter(Boolean).map(file => file.split("/")[0]));
 

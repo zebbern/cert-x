@@ -110,8 +110,27 @@ async function kiPolicyRecheck(lease) {
   if (state.rule === "ask" && !lease.approved && !lease.authorized) throw Error("Tool permissions changed before execution; retry for approval.");
 }
 function kiPolicyApproved(context) { const lease = context?.[KI_POLICY_CONTEXT]; return lease?.token === KI_POLICY_TOKEN && lease.authorized; }
+// Subagents of one turn run at once, each in its own conversation with its own
+// scheduler, so nothing else orders their calls. A call that acts on a tab takes
+// turns with the other calls on that tab, so the steps of one tool (scroll, then
+// click) never interleave with another's on the same page. Calls on different
+// tabs, and calls with no tab (download, graph, list_*), overlap.
+var kiPolicyTabTails = new Map();
+function kiPolicyTab(tab, run, signal) {
+  if (tab == null) return run();
+  const wait = kiPolicyTabTails.get(tab) || Promise.resolve();
+  let finish; const done = new Promise(resolve => { finish = resolve; });
+  const tail = wait.then(() => done).finally(() => { if (kiPolicyTabTails.get(tab) === tail) kiPolicyTabTails.delete(tab); });
+  kiPolicyTabTails.set(tab, tail);
+  let onAbort;
+  const aborted = new Promise((_, reject) => { onAbort = () => reject(signal.reason); signal?.addEventListener("abort", onAbort, { once: true }); });
+  // A call aborted while it waits leaves the queue at once; one that runs releases the next caller when it settles.
+  return Promise.race([wait, aborted]).then(run, error => { finish(); throw error; }).finally(() => { signal?.removeEventListener("abort", onAbort); finish(); });
+}
 function kiPolicyWrap(tool, session) {
   const meta = kiPolicyRegister(tool.kiPolicyMeta || kiPolicyBrowserMeta(tool.name));
+  // A tool whose schema has `tab` acts on one tab: the one given, else the conversation's working tab.
+  const tabTool = tool.parameters?.properties?.tab !== undefined;
   return { ...tool, resolveExecution(args) {
     const supplied = typeof kiContextArgs === "function" ? kiContextArgs(tool.name, args, session) : JSON.parse(JSON.stringify(args || {}));
     const snapshot = tool.kiApprovalArgs ? JSON.parse(JSON.stringify(tool.kiApprovalArgs(supplied, session))) : supplied;
@@ -123,7 +142,8 @@ function kiPolicyWrap(tool, session) {
         executionMeta = tool.kiPolicyMetaFor ? tool.kiPolicyMetaFor(snapshot) : meta;
         const lease = await kiPolicyGuard(executionMeta, preview, { ...context, session });
         const activityStartedAt = Date.now();
-        const result = await resolved.execute({ ...context, [KI_POLICY_CONTEXT]: lease });
+        const tab = tabTool ? snapshot.tab ?? (typeof Tt === "function" ? Tt(session)?.primaryTabId : undefined) : null;
+        const result = await kiPolicyTab(tab, () => resolved.execute({ ...context, [KI_POLICY_CONTEXT]: lease }), context.signal);
         const activityEndedAt = Date.now();
         try { kiTelemetryRecord(executionMeta, session, result?.isError === true); } catch {}
         try { await kiWorkspaceCapture(meta, snapshot, result, session); } catch {}

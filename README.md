@@ -245,6 +245,7 @@ node tools/picker/tests/contexts-ui-test.js
 node tools/picker/tests/selection-model.browser.cjs
 node tools/picker/tests/csp-ui-test.js
 node tools/picker/tests/record-arm.browser.cjs
+node tools/picker/tests/parallel-subagents.browser.cjs
 node tools/picker/tests/model-404.browser.cjs
 node tools/security/tests/browser-smoke.cjs
 node tools/security/tests/ui.browser.cjs

@@ -137,8 +137,11 @@ async function kiDastCapture(args, session) {
   if (enabled?.isError || enabled?.error) throw Error("Browser request capture could not enable network events.");
   return kiDastWrite(async () => {
     const fresh = await kiDastContext(session); if (JSON.stringify(fresh) !== JSON.stringify(context)) throw Error("Workspace scope changed before capture. Try again.");
+    // Subagents of one chat run at once and share its capture record: a second start on this tab must not wipe the requests another conversation is recording.
+    const held = kiDastPrivate.captures[owner];
+    if (held?.active && held.tabId === args.tabId && held.startedBy && held.startedBy !== session) throw Error("Capture is already recording on this tab (started by another conversation of this chat). Exercise the workflow and read its requests with security_targeted_list_requests; stop it only to start a fresh capture.");
     for (const [id, request] of Object.entries(kiDastPrivate.requests)) if (request.owner === owner) delete kiDastPrivate.requests[id];
-    const capture = { ...context, tabId: args.tabId, origin: args.expectedOrigin, active: true, startedAt: Date.now(), count: 0, truncated: false };
+    const capture = { ...context, tabId: args.tabId, origin: args.expectedOrigin, active: true, startedBy: session, startedAt: Date.now(), count: 0, truncated: false };
     kiDastPrivate.captures[owner] = capture; await kiDastSavePrivate(); return kiDastClone(capture);
   });
 }

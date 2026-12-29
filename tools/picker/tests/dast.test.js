@@ -54,6 +54,17 @@ test("capture requires workspace scope, uses existing CDP and never captures unr
   delete f.contexts.chat.workspace; assert.equal((await f.request("capture", { action: "start", tabId: 7, expectedOrigin: "https://target.test" })).ok, false);
   assert.equal((await f.request("capture", { action: "stop" })).ok, true);
 });
+test("another conversation of the same chat cannot restart capture and wipe the requests it is recording", async () => {
+  const f = fixture(); await f.capture(); await f.network();
+  // Subagents of one chat run at once and share its capture record.
+  f.contexts.child = structuredClone(f.contexts.chat);
+  const again = await f.request("capture", { session: "child", action: "start", tabId: 7, expectedOrigin: "https://target.test" });
+  assert.equal(again.ok, false); assert.match(again.error, /already recording on this tab/);
+  assert.equal((await f.scope.kiDastState("chat")).requests.length, 1, "the first capture's requests stay");
+  // The conversation that started the capture still restarts it, and anyone in the chat may stop it.
+  assert.equal((await f.request("capture", { action: "start", tabId: 7, expectedOrigin: "https://target.test" })).ok, true);
+  assert.equal((await f.request("capture", { session: "child", action: "stop" })).ok, true);
+});
 test("capture and persisted selections stay on the selected origin even when workspace allows another API origin", async () => {
   const f = fixture(); f.contexts.chat.workspace.dastScope.origins.push("https://api.target.test"); await f.capture();
   await f.network({ url: "https://api.target.test/search?q=other-origin" }, "api");

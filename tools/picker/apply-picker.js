@@ -373,6 +373,14 @@ bg = swap(
   "return Object.entries(pP).filter(([e])=>i===`main`||e!==`agent`).map(([i,a])=>i===`agent`?AP(e,t,r?.onChildEvent):i===`await_user_action`?PP(e):i===`skill`?FP(n):i===`save_skill`?IP():i===`delete_skill`?LP():i===`run_saved_skill`?zP(e):kP(i,a,e))}",
   "return kiPolicyTools([...Object.entries(pP).filter(([e])=>(i===`main`||e!==`agent`)&&(e!==`browse`||kiBrowseReady())).map(([i,a])=>i===`agent`?AP(e,t,r?.onChildEvent):i===`await_user_action`?PP(e):i===`skill`?FP(n):i===`save_skill`?IP():i===`delete_skill`?LP():i===`run_saved_skill`?zP(e):kP(i,a,e)),...kiMcpToolDefs(e),...kiNativeToolDefs(e),...kiProductTools(i,e),...kiGraphToolDefs(e),...kiSecurityToolDefs(e)],e)}"
 );
+// Subagents of one turn run at once. The scheduler orders a turn's tool calls by
+// the accesses their execution declares, and the agent tool declared none, which
+// is `all` (exclusive): four recon subagents ran 32.5 minutes one after another
+// where the longest took about 10 (BugStore live run 2). A shared read lets
+// subagent calls overlap each other and still conflict with every other call in
+// the turn, which stays `all`. Calls on one tab take turns in kiPolicyWrap.
+bg = swap(bg, 'let r=pP.agent;return{name:`agent`,description:r.description,parameters:r.parameters,resolveExecution(r){let i=r??{};return{approvalRule:`allow`,',
+  'let r=pP.agent;return{name:`agent`,description:r.description,parameters:r.parameters,resolveExecution(r){let i=r??{};return{accesses:[{kind:`subagent`,operation:`read`,path:`subagent`}],approvalRule:`allow`,');
 bg = swap(bg, 'async function TP(e,t){if(QN(e)||await FN(e.domain,e.action))return null;let n=await KN.request(e,t);return n===`deny`?{output:`Permission denied by user.`,isError:!0}:(n===`allow_for_domain`&&await IN(e.domain,e.action),null)}',
   'async function TP(e,t){if(e.policyLease){await kiPolicyRecheck(e.policyLease);if(e.policyLease.authorized||await FN(e.domain,e.action))return null}else if(QN(e)||await FN(e.domain,e.action))return null;let{policyLease:kiLease,...kiRequest}=e;let n=await KN.request(kiRequest,t);if(n===`deny`)return{output:`Permission denied by user.`,isError:!0};if(e.policyLease){e.policyLease.approved=!0;e.policyLease.authorized=!0}if(n===`allow_for_domain`)await IN(e.domain,e.action);return null}');
 // browse with a url acts on that url's site, so approval names that domain and URL, as for navigate.

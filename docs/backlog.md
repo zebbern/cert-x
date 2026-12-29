@@ -2,17 +2,13 @@
 
 Ordered by expected value, not by age.
 
-1. **Parallel subagents** — a batch of subagents runs one after another.
-   Cause, measurements, remaining plan, and tests:
-   `docs/handoff-parallel-subagents.md`; the graph-write fix it needed is
-   closed below (2026-10-28).
-2. **Fast mode, steps 3-4** (plan agreed 2026-10-26; step 1, the highlight and
+1. **Fast mode, steps 3-4** (plan agreed 2026-10-26; step 1, the highlight and
    ref guard, and step 2, `browse(goal)`, are done): step 3 ranks and flags
    tool results with TypeSafe (`graph_digest` frontier, batch probe triage,
    scanner candidates) and never drops them; step 4 is an optional fast model
    for subagents through the existing OpenRouter connection, shipped only
    after an A/B.
-3. **browse(goal) limits**: `<select multiple>` options are offered as click
+2. **browse(goal) limits**: `<select multiple>` options are offered as click
    targets, so they do not get selected; iframe and shadow-DOM content is not
    read. Adoption, measured 2026-10-26 with the [Fast browse] prompt line and
    the snapshot hint: mimo-v2.6-pro chose `browse` in 9 of 14 tasks (median
@@ -37,9 +33,9 @@ Ordered by expected value, not by age.
    9 of 14 in October, and OFF now as fast as ON in every run. On these seven
    fixtures Fast browse shows no speed benefit any more; the description is
    back to two sentences.
-4. **Failed subagents keep no partial work**: the failure envelope carries
+3. **Failed subagents keep no partial work**: the failure envelope carries
    none of it; only what the subagent wrote with `graph_write` survives.
-5. **Untested features** (found 2026-10-29 while sorting unused test scripts):
+4. **Untested features** (found 2026-10-29 while sorting unused test scripts):
    MCP OAuth sign-in (`KI_MCP` auth-start/auth-finish) and agent
    pause/resume/steer (`KI_CTL`) have no test. `tools/picker/tests/mcp-oauth.js`
    (a complete local OAuth fixture) and `tools/picker/tests/mock-ctl.js` only
@@ -47,7 +43,7 @@ Ordered by expected value, not by age.
    gaps: desktop notification text, vendor `read_file` base64, the Record
    button's enabled state, the composer + menu, the welcome screen, and
    whether `options.html` and `install-welcome.html` load without errors.
-6. **Knowledge graph, smaller open items** (found by the 2026-10-28 review,
+5. **Knowledge graph, smaller open items** (found by the 2026-10-28 review,
    not fixed): when observations are not what makes a graph big, the 2 MiB
    cap still drops all of them and saves above 2 MiB (the result reports the
    count); a failed `kiContextResolve` sends a write to `chat:<owner>`
@@ -56,7 +52,7 @@ Ordered by expected value, not by age.
    suggestions match triggers as raw substrings ("id" matches "/guide");
    nodes saved before 2026-10-28 with slash or space ids can be read but not
    updated; there is no way to remove one node short of `reset`.
-7. **Mimosa scanning**: exclude generated bundles (`background/background.js`,
+6. **Mimosa scanning**: exclude generated bundles (`background/background.js`,
    `chunks/*`) from line-level diff scans — their line numbers shift every
    rebuild and produce phantom findings. Scan `tools/picker/src/`,
    `security/`, `providers/` instead. Blocked (checked 2026-10-29): Mimosa
@@ -65,20 +61,20 @@ Ordered by expected value, not by age.
    exclude (it skips only files over 2 MB or that look binary; every bundle
    is smaller), and its engine is sealed, so whether one exists is
    unconfirmed.
-8. **Load-only test failures** (low value): three tests fail only under
+7. **Load-only test failures** (low value): three tests fail only under
    stalls far beyond realistic load — `tools/picker/tests/context.test.js`
    (20 s), `tools/ptk/authz-transport.test.mjs` (10 s) and the IAST taint-TTL
    test in `tools/security/tests/runtime-iast-propagation.test.mjs` (10 s).
-9. **BugHunterz and Shodan integrations**: follow-up work, not started
+8. **BugHunterz and Shodan integrations**: follow-up work, not started
     (moved here from the README).
-10. **omnigraph**: deferred until graph-query volume justifies a real graph
+9. **omnigraph**: deferred until graph-query volume justifies a real graph
     engine; the embedded graph has not been a bottleneck in any session.
-11. **Evidence harnesses overwrite on failure**: the harnesses listed in
+10. **Evidence harnesses overwrite on failure**: the harnesses listed in
     `tools/security/evidence/README.md` rewrite cited, tracked JSON, most of
     them even when they fail; default them to the OS temp directory with an
     opt-in refresh (as `cdp-screenshot.browser.cjs` now does) so they can join
     the runner. `collection-combinations.json` is stale against its generator.
-12. **Timing flakes in the browser runner**: `chat-cards.browser.cjs` and
+11. **Timing flakes in the browser runner**: `chat-cards.browser.cjs` and
     `writing-retention.browser.cjs` fail inside the full sequential run but
     pass alone. Closed 2026-12-29: `iast.browser.cjs` clicked Back twice, but
     "Scans and settings" has closed in one click since `3a8ea8c`; it clicks
@@ -89,10 +85,16 @@ Ordered by expected value, not by age.
    checks in sequence (17 minutes, nothing else running), so the cause is
    still unknown; the runner now prints a failing check's stderr, which the
    next occurrence will carry.
-13. **One identifier breaks the `certX` form**: `CertXDastInputs`
+12. **One identifier breaks the `certX` form**: `CertXDastInputs`
    (`security/compat/dast-inputs.js`, 18 uses across `security/compat`,
    `security/engine` and the fragments) is the only `globalThis` hook spelled
    with a capital C; rename it `certXDastInputs`.
+13. **A refused scan start can point a subagent at its sibling's run**: a
+   second `security_start_scan` on a busy engine fails with "A selected
+   engine is already running; stop it or wait for it to complete", and a
+   stop without a runId stops the chat's active run, which a subagent
+   running at once may share with the one that started it. The error should
+   name the active runId and say to wait on it.
 
 Closed 2026-10-29: the unit suite hung on a machine without Chromium build
 1234, which 88 test files hard-coded (a Playwright update had replaced it), and
@@ -139,6 +141,31 @@ requires the MCP session ID, which only `mcp-test.js` checked. 25 of the 26
 runner checks pass on Chromium 156; the DVWA rehearsal needs its container
 and was not run.
 
+Closed 2026-12-29: subagents of one turn ran one after another. The
+scheduler orders a turn's tool calls by the accesses their execution
+declares, and the agent tool declared none, which is exclusive; on BugStore
+four recon subagents took 32.5 minutes where the longest took about 10. The
+agent tool now declares a shared read, so its calls overlap each other and
+still wait for every other call in the turn. Because two subagents can now
+act on one tab, calls on a tab take turns in `kiPolicyWrap`: the steps of
+one tool never interleave with another's on the same page, while calls on
+different tabs, or with no tab, overlap. A subagent without a tab of its
+own gets one on its first navigate, so sharing a tab takes an explicit
+`tab`. The audit of other shared state found every store already serialized
+(graph, outputs and jobs, policy, CSP, DAST and authz batches) or held in
+one in-memory object, with one exception: capture is recorded per chat and
+subagents share their chat's record, so a second start on the tab by
+another conversation wiped the first capture's requests. It is refused
+now, with what to do instead (`dast.test.js`).
+Verified with `tools/picker/tests/parallel-subagents.browser.cjs`
+(production build, scripted provider): three 2 s subagents start 8 ms
+apart and the turn takes 2.4 s, against 6.4 s without the access; two
+subagents clicking the top and the bottom of a long page land 8 of 8
+clicks, against 5 of 8 without the queue; evaluations on two tabs overlap;
+a browser call in the same turn waits for the subagents. Unit suite 946
+passed, 0 failed, 2 skipped, with five new tests; browser runner 49 run, 0
+failed with DVWA up.
+
 Closed 2026-12-29: the test scripts assumed one machine. Every browser check
 loaded Playwright from a global npm path inside the developer's account, in 93
 scripts and six textual forms. They now load it through
@@ -178,7 +205,7 @@ stored data; duplicate edges; eviction dropped the wrong observations;
 unknown ids with an empty result.
 
 Closed 2026-10-27: clearer 404 message (moved here from
-`docs/handoff-parallel-subagents.md` section 2; plan text kept as written).
+the parallel-subagents handoff, since deleted; plan text kept as written).
 Swaps after "Same rule when the provider answers 404" in `apply-picker.js`
 plus `kiModelUnavailableText` in `ki-provider-compat.js`; a manual `/compact`
 that gets a 404 no longer switches models either. Tested by

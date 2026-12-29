@@ -53,6 +53,7 @@ const tests = [
   ["DAST link discovery", "tools/security/tests/html-discovery.browser.cjs"],
   ["candidate investigation", "tools/security/tests/investigation.browser.cjs"],
   ["recording follows tabs", "tools/picker/tests/record-arm.browser.cjs"],
+  ["subagents in parallel", "tools/picker/tests/parallel-subagents.browser.cjs"],
   ["model 404 message", "tools/picker/tests/model-404.browser.cjs"],
   ["managed browser accounts", "tools/host/tests/security-browser.test.cjs"],
   ["managed browser workers", "tools/host/tests/security-browser-workers.test.cjs"],

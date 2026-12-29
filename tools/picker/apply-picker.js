@@ -535,7 +535,7 @@ const css = baseCss +
 
 js = require("./src/patch-attachment-ui")(js, swap, replaceSpan);
 js = require("./src/patch-kept-drafts")(js, swap);
-({ panel: js, worker: bg } = require("./src/strip-vendor-analytics")(js, bg, swap, replaceSpan));
+({ panel: js, worker: bg } = require("./src/patch-strip-vendor-analytics")(js, bg, swap, replaceSpan));
 js = require("./src/patch-reply-ui")(js, swap, replaceSpan);
 const presentations = require("./src/patch-presentation")(js, bg, swap, replaceSpan);
 js = presentations.panel;

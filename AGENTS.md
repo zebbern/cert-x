@@ -31,7 +31,7 @@ What actually differentiates cert-x — protect and extend these:
 1. **Capability** — more real testing reach per turn, fewer turns to a finding.
 2. **Efficiency** — token-lean prompts, fast tool round-trips, no busywork calls.
 3. **Reliability** — keep the build green and the tests passing.
-4. **Governance** — only invisible plumbing (see below), and last.
+4. **Governance** — only invisible plumbing, and last.
 
 ## What NOT to do
 
@@ -40,19 +40,15 @@ What actually differentiates cert-x — protect and extend these:
   specific thing in the current session.
 - Do not add per-call approval friction for a user who chose Full access. Full
   access means the agent acts and the user watches.
-- Do not write verbose rules into prompts (see prompt philosophy below), and do
-  not restate in prose what code already enforces.
+- Do not write verbose rules into prompts or restate in prose what code enforces.
 - Do not add documentation sections describing governance. Users do not choose
   a tool because it secured them.
 - Do not nerf or block a capability because it could be misused. cert-x is a
   tool for professionals testing systems they are authorized to test.
 
-## Governance philosophy: plumbing, not product
-
-The existing one-time settings (approval mode, local-access toggle) stay
-because a user handing over logged-in sessions and a local shell expects a
-switch. They are set once and then never heard from again. New tools default
-to available. When in doubt, choose the option that makes the agent more
+The two existing switches (approval mode, local access) stay: a user handing
+over logged-in sessions and a local shell expects one. New tools default to
+available. When in doubt, choose the option that makes the agent more
 autonomous, not less.
 
 ## Prompt philosophy
@@ -74,12 +70,9 @@ gain.
 - Budget: the standing surface cert-x writes for a Bug bounty chat (task
   context and system block + skills + every cert-x tool description) stays
   under 13,000 characters, enforced by
-  `tools/picker/tests/prompt-budget.test.js`. The ceiling went 8,000 → 8,500 to
-  count the graph tools and 8,500 → 13,000 to count the task context and
-  browser/product tool descriptions that were always sent but never counted,
-  plus `browse` (user-approved); the test header has the arithmetic. Raise it
-  only to correct accounting or for a capability the user asked for, never to
-  fit new prose.
+  `tools/picker/tests/prompt-budget.test.js`; that test's header has the
+  arithmetic. Raise it only to correct accounting or for a capability the user
+  asked for, never to fit new prose.
 
 ## Errors are the curriculum
 
@@ -101,31 +94,24 @@ the next action, not for a human debugger.
   references (URL substring, title match, "latest run"). Resolve only when
   exactly one candidate matches; otherwise return the candidates as the error.
   Never guess between multiple matches.
-- If an error payload can say it, the prompt must not. Delete any prompt or
-  skill sentence that compensates for a poor error message.
 
 ## Spend the model only on judgment
-
-The model is non-deterministic and slow; code is exact and fast. Every
-mechanical task done deterministically is a failure mode removed for free.
 
 - **Signal over noise.** Default tool returns show what changes the next
   decision. Findings return the hits — grouped by signal, candidates marked —
   while clean/missed/informational results appear as counts, never as list
   items unless explicitly requested. Drill-down happens through filters and
-  IDs, not through bigger dumps. A result that buries the hits in the misses
-  has poisoned the window even when it is technically complete.
+  IDs, not through bigger dumps.
 - **Intent over primitives.** If a composite tool captures the intent, build
   it instead of making the model chain primitives: `set_checked` over click,
   `browse(goal, values)` over per-field fill and click calls, macro record/replay
   over re-driving a login flow each time, `waitForIdle` over poll loops.
-  Prefer one tool with an `action` parameter over several micro-tools.
-- **Determinism over model.** Anything mechanical — encoding, reference
-  resolution, waiting, filtering, retries, quoting — belongs in code. Commands
-  travel pre-encoded (`-EncodedCommand`, base64) or as structured argv, never
-  as quoted-together strings. Long or quote-heavy scripts are written to a
-  file with a file tool and then executed by path; they are not inlined into
-  command strings. If code can do it, the model doesn't.
+- **Determinism over model.** The model is non-deterministic and slow; code is
+  exact and fast. Anything mechanical — encoding, reference resolution,
+  waiting, filtering, retries, quoting — belongs in code. Commands travel
+  pre-encoded (`-EncodedCommand`, base64) or as structured argv, never as
+  quoted-together strings. Long or quote-heavy scripts are written to a file
+  and executed by path, never inlined into command strings.
 
 These are defaults, not dogma. When determinism, consolidation, or any rule
 in this file conflicts with the obviously simpler solution for the situation,
@@ -135,8 +121,7 @@ the simpler solution wins. Calibrate with judgment.
 
 **Simplicity.** Would a senior engineer say this is overcomplicated? If yes,
 simplify before shipping. 200 lines that could be 50 get rewritten. No error
-handling for scenarios that cannot happen. Prefer the simple solution over the
-clever one unless the clever one buys something concrete.
+handling for scenarios that cannot happen.
 
 **Justified limits.** Every cap, timeout, and ceiling is a decision with a
 stated reason, never an inherited default. Before setting one, check the real
@@ -148,9 +133,8 @@ the underlying capability changes, renegotiate the limit instead of carrying
 it forward. A limit that exists only because nobody checked is a bug.
 
 **Tool surface.** Adding a tool is a cost: a bigger action space means worse
-model choices. Before adding a tool, check whether an existing one gains a
-flag or an `action` instead. Merge similar tools rather than accumulate
-near-duplicates.
+model choices. Before adding one, check whether an existing tool gains a flag
+or an `action` instead.
 
 **Clean changes.** Remove imports, variables, and functions your change
 orphaned. Reuse existing helpers, components, and patterns instead of
@@ -169,27 +153,47 @@ criteria let work proceed without constant clarification.
 **Honest verification.** A test asserts the contract, not the transport: a
 200 OK proves nothing until the payload underneath it is checked, and a test
 that passes without purpose is worse than no test. Interpret tool, API, and
-helper results by their actual contracts — inspect outcome fields for
-application errors, partial failures, and unexpected empty results inside
-successful responses; verify the terminal state of asynchronous work; read
-warnings and stderr in context; resolve ambiguous responses by checking
-invocation, parsing, and prerequisites before blaming the capability.
-Confirm added tests actually executed — skipped or collected-only is not
-passing evidence. Scale validation to risk: broaden it for new changes,
-failures, or concrete unresolved concerns, not ritual. Never weaken a valid
-test, hard-code around a check, or conceal a failure to obtain a pass; when a
-check itself was wrong or obsolete, fix it and say so.
+helper results by their actual contracts: verify the terminal state of
+asynchronous work; read warnings and stderr in context; resolve ambiguous
+responses by checking invocation, parsing, and prerequisites before blaming
+the capability. Confirm added tests actually executed — skipped or
+collected-only is not passing evidence. Scale validation to risk: broaden it
+for new changes, failures, or concrete unresolved concerns, not ritual. Never
+weaken a valid test, hard-code around a check, or conceal a failure to obtain
+a pass; when a check itself was wrong or obsolete, fix it and say so.
 
-## Working on the code
+## Map of the tree
 
-- UI and background patches live in `tools/picker/src/`. After editing, run
-  `node tools/picker/apply-picker.js` and reload the extension. Never hand-edit
-  `background/background.js` or `chunks/*` — they are generated.
-- Unit tests:
-  `node --test tools/host/tests/*.test.js tools/host/tests/*.test.cjs tools/picker/tests/*.test.js providers/*.test.js tools/ptk/*.test.cjs tools/ptk/*.test.mjs tools/security/tests/*.test.mjs`
-- Real-browser checks are listed in the README's Validation section. Run the
-  ones relevant to what you touched.
-- Windows is the primary platform for the native host.
+The checkout is the unpacked extension; `naming.test.js` fails if a folder or path here is gone.
+
+| Path | Kind | Rule |
+|---|---|---|
+| `tools/picker/src/`, `providers/`, `security/` (except `ptk/`), `background/entry.js`, `background/security-bootstrap.mjs`, `pages/`, `_locales/`, `manifest.json` | cert-x source | Edit here. In `tools/picker/src/`, `ki-*` files are spliced into the vendor bundle as text; `patch-*` files are build scripts that rewrite it. |
+| `background/background.js`, `chunks/sidepanel-*`, `chunks/i18n-*`, `chunks/install-welcome-*`, `assets/sidepanel-*.css`, `pages/build.json` | Generated | Written by `node tools/picker/apply-picker.js`. Run it after editing, then reload the extension. Never hand-edit. |
+| `chunks/`, `content-scripts/`, `assets/`, `tools/picker/original/`, `icon/`, `media/`, `checkbox/` | Vendor output and static files | Minified vendor bundles (single lines run to 372,000 chars), icons, welcome media and the playbook sources behind the graph seeds. Never edit or read the bundles. |
+| `security/ptk/` | Upstream-derived fork | PTK 10.0.0, edited directly. `security/provenance.json` holds the original hashes. |
+| `tools/`, `docs/` | Not shipped | `tools/picker/` patches the vendor bundle; `tools/host/` is the native host, with Windows as its primary platform; `tools/security/` and `tools/ptk/` hold import scripts, evidence and tests. |
+
+- Unit tests: `node --test tools/host/tests/*.test.js tools/host/tests/*.test.cjs tools/picker/tests/*.test.js providers/*.test.js tools/ptk/*.test.cjs tools/ptk/*.test.mjs tools/security/tests/*.test.mjs`
+- Run the real-browser checks in the README's Validation section that cover your change.
+
+## Vocabulary
+
+One word per concept; `naming.test.js` fails when a term leaves the code.
+
+| Term | Means | Notes |
+|---|---|---|
+| `certX*` | cert-x in identifiers and `globalThis` hooks | `cert-x` in prose. `ki-*` files, `ki_*` storage keys and `KiInitializeChat`-style panel functions are cert-x's namespace inside the vendor bundle. `com.cert_x.host` is the native host's registered name. |
+| `tabId` | a browser tab | the tab bound to a chat is its working tab (`primaryTabId`) |
+| `chatId` | a side-panel chat | upstream's bundle calls it a conversation (`conversationId`); use that word only at that boundary |
+| `profileId` | a tool and instruction preset chosen beside the model picker | stored as a context record (`ki_contexts`, `ki-context.js`); the task context is the prompt block built from it |
+| `workspaceId` | a folder-backed group of chats sharing notes and pinned files | carries the scope for security testing |
+| `runId` | one security scan, owned by a chat | `sessionId` is the engine's native handle (`runtimeId` internally); the model never sees it |
+| `jobId` | async work started by the native host | `job_id` on the host wire; `providers/jobs.js` is the settings UI, `tools/host/jobs.js` the host registry |
+| `batchId` | a prepared set of requests replayed by the PTK path | `ptk_prepare_dast`, then `ptk_run_dast` |
+| `candidateId` | scanner output not yet reproduced | a `findingId` once reproduced and stated with the invariant |
+| `security_capture` | captured HTTP traffic is requests | `security_list_requests`, `security_replay_request`; a packet is a printable bundle of a chat's cards (`prepare_packet`, `ki-packet.js`) |
+| `authz` | authorization testing | tool names say access, the UI says comparison |
 
 ## Operator mindset
 
@@ -212,15 +216,11 @@ intruder, not a compliance checker:
   pairs, chainable weaknesses), never from a fixed checklist. Creative
   chaining of seemingly minor issues is the goal; "follow the recipe" lab-guide
   thinking is the anti-pattern.
-- **Orchestrate.** The main agent holds the map and the hypotheses, and
-  delegates to subagents (recon, analysis, action) that return summaries and
-  evidence — raw enumeration dumps stay out of the orchestrator's context.
 
 ## Definition of progress
 
-Progress is not "added policy X" or "hardened Y". Progress is measured on real
-targets: cert-x demonstrates an exploitable path — weaknesses chained the way
-an intruder would, proven with the finding invariant — that a conventional
-scanner or harness would not have found. The bar, in order: find what others
-miss, chain it into real impact, prove it, then be fast. Optimize for that
-demo.
+Progress is an exploitable path on a real target — weaknesses chained the way
+an intruder would and proven with the finding invariant — that a conventional
+scanner or harness would not have found, not "added policy X" or "hardened
+Y". The bar, in order: find what others miss, chain it into real impact,
+prove it, then be fast.

@@ -83,13 +83,25 @@ for ($pass = 0; $pass -lt 10; $pass++) {
   }
 }`;
 const CLEANUP_WARNING = "Child processes may still be running: Windows could not list processes (WMI), so only the command's shell was stopped.";
+// TerminateProcess is asynchronous: a shell thread inside CreateProcess can finish 1–3 ms
+// after kill() is called, and the sweep refuses a child stamped later than its parent's
+// death, so that child was orphaned about once per 60 cancels. The root's death is
+// therefore its exit event. 5 s: termination takes ~50 ms here, and a process stuck in a
+// driver must not hang the cancel.
+function exitTime(child) {
+  if (child.exitedAt !== undefined) return Promise.resolve(child.exitedAt);
+  return new Promise(resolve => {
+    const timer = setTimeout(() => resolve(Date.now()), 5000);
+    child.once("exit", () => { clearTimeout(timer); resolve(child.exitedAt); });
+  });
+}
 // Resolves to a warning when descendants could not be swept, otherwise undefined.
 async function killTree(child) {
   if (!child.pid) return;
   if (process.platform !== "win32") { try { process.kill(-child.pid, "SIGKILL"); } catch { child.kill("SIGKILL"); } return; }
   if (!Number.isFinite(child.startedAt)) throw Error("killTree needs a child started by launch()");
   if (child.exitCode === null && child.signalCode === null) child.kill();
-  const script = Buffer.from(treeKillScript(child.pid, child.startedAt, child.exitedAt ?? Date.now()), "utf16le").toString("base64");
+  const script = Buffer.from(treeKillScript(child.pid, child.startedAt, await exitTime(child)), "utf16le").toString("base64");
   return new Promise(resolve => {
     const killer = spawn("powershell.exe", ["-NoLogo", "-NoProfile", "-NonInteractive", "-EncodedCommand", script], { windowsHide: true, stdio: "ignore" });
     killer.once("error", () => resolve(CLEANUP_WARNING));

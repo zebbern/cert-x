@@ -75,6 +75,22 @@ missing browser fails in about 1 s instead of hanging. The build the test
 Playwright module ships with (1212, Chromium 146) is too old: on it the macro
 and port-probe checks fail and the CSP check timed out; 1248 (Chromium 156)
 passes them.
+
+Closed 2026-12-29: on this machine the suite ran 856 passed and 38 failed of
+896. 35 failures were three files with no Chromium build installed, and 2 were
+the parity tests, whose pinned reference (`../insp/pentestkit-10.0.0-release`)
+was gone; both are provisioned now (the reference is upstream branch
+`10.0.0-release` at commit `f3e5bb9aa0`, see
+`tools/security/reference/README.md`) and the full run is 941 passed, 0
+failed, 2 skipped (tests that need the managed browser runtime). The last
+failure was real: `killTree` stamped the shell's death at the `kill()` call,
+while a shell thread inside CreateProcess finishes 1–3 ms later, so the sweep
+refused that last child as not created while its parent lived and left it
+running — 4 orphans in 200 cancels through the host, 5 in 300 in a replay.
+The stamp is now the exit event: 0 in 300. The same day every tool
+description went back within two sentences (standing prompt 12,995 to 12,486
+characters), and AGENTS.md gained a map of the tree and a vocabulary that
+`tools/picker/tests/naming.test.js` enforces.
 Same day: `local_read_file` says 512 KiB per call like the host,
 `save_as_pdf` says it saves to Downloads, and the browser runner points at
 this backlog instead of a deleted `HANDOFF.md`.

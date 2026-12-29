@@ -135,7 +135,7 @@ function kiWorkspaceAgentHealth(value, query, detail) {
     details:'Use get_capabilities({tool:"tool_name"}) for a tool’s availability and reasons, or detail:"full" for the full inventory.' } };
 }
 function kiProductTools(profile = "main", session) {
-  return [{ name: "get_capabilities", description: "Read extension setup, MCP discovery, tool rules and recent tool-failure telemetry. Pass tool:\"name\" for one tool's availability and reasons. Use to diagnose missing tools instead of guessing; does not run MCP tools or connect Browser control.", parameters: { type: "object", properties: { tool: { type: "string" }, detail: { type:"string", enum:["summary","full"], description:"Default summary lists available tool names; full includes all tool rules." } } },
+  return [{ name: "get_capabilities", description: "Read extension setup, MCP discovery, tool rules and recent tool-failure telemetry; pass tool:\"name\" for one tool's availability and reasons. Use it to diagnose a missing tool instead of guessing; it runs no MCP tools and connects no Browser control.", parameters: { type: "object", properties: { tool: { type: "string" }, detail: { type:"string", enum:["summary","full"], description:"Default summary lists available tool names; full includes all tool rules." } } },
     kiPolicyMeta: { ...kiPolicyBrowserMeta("get_capabilities"), label: "Check capabilities", defaultAsk: false }, resolveExecution(args) { return { approvalRule: "allow", async execute() {
       const query=typeof args?.tool === "string" ? args.tool.trim() : "";
       const value=await kiWorkspaceHealth(query,profile,session,!query && args?.detail!=="full");

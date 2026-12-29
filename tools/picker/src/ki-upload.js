@@ -2,7 +2,7 @@
 // command wrapper can stall after a browser-created download when resolving a
 // second DOM.getDocument; upload must return a bounded result to the agent.
 // Agent-created payloads can avoid the download/debugger path entirely.
-pP.upload.description = 'Select files in an input[type=file] on the working page. Use exactly one source: attachments from user-supplied attachment IDs, files from absolute user-provided paths, or generated:{filename,content,mimeType?} for a small agent-created text file. Generated files need a CSS selector and do not require a local download. Other sources accept the input ref or selector from snapshot.';
+pP.upload.description = 'Select files in an input[type=file] on the working page using exactly one source: attachment IDs the user supplied, absolute paths the user provided, or generated:{filename,content,mimeType?} for a small agent-created text file that needs no download. Attachment and path sources take the input\'s ref or selector from a snapshot.';
 pP.upload.parameters.properties.generated = { type:'object', description:'Agent-created text file for this page; no local path or prior save_file call.',
   properties:{ filename:{type:'string'}, content:{type:'string'}, mimeType:{type:'string'} }, required:['filename','content'], additionalProperties:false };
 var kiUploadOriginalExecute = Ei.prototype.execute;

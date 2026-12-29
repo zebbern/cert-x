@@ -40,7 +40,7 @@ const specs = {
   },
   attach_tab: {
     description:
-      "Make an already-open browser tab the working tab and bind it to this conversation, so later tools act on it. Pass a tabId from list_browser_tabs. Use to take over a tab the user already has open instead of navigating a fresh one.",
+      "Make an already-open browser tab the working tab and bind it to this conversation, so later tools act on it. Use it to take over a tab the user already has open instead of navigating a fresh one.",
     parameters: {
       type: "object",
       properties: {
@@ -65,7 +65,7 @@ const specs = {
   },
   set_checked: {
     description:
-      "Set a checkbox, switch, or radio control to a desired checked state, then verify the state actually changed. Prefer this over click for toggles because it confirms the result. Radio controls cannot be unchecked directly.",
+      "Set a checkbox, switch or radio to the desired state and verify the state actually changed; prefer it over click for toggles. A radio cannot be unchecked.",
     parameters: {
       type: "object",
       properties: {
@@ -78,7 +78,7 @@ const specs = {
   },
   cdp: {
     description:
-      "Raw Chrome DevTools Protocol escape hatch on the working tab. Prefer screenshot for ordinary page or element screenshots; Page.captureScreenshot is also returned as a rendered image, with its CDP parameters preserved. Prefer save_as_pdf for PDFs; Page.printToPDF returns an Outputs artifact, while explicitly requested stream handles stay raw. Use CDP for capabilities the other tools do not cover, such as DOM/CSS inspection, Network domain, or Emulation.setFocusEmulationEnabled. Target.activateTarget is refused; call Page.bringToFront instead.",
+      "Raw Chrome DevTools Protocol on the working tab, for capabilities the other tools do not cover such as DOM/CSS inspection, the Network domain or Emulation.setFocusEmulationEnabled; prefer screenshot and save_as_pdf for ordinary screenshots and PDFs. Page.captureScreenshot and Page.printToPDF still work here, returning a rendered image and an Outputs artifact.",
     parameters: {
       type: "object",
       properties: {
@@ -91,7 +91,7 @@ const specs = {
   },
   inspect_region: {
     description:
-      "Report geometry and box-model details for an element and up to a few of its ancestors on the working tab. Useful for canvas/map-like targets or deciding where to click by coordinates. Call with capabilities:true first to discover options.",
+      "Report geometry and box-model details for an element and up to a few of its ancestors on the working tab, for canvas or map-like targets and coordinate clicks. Call with capabilities:true first to discover the options.",
     parameters: {
       type: "object",
       properties: {
@@ -130,7 +130,7 @@ const specs = {
   },
   save_file: {
     description:
-      "Save content to the user's Downloads folder (the mirror of read_file/download). Provide a relative filename and the content, as UTF-8 text by default or base64 bytes when encoding is 'base64' for binary. Saves straight to Downloads without a dialog; it cannot write to arbitrary paths.",
+      "Save content to the user's Downloads folder without a dialog (the mirror of read_file and download), as UTF-8 text or base64 bytes. The filename is relative to Downloads; arbitrary paths are refused.",
     parameters: {
       type: "object",
       properties: {
@@ -146,7 +146,7 @@ const specs = {
   // Advertised only while a decision backend is configured (kiBrowseReady in apply-picker).
   browse: {
     description:
-      "Do a whole page task in one call; prefer it over snapshot then click/fill/select whenever the task takes more than one action (sign in, fill and submit a form, get past a banner, open each section of an app). A fast model acts until the goal is visibly done. Put text to type in values and name them in goal; returns the steps and the final page with refs.",
+      "Do a whole page task in one call; prefer it over snapshot then click/fill/select whenever the task takes more than one action (sign in, fill and submit a form, get past a banner, open each section of an app). A fast model acts until the goal is visibly done and returns the steps and the final page with refs.",
     parameters: {
       type: "object",
       properties: {

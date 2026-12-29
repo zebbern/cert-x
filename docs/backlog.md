@@ -21,6 +21,14 @@ Ordered by expected value, not by age.
    existed, the measured models kept driving pages click by click and never
    called `browse`. Decision latency: a TypeSafe key runs Jev, about 200 ms
    per decision; OpenRouter runs Gemini 3.1 Flash Lite, about 0.7 s.
+   Re-measured 2026-12-29 on `fcc3e12`, after the browse description lost one
+   sentence that the `values` parameter repeats
+   (`node tools/picker/tests/browse-ab.cjs --model=xiaomi/mimo-v2.6-pro`, one
+   run, both modes, seven fixtures): 7/7 done either way, browse used in 3 of
+   the 7 tasks that offered it, median 9.6 s on against 10.8 s off, 74
+   chat-model requests. Lower than the 9 of 14 above, but with only seven
+   offered tasks a count of 3 or fewer arises about one time in five even if
+   the model's real rate were unchanged; not re-run.
 4. **Failed subagents keep no partial work**: the failure envelope carries
    none of it; only what the subagent wrote with `graph_write` survives.
 5. **Untested features** (found 2026-10-29 while sorting unused test scripts):

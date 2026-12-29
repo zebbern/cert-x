@@ -43,7 +43,8 @@ async function main(){
  await panel.locator('.ki-security-panel > summary').click();await panel.getByRole('button',{name:'Scans and settings',exact:true}).click();await panel.locator('.wb-models-frame').waitFor();
  const settingsUrl=await panel.locator('.wb-models-frame').getAttribute('src'),session=new URL(settingsUrl,base).searchParams.get('session');assert.ok(session);assert.equal(new URL(settingsUrl,base).searchParams.get('section'),'security');
  assert.deepEqual(await worker.evaluate(async()=> (await chrome.tabs.query({})).map(tab=>tab.id).sort()),beforeTabs,'Opening Security testing must not create another browser tab');
- await panel.locator('.wb-settings-back').click();await panel.locator('.wb-settings-back').click();await panel.locator('.wb-editor').first().waitFor();assert.equal(await panel.getByLabel('Profile',{exact:true}).inputValue(),beforeProfile,'Opening settings must preserve the selected profile');
+ // Scans and settings opens straight on its section, so one Back closes settings.
+ await panel.locator('.wb-settings-back').click();await panel.locator('.wb-editor').first().waitFor();assert.equal(await panel.getByLabel('Profile',{exact:true}).inputValue(),beforeProfile,'Opening settings must preserve the selected profile');
  const settings=panel;
  const raw=async(op,args={},owner=session)=>{
   let timer;

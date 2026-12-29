@@ -76,12 +76,14 @@ Ordered by expected value, not by age.
     them even when they fail; default them to the OS temp directory with an
     opt-in refresh (as `cdp-screenshot.browser.cjs` now does) so they can join
     the runner. `collection-combinations.json` is stale against its generator.
-13. **IAST browser check**: `tools/security/tests/iast.browser.cjs:46` waits
-    30 s for `.wb-settings-back` after the attach phase and fails, on `main`
-    as of 2026-12-29. `chat-cards.browser.cjs` and
+13. **Timing flakes in the browser runner**: `chat-cards.browser.cjs` and
     `writing-retention.browser.cjs` fail inside the full sequential run but
-    pass alone. `passage-ui.browser.cjs` used `path` before declaring it and
-    never ran; fixed 2026-12-29 and passing.
+    pass alone. Closed 2026-12-29: `iast.browser.cjs` clicked Back twice, but
+    "Scans and settings" has closed in one click since `3a8ea8c`; it clicks
+    once and passes. `passage-ui.browser.cjs` used `path` before declaring it
+    and never ran; fixed and passing. The DVWA rehearsal passes against
+    `tools/security/tests/fixtures/dvwa-compose.yml` on port 4280 after
+    `prepare-dvwa.cjs`.
 
 Closed 2026-10-29: the unit suite hung on a machine without Chromium build
 1234, which 88 test files hard-coded (a Playwright update had replaced it), and

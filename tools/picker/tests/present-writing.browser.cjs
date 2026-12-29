@@ -1,6 +1,6 @@
 // Render only the writing views with the panel's bundled React and local test data.
 const assert = require("node:assert/strict"), fs = require("node:fs"), path = require("node:path");
-const { chromium } = require(process.env.PLAYWRIGHT_MODULE || path.join(process.env.APPDATA, "npm/node_modules/@playwright/cli/node_modules/playwright-core"));
+const { chromium } = require("../../playwright-module.cjs");
 const root = path.resolve(__dirname, "../../..");
 const js = ["ki-writing-store.js", "ki-present-writing.js"].map(name=>fs.readFileSync(path.join(__dirname, "../src",name), "utf8")).join("\n");
 const html = `<!doctype html><meta charset=utf-8>

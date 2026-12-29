@@ -1,7 +1,7 @@
 // Exercise the two settings surfaces in a disposable extension profile.
 const assert = require("node:assert/strict");
 const path = require("node:path");
-const { chromium } = require(process.env.PLAYWRIGHT_MODULE || path.join(process.env.APPDATA, "npm/node_modules/@playwright/cli/node_modules/playwright-core"));
+const { chromium } = require("../../playwright-module.cjs");
 const root = path.resolve(__dirname, "../../..");
 
 async function checkImportLocation(page) {

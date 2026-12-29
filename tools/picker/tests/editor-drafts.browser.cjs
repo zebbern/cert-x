@@ -2,7 +2,7 @@
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
-const { chromium } = require(process.env.PLAYWRIGHT_MODULE || path.join(process.env.APPDATA || "", "npm/node_modules/@playwright/cli/node_modules/playwright-core"));
+const { chromium } = require("../../playwright-module.cjs");
 const providers = path.resolve(__dirname, "../../../providers");
 const markup = fs.readFileSync(path.join(providers, "providers.html"), "utf8").replace(/<script[^>]*><\/script>/g, "");
 

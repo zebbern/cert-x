@@ -3,7 +3,7 @@
 // adoption/judgment evidence. Requires OPENROUTER_API_KEY in the environment.
 // Timeboxed; transcript and telemetry are written to /tmp/m4-live-*.
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),assert=require('node:assert/strict');
-const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'C:/Users/zeb/AppData/Roaming/npm/node_modules/@playwright/cli/node_modules/playwright-core');
+const {chromium}=require("../../playwright-module.cjs");
 const root=path.resolve(__dirname,'../../..'),temp=fs.mkdtempSync(path.join(os.tmpdir(),'cert-x-m4-live-'));
 const origin=process.env.DVWA_ORIGIN||'http://127.0.0.1:4280',origin2=process.env.M4_ORIGIN2||'',modelId=process.env.M4_MODEL||'xiaomi/mimo-v2.6-pro';
 const origins=origin2?[origin,origin2]:[origin];

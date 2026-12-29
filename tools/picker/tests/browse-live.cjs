@@ -6,7 +6,7 @@
 // printed; only fixture page text is sent. Needs a KI_TEST_HOOKS=1 build.
 //   node tools/picker/tests/browse-live.cjs [typesafe:jev-latest] [openrouter:anthropic/claude-haiku-5.5] ... [--runs=2] [--only=login,catalog]
 const fs = require('node:fs'), path = require('node:path'), os = require('node:os'), http = require('node:http');
-const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'C:/Users/zeb/AppData/Roaming/npm/node_modules/@playwright/cli/node_modules/playwright-core');
+const { chromium } = require("../../playwright-module.cjs");
 const root = path.resolve(__dirname, '../../..');
 const env = Object.fromEntries(fs.readFileSync(path.join(root, '.env.local'), 'utf8').split(/\r?\n/).map(l => /^([A-Z_]+)=(.*)$/.exec(l)).filter(Boolean).map(m => [m[1], m[2].trim()]));
 const args = process.argv.slice(2), runs = Number((args.find(a => a.startsWith('--runs=')) || '--runs=1').slice(7));

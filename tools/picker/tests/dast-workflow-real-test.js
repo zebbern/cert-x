@@ -1,7 +1,7 @@
 // Scripted provider -> actual agent/browser tools -> full DAST planner and transport.
 // The browser supplies normal authenticated workflow inputs; scanner payloads come from PTK.
 const fs = require('node:fs'), path = require('node:path'), os = require('node:os'), http = require('node:http'), assert = require('node:assert/strict');
-const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'C:/Users/zeb/AppData/Roaming/npm/node_modules/@playwright/cli/node_modules/playwright-core');
+const { chromium } = require("../../playwright-module.cjs");
 const root = path.resolve(__dirname, '../../..'), temp = fs.mkdtempSync(path.join(os.tmpdir(), 'cert-x-dast-workflow-'));
 const evidenceFile = path.join(root, 'tools/security/evidence/dast-workflow-browser.json');
 const wire = [], results = new Map(), cases = [], errors = [], modelCalls = [];

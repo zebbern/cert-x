@@ -1,7 +1,7 @@
 // Real trusted extension page -> service -> native messaging -> raw socket/evidence.
 const fs=require('node:fs'),path=require('node:path'),http=require('node:http'),crypto=require('node:crypto'),assert=require('node:assert/strict');
 const {execFileSync,spawn}=require('node:child_process');
-const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'C:/Users/zeb/AppData/Roaming/npm/node_modules/@playwright/cli/node_modules/playwright-core');
+const {chromium}=require("../../playwright-module.cjs");
 const root=path.resolve(__dirname,'../../..'),evidenceRoot=path.join(process.env.LOCALAPPDATA,'cert-x','verification');
 fs.mkdirSync(evidenceRoot,{recursive:true});
 const work=fs.mkdtempSync(path.join(evidenceRoot,'raw-bridge-')),runtimeRoot=path.join(work,'runtime'),registry='HKCU\\Software\\Chromium\\NativeMessagingHosts\\com.cert_x.host';

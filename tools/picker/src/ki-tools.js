@@ -144,11 +144,11 @@ const specs = {
     attachesBeforeRun: false,
   },
   // Advertised only while a decision backend is configured (kiBrowseReady in apply-picker).
-  // Three sentences on purpose: without the third, browse was chosen in 10 of 28 fixture
-  // tasks against 9 of 14 with it (mimo-v2.6-pro, 2026-12-29).
+  // Two sentences: measured the same as the longer three-sentence text (browse-ab,
+  // 2026-12-29: browse chosen 10 of 28 without it, 7 of 21 with it).
   browse: {
     description:
-      "Do a whole page task in one call; prefer it over snapshot then click/fill/select whenever the task takes more than one action (sign in, fill and submit a form, get past a banner, open each section of an app). A fast model acts until the goal is visibly done. Put text to type in values and name them in goal; returns the steps and the final page with refs.",
+      "Do a whole page task in one call; prefer it over snapshot then click/fill/select whenever the task takes more than one action (sign in, fill and submit a form, get past a banner, open each section of an app). A fast model acts until the goal is visibly done and returns the steps and the final page with refs.",
     parameters: {
       type: "object",
       properties: {

@@ -29,10 +29,14 @@ Ordered by expected value, not by age.
    chat-model requests. Three more runs the same day, 28 offered tasks in all:
    browse used in 10 of 28 (3, 3, 1 and 3 of 7), every task done either way,
    and ON no longer faster than OFF (medians 8.6 to 13.3 s against 10.4 to
-   12.2 s; OFF was 24.9 s in October). The sentence was restored, so the
-   description is the one that measured 9 of 14; whether adoption returns
-   with it is untested, and the faster OFF mode shows the model or the rest
-   of the extension moved since October too.
+   12.2 s; OFF was 24.9 s in October). The sentence was then restored and
+   three more runs on `3b0e4be` showed the same picture with the original
+   text: browse used in 7 of 21, 20 of 21 done either way (one `catalog`
+   task ran out in each mode), medians 11.2 s on against 11.8 s off. The
+   description is not the lever: 17 of 49 offered tasks over the day against
+   9 of 14 in October, and OFF now as fast as ON in every run. On these seven
+   fixtures Fast browse shows no speed benefit any more; the description is
+   back to two sentences.
 4. **Failed subagents keep no partial work**: the failure envelope carries
    none of it; only what the subagent wrote with `graph_write` survives.
 5. **Untested features** (found 2026-10-29 while sorting unused test scripts):
@@ -65,25 +69,30 @@ Ordered by expected value, not by age.
    stalls far beyond realistic load — `tools/picker/tests/context.test.js`
    (20 s), `tools/ptk/authz-transport.test.mjs` (10 s) and the IAST taint-TTL
    test in `tools/security/tests/runtime-iast-propagation.test.mjs` (10 s).
-9. **Test harnesses assume one machine**: `PLAYWRIGHT_MODULE` defaults to a
-   developer-specific global npm path, so other machines must set it.
-10. **BugHunterz and Shodan integrations**: follow-up work, not started
+9. **BugHunterz and Shodan integrations**: follow-up work, not started
     (moved here from the README).
-11. **omnigraph**: deferred until graph-query volume justifies a real graph
+10. **omnigraph**: deferred until graph-query volume justifies a real graph
     engine; the embedded graph has not been a bottleneck in any session.
-12. **Evidence harnesses overwrite on failure**: the harnesses listed in
+11. **Evidence harnesses overwrite on failure**: the harnesses listed in
     `tools/security/evidence/README.md` rewrite cited, tracked JSON, most of
     them even when they fail; default them to the OS temp directory with an
     opt-in refresh (as `cdp-screenshot.browser.cjs` now does) so they can join
     the runner. `collection-combinations.json` is stale against its generator.
-13. **Timing flakes in the browser runner**: `chat-cards.browser.cjs` and
+12. **Timing flakes in the browser runner**: `chat-cards.browser.cjs` and
     `writing-retention.browser.cjs` fail inside the full sequential run but
     pass alone. Closed 2026-12-29: `iast.browser.cjs` clicked Back twice, but
     "Scans and settings" has closed in one click since `3a8ea8c`; it clicks
-    once and passes. `passage-ui.browser.cjs` used `path` before declaring it
-    and never ran; fixed and passing. The DVWA rehearsal passes against
-    `tools/security/tests/fixtures/dvwa-compose.yml` on port 4280 after
-    `prepare-dvwa.cjs`.
+   once and passes. `passage-ui.browser.cjs` used `path` before declaring it
+   and never ran; fixed and passing. The DVWA rehearsal passes against
+   `tools/security/tests/fixtures/dvwa-compose.yml` on port 4280 after
+   `prepare-dvwa.cjs`. One full run the same day passed 48 of 48 with both
+   checks in sequence (17 minutes, nothing else running), so the cause is
+   still unknown; the runner now prints a failing check's stderr, which the
+   next occurrence will carry.
+13. **One identifier breaks the `certX` form**: `CertXDastInputs`
+   (`security/compat/dast-inputs.js`, 18 uses across `security/compat`,
+   `security/engine` and the fragments) is the only `globalThis` hook spelled
+   with a capital C; rename it `certXDastInputs`.
 
 Closed 2026-10-29: the unit suite hung on a machine without Chromium build
 1234, which 88 test files hard-coded (a Playwright update had replaced it), and
@@ -129,6 +138,19 @@ tests: 790 pass, the two managed-browser ones skip). `native-test.js` now
 requires the MCP session ID, which only `mcp-test.js` checked. 25 of the 26
 runner checks pass on Chromium 156; the DVWA rehearsal needs its container
 and was not run.
+
+Closed 2026-12-29: the test scripts assumed one machine. Every browser check
+loaded Playwright from a global npm path inside the developer's account, in 93
+scripts and six textual forms. They now load it through
+`tools/playwright-module.cjs`: `PLAYWRIGHT_MODULE` names a module outright,
+otherwise the repository's `node_modules`, then the Windows global npm
+install; the browser comes from `tools/chromium-path.cjs` as before. The
+same kind of path sat in `tools/security/import.cjs`, `import-report.cjs`
+and `gs-login.cjs`; they now resolve the pinned reference beside the
+repository and the profile under the home directory, which is where the old
+paths pointed. The browser runner prints a failing check's stderr now. After
+it: 941 of 943 unit tests pass (the two that need a managed runtime skip),
+and the browser runner is 48 run, 0 failed.
 
 Closed 2026-10-28 (a311f71, 46cde53): the unit suite's rare failure (1 of
 760) and its hang. `tools/host/jobs.js` reported a job completed before

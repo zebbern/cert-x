@@ -1,7 +1,7 @@
 const fs=require('fs'),path=require('path'),crypto=require('crypto');
 (async()=>{
  const {parse}=await import('../../security/ptk/background/sast/acorn/acorn.mjs');
- const base='C:/Users/zeb/Downloads/insp/pentestkit-10.0.0-release/src/ptk/browser/assets/js';
+ const base=path.resolve(process.env.PTK_REFERENCE_ROOT||path.resolve(__dirname,'../../../insp/pentestkit-10.0.0-release'),'src/ptk/browser/assets/js');
  const src=fs.readFileSync(path.join(base,'report.js'),'utf8'),ast=parse(src,{ecmaVersion:'latest',sourceType:'module'});
  const declarations=new Map(),imports=new Map();
  for(const n of ast.body){if(n.type==='FunctionDeclaration')declarations.set(n.id.name,n);if(n.type==='VariableDeclaration')for(const d of n.declarations)if(d.id.type==='Identifier')declarations.set(d.id.name,n);if(n.type==='ImportDeclaration')for(const spec of n.specifiers)imports.set(spec.local.name,n);}

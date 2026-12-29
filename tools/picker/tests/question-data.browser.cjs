@@ -1,6 +1,6 @@
 // End-to-end reading-club fixture. No personal profile, external provider or disk download.
 const assert = require("node:assert/strict"), path = require("node:path"), http = require("node:http");
-const { chromium } = require(process.env.PLAYWRIGHT_MODULE || path.join(process.env.APPDATA, "npm/node_modules/@playwright/cli/node_modules/playwright-core"));
+const { chromium } = require("../../playwright-module.cjs");
 const root = path.resolve(__dirname, "../../..");
 const errors = [], responses = [];
 const samples = [

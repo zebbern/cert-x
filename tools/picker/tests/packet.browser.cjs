@@ -1,7 +1,7 @@
 // The real chat displays the earlier writing cards. Download is intercepted in
 // memory. The fixture never opens a source website or uses a real provider.
 const assert = require("node:assert/strict"), path = require("node:path"), http = require("node:http");
-const { chromium } = require(process.env.PLAYWRIGHT_MODULE || path.join(process.env.APPDATA,"npm/node_modules/@playwright/cli/node_modules/playwright-core"));
+const { chromium } = require("../../playwright-module.cjs");
 const root = path.resolve(__dirname, "../../.."), errors = [];
 const samples = {
   create_document: { title:"Club invitation", text:"Original venue only" },

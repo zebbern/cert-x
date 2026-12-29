@@ -1,6 +1,6 @@
 // Actual model-protocol chat loop; local fixture only, no live inference or native host.
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),http=require('node:http'),assert=require('node:assert/strict');
-const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'C:/Users/zeb/AppData/Roaming/npm/node_modules/@playwright/cli/node_modules/playwright-core');
+const {chromium}=require("../../playwright-module.cjs");
 const root=path.resolve(__dirname,'../../..'),temp=fs.mkdtempSync(path.join(os.tmpdir(),'cert-x-tool-target-chat-'));
 const evidenceFile=path.join(root,'tools/security/evidence/tool-target-chat.json'),results=new Map(),calls=[],wire=[],errors=[];
 let browser,server,origin,tabId,phase='prime',step=0,sequence=0,utilityWireCount;

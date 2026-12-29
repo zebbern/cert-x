@@ -1,7 +1,7 @@
 // Existing-document first-event acquisition. Application bubble listeners are
 // installed before scanning; markers are inert and never execute script.
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),http=require('node:http'),assert=require('node:assert/strict');
-const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'C:/Users/zeb/AppData/Roaming/npm/node_modules/@playwright/cli/node_modules/playwright-core');const {resolveReference}=require('../prepare-reference.cjs');
+const {chromium}=require("../../playwright-module.cjs");const {resolveReference}=require('../prepare-reference.cjs');
 const root=path.resolve(__dirname,'../../..'),temp=fs.mkdtempSync(path.join(os.tmpdir(),'cert-x-existing-message-')),dir=path.join(root,'tools/security/evidence');fs.mkdirSync(dir,{recursive:true});const diagnostic=process.env.EXISTING_MESSAGE_DIAGNOSTIC==='1',file=path.join(dir,diagnostic?'iast-existing-message-diagnostic.json':'iast-existing-message.json');
 const markers={html:'<b>CERTX_MSG_FIRST</b>',safe:'<b>CERTX_MSG_SAFE</b>'},evidence={schema:1,scope:'Inert first-message acquisition in existing documents, no reload, application callback count and safe textContent.'};let browser,server,reference;const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const applicationScript=`

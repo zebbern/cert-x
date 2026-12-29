@@ -3,7 +3,7 @@
 // this chat. Every investigation call after setup comes from the live model.
 const fs=require('node:fs'),path=require('node:path'),http=require('node:http'),crypto=require('node:crypto'),assert=require('node:assert/strict');
 const {execFileSync,spawn}=require('node:child_process');
-const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'C:/Users/zeb/AppData/Roaming/npm/node_modules/@playwright/cli/node_modules/playwright-core');
+const {chromium}=require("../../playwright-module.cjs");
 const root=path.resolve(__dirname,'../../..'),model='xiaomi/mimo-v2.6-flash';
 const evidenceRoot=path.join(process.env.LOCALAPPDATA,'cert-x','verification');
 fs.mkdirSync(evidenceRoot,{recursive:true});

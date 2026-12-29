@@ -80,7 +80,16 @@ async function main() {
     const lines = String(result.stdout || "").trim().split("\n").filter(Boolean);
     const tail = (lines[lines.length - 1] || "").slice(0, 110);
     if (result.status === 0) console.log("PASS  " + label.padEnd(28) + (tail ? " " + tail : ""));
-    else { failed++; console.log("FAIL  " + label.padEnd(28) + " exit=" + result.status + (tail ? " " + tail : "")); }
+    else {
+      failed++;
+      console.log("FAIL  " + label.padEnd(28) + " exit=" + result.status + (result.error ? " " + result.error.code : "") + (tail ? " " + tail : ""));
+      // A check reports its error on stderr. The last 40 lines hold a whole
+      // Playwright timeout (call log, then stack) and show where the 480 s
+      // timeout killed one; anything earlier is counted, not printed.
+      const errorLines = String(result.stderr || "").trim().split("\n").filter(Boolean);
+      if (errorLines.length > 40) console.log("      (" + (errorLines.length - 40) + " earlier stderr lines)");
+      for (const line of errorLines.slice(-40)) console.log("      " + line);
+    }
   }
   console.log("\n" + (selected.length - skipped) + " run, " + failed + " failed" + (skipped ? ", " + skipped + " skipped" : "") + (failed ? " — rerun a failing check alone before treating it as a regression" : ""));
   process.exit(failed ? 1 : 0);

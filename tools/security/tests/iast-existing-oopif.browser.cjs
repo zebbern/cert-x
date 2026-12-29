@@ -1,7 +1,7 @@
 // Actual KI_SECURITY frame lifecycle regression with inert markers only.
 // Tests pre-existing documents, navigated OOPIFs, exclusions and revocation.
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),http=require('node:http'),assert=require('node:assert/strict');
-const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'C:/Users/zeb/AppData/Roaming/npm/node_modules/@playwright/cli/node_modules/playwright-core');
+const {chromium}=require("../../playwright-module.cjs");
 const root=path.resolve(__dirname,'../../..'),temp=fs.mkdtempSync(path.join(os.tmpdir(),'cert-x-iast-oopif-')),dir=path.join(root,'tools/security/evidence');fs.mkdirSync(dir,{recursive:true});const file=path.join(dir,'iast-existing-oopif.json');
 let browser,primary,other,foreign,origins;const evidence={schema:1,scope:'Inert existing-frame/OOPIF acquisition and permission cleanup; no exploit execution.',checks:[],phases:[]},sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const marker=(phase,name)=>'<b>CERTX_'+phase.toUpperCase()+'_'+name.toUpperCase()+'</b>';

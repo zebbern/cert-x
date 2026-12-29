@@ -1,7 +1,7 @@
 // Differential browser test: original PTK and cert-x use independent profiles
 // with identical application fixtures and engine options. No companion patches.
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),http=require('node:http'),assert=require('node:assert/strict');
-const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'C:/Users/zeb/AppData/Roaming/npm/node_modules/@playwright/cli/node_modules/playwright-core');
+const {chromium}=require("../../playwright-module.cjs");
 const {resolveReference}=require('../prepare-reference.cjs');
 const root=path.resolve(__dirname,'../../..'),temp=fs.mkdtempSync(path.join(os.tmpdir(),'cert-x-security-parity-'));
 const engines=(process.env.PARITY_ENGINES||'SAST,SCA').split(',');

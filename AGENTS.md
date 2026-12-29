@@ -196,6 +196,30 @@ One word per concept; `naming.test.js` fails when a term leaves the code.
 | `security_targeted_*` | selected-request testing on a scoped workspace | eight tools share the prefix; the legacy `ptk_*` names are accepted when called, never advertised |
 | `authz` | authorization testing | tool names say access, the UI says comparison |
 
+## Vendor names the fragments call
+
+A `ki-*` fragment is spliced into the vendor bundle and calls the minified
+names around it. Each bundle is its own minified scope: in the side panel `_`
+is React (`_.useState`, `_.useEffect`) and `A` the JSX runtime (`A.jsx`,
+`A.jsxs`). In the background service worker these are the names that more
+than one fragment calls; every other name belongs to one fragment.
+
+| Name | What it is | Called by |
+|---|---|---|
+| `E` | `E(tabId, method, params)` sends one CDP command and returns its result; throws while a JavaScript dialog is open on the tab | `ki-background.js`, `ki-browse.js` |
+| `D` | `D(tabId?)` returns the tab an id names, else the last tab it resolved, else the active tab | `ki-background.js`, `ki-browse.js` |
+| `Tt` | `Tt(chatId)` returns the chat's session record, which holds `primaryTabId` | `ki-background.js`, `ki-dast.js`, `ki-ptk.js`, `ki-security.js` |
+| `UI` | a Map from chatId to its live run (`running`, `timeline`, `ports`) | `ki-background.js`, `ki-native-dialog.js`, `ki-presentation-tools.js`, `ki-workspace.js` |
+| `Q` | `Q(run, action)` applies an action to a run's timeline and bumps its version | `ki-background.js`, `ki-presentation-tools.js`, `ki-workspace.js` |
+| `KN` | the permission-request registry (`request`, `listPending`) | `ki-background.js`, `ki-native.js`, `ki-permissions.js`, `ki-security.js` |
+| `pP` | the tool schema table: name to `description` and `parameters` | `ki-permissions.js`, `ki-reading-contract.js`, `ki-upload.js` |
+| `mP` | the tool executors: name to the instance whose `execute` runs it | `ki-browse.js`, `ki-dast.js` |
+| `ae` | the ARIA roles that count as interactive | `ki-background.js`, `ki-browse.js` |
+| `GL` | `GL()` returns the chats with a live run or an open panel, whose history is kept | `ki-archive-worker.js`, `ki-history-worker.js` |
+| `XB` | the browser-controller client (`connect`, `disconnect`, `snapshot`) | `ki-browser-control.js`, `ki-workspace.js` |
+| `jc`, `fu` | the stored connections; `fu()` adds a signed-in one | `ki-browse.js`, `ki-selection-model.js` (`jc`); `ki-conversation-worker.js`, `ki-prompt-store.js`, `ki-selection-model.js` (`fu`) |
+| `uu`, `cu`, `Vl` | the model picker: `uu(connection)` discovers its models, `cu(model, thinkingLevel?)` builds the selection record, `Vl()` reads the saved one | `ki-context.js`, `ki-prompt-store.js`, `ki-selection-model.js` |
+
 ## Operator mindset
 
 cert-x must find what scanners and recipe-followers miss. Work like an

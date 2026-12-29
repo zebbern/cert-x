@@ -2,7 +2,7 @@
 // streams native function calls through the real extension, never a paid model.
 const assert = require("node:assert/strict"), path = require("node:path"), http = require("node:http");
 const fs = require("node:fs"), os = require("node:os");
-const { chromium } = require(process.env.PLAYWRIGHT_MODULE || path.join(process.env.APPDATA, "npm/node_modules/@playwright/cli/node_modules/playwright-core"));
+const { chromium } = require("../../playwright-module.cjs");
 const root = path.resolve(__dirname, "../../..");
 const samples = {
   ask_user: { question: "Which day works for the reading club?", options: ["Friday", "Saturday"] },

@@ -1,6 +1,6 @@
 // Native IAST with actual browser-agent actions. One extension, isolated profile.
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),http=require('node:http'),assert=require('node:assert/strict');
-const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'C:/Users/zeb/AppData/Roaming/npm/node_modules/@playwright/cli/node_modules/playwright-core');
+const {chromium}=require("../../playwright-module.cjs");
 const root=path.resolve(__dirname,'../../..'),temp=fs.mkdtempSync(path.join(os.tmpdir(),'cert-x-native-iast-'));
 const proof='<img src="/missing.png" onerror="window.fixtureProof=1"><b>CERT-X-IAST-PROOF</b>',sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 const directBrowser = process.env.IAST_DIRECT_BROWSER === '1';

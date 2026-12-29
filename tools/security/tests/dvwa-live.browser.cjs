@@ -1,7 +1,7 @@
 // Actual model inference, browser navigation and native DAST against the public DVWA lab.
 // Only profile/workspace/provider initialization is scripted. No scan or form input is scripted.
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),http=require('node:http'),crypto=require('node:crypto'),assert=require('node:assert/strict');
-const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'C:/Users/zeb/AppData/Roaming/npm/node_modules/@playwright/cli/node_modules/playwright-core');
+const {chromium}=require("../../playwright-module.cjs");
 const root=path.resolve(__dirname,'../../..'),scenario=process.env.CERT_X_LIVE_SCENARIO||'focused',arm=process.env.CERT_X_LIVE_ARM||'certx';
 assert.ok(['focused','natural'].includes(scenario),'Unknown live scenario');assert.ok(['certx','browser-only'].includes(arm),'Unknown live comparison arm');
 const natural=scenario==='natural',model=process.env.CERT_X_LIVE_MODEL||(natural?'xiaomi/mimo-v2.6-pro':'xiaomi/mimo-v2.6-flash'),target=(process.env.CERT_X_LIVE_TARGET||'https://pentest-ground.com:4280').replace(/\/$/,'');

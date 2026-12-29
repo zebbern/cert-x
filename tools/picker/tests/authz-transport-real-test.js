@@ -1,6 +1,6 @@
 // Actual Chromium transport isolation; all servers and credentials are fixtures.
 const assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path'), os = require('node:os'), http = require('node:http');
-const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'C:/Users/zeb/AppData/Roaming/npm/node_modules/@playwright/cli/node_modules/playwright-core');
+const { chromium } = require("../../playwright-module.cjs");
 const parent = path.resolve(os.tmpdir()), temp = fs.mkdtempSync(path.join(parent, 'cert-x-authz-transport-')), observed = [];
 let browser, server, outside, outsideCount = 0, holdResponse;
 const listen = server => new Promise(resolve => server.listen(0, '127.0.0.1', resolve));

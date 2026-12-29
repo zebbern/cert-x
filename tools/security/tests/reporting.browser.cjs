@@ -1,6 +1,6 @@
 // End-to-end report export from real native SAST findings through Downloads and Outputs.
 const fs = require('node:fs'), path = require('node:path'), os = require('node:os'), http = require('node:http'), cp = require('node:child_process'), assert = require('node:assert/strict');
-const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'C:/Users/zeb/AppData/Roaming/npm/node_modules/@playwright/cli/node_modules/playwright-core');
+const { chromium } = require("../../playwright-module.cjs");
 const root = path.resolve(__dirname, '../../..'), temp = fs.mkdtempSync(path.join(os.tmpdir(), 'cert-x-security-reporting-'));
 let browser, server;
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));

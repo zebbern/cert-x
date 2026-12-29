@@ -1,6 +1,6 @@
 // Isolated Chromium proof of the real DNR behavior and the shipped CSP UI module.
 const assert = require("node:assert/strict"), fs = require("node:fs"), os = require("node:os"), path = require("node:path"), http = require("node:http");
-const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "C:/Users/zeb/AppData/Roaming/npm/node_modules/@playwright/cli/node_modules/playwright-core");
+const { chromium } = require("../../playwright-module.cjs");
 const root = path.resolve(__dirname, "../../.."), directory = fs.mkdtempSync(path.join(os.tmpdir(), "cert-x-csp-")), extension = path.join(directory, "extension");
 let context, server, otherServer; const errors = [];
 async function main() {

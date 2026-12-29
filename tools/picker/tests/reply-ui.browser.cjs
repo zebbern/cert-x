@@ -1,6 +1,6 @@
 // Scripted text responses, disposable profile and stubbed clipboard/download surfaces.
 const assert = require("node:assert/strict"), path = require("node:path"), http = require("node:http");
-const { chromium } = require(process.env.PLAYWRIGHT_MODULE || path.join(process.env.APPDATA || "", "npm/node_modules/@playwright/cli/node_modules/playwright-core"));
+const { chromium } = require("../../playwright-module.cjs");
 const root = path.resolve(__dirname, "../../..");
 const fence = String.fromCharCode(96).repeat(3);
 const catalog = n => "[\n" + Array.from({length:n}, (_,i) => '  {"book":"Volume ' + String(i+1).padStart(4,"0") + '","copies":' + (i%8+1) + '}').join(",\n") + "\n]";

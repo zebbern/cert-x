@@ -1,7 +1,7 @@
 // Real panel and deferred removal queue with a synthetic list and controlled
 // write responses. Never read or delete chats from an existing Chrome profile.
 const assert = require("node:assert/strict"), path = require("node:path");
-const { chromium } = require(process.env.PLAYWRIGHT_MODULE || path.join(process.env.APPDATA, "npm/node_modules/@playwright/cli/node_modules/playwright-core"));
+const { chromium } = require("../../playwright-module.cjs");
 const root = path.resolve(__dirname, "../../..");
 async function check(browser) {
   const worker = browser.serviceWorkers()[0] || await browser.waitForEvent("serviceworker");

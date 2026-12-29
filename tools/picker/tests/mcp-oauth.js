@@ -2,7 +2,7 @@ const http = require("http");
 const path = require("path");
 const os = require("os");
 const fs = require("fs");
-const { chromium } = require("C:/Users/zeb/AppData/Roaming/npm/node_modules/@playwright/cli/node_modules/playwright-core");
+const { chromium } = require("../../playwright-module.cjs");
 
 const ext = path.join(__dirname, "..", "..", "..");
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));

@@ -193,6 +193,7 @@ One word per concept; `naming.test.js` fails when a term leaves the code.
 | `batchId` | a prepared set of requests replayed by the PTK path | `ptk_prepare_dast`, then `ptk_run_dast` |
 | `candidateId` | scanner output not yet reproduced | a `findingId` once reproduced and stated with the invariant |
 | `security_capture` | captured HTTP traffic is requests | `security_list_requests`, `security_replay_request`; a packet is a printable bundle of a chat's cards (`prepare_packet`, `ki-packet.js`) |
+| `security_targeted_*` | selected-request testing on a scoped workspace | eight tools share the prefix; the legacy `ptk_*` names are accepted when called, never advertised |
 | `authz` | authorization testing | tool names say access, the UI says comparison |
 
 ## Operator mindset

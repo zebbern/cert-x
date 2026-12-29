@@ -503,7 +503,7 @@ function kiPresentationTools(role, session) {
 }
 
 var kiBrowserChrome=globalThis.certXBrowserChrome||chrome;
-globalThis.certXSecurityBuild={"contract":"agent-security-v2","fingerprint":"908ca10fe763453e5f9aec9c64f58c7be91940e89598a8a12af699c152e396de"};
+globalThis.certXSecurityBuild={"contract":"agent-security-v2","fingerprint":"1e9f6ed3f96c927013bdd264b886125e09e70b74540d8d18953f85776ddd1f14"};
 // Ordinary chat orders dependent reads locally, across provider formats.
 // Leave the older Flash compatibility option alone outside that catalog.
 function kiProviderToolOptions(request) {
@@ -1780,8 +1780,8 @@ function kiSecurityToolDefs(session, { fullSchemas = false } = {}) {
     } }; } };
   });
   // Existing account execution keeps its private credential/identity safeguards.
-  if ((scopedWorkspace || accountOwned) && typeof kiAuthzToolDefs === 'function') for (const tool of kiAuthzToolDefs(session)) tools.push({ ...tool, name: tool.name.replace(/^ptk_/, 'security_'), description: tool.description + ' Request IDs come from security_capture_requests.' });
-  const targetedNames = { ptk_capture_requests: 'security_capture_requests', ptk_list_requests: 'security_list_targeted_requests', ptk_prepare_dast: 'security_prepare_targeted_test', ptk_run_dast: 'security_run_targeted_test', ptk_dast_status: 'security_targeted_status', ptk_stop_dast: 'security_stop_targeted_test', ptk_dast_findings: 'security_targeted_findings', ptk_dast_export: 'security_targeted_export' };
+  if ((scopedWorkspace || accountOwned) && typeof kiAuthzToolDefs === 'function') for (const tool of kiAuthzToolDefs(session)) tools.push({ ...tool, name: tool.name.replace(/^ptk_/, 'security_'), description: tool.description + ' Request IDs come from security_targeted_capture.' });
+  const targetedNames = { ptk_capture_requests: 'security_targeted_capture', ptk_list_requests: 'security_targeted_list_requests', ptk_prepare_dast: 'security_targeted_prepare', ptk_run_dast: 'security_targeted_run', ptk_dast_status: 'security_targeted_status', ptk_stop_dast: 'security_targeted_stop', ptk_dast_findings: 'security_targeted_findings', ptk_dast_export: 'security_targeted_export' };
   if ((scopedWorkspace || targetedOwned) && typeof kiDastToolDefs === 'function') for (const tool of kiDastToolDefs(session)) tools.push({ ...tool, name: targetedNames[tool.name] || tool.name, description: 'Selected-request testing; use security_start_scan for full coverage. ' + tool.description });
   return tools.map(tool => ({ ...tool, kiSecuritySession: session }));
 }
@@ -4202,7 +4202,7 @@ async function kiWorkspaceHealth(query = "", profile = "main", session, summary 
   const targetedOwned = typeof kiDastBatches !== "undefined" && kiDastBatches.some(run => run.owner === owner);
   const accountOwned = typeof kiAuthzBatches !== "undefined" && kiAuthzBatches.some(run => run.owner === owner);
   const localSecurityTools = new Set(["security_browser","security_raw","security_oast","security_zap"]);
-  const targetedTools = new Set(["security_capture_requests","security_list_targeted_requests","security_prepare_targeted_test","security_run_targeted_test","security_targeted_status","security_stop_targeted_test","security_targeted_findings","security_targeted_export"]);
+  const targetedTools = new Set(["security_targeted_capture","security_targeted_list_requests","security_targeted_prepare","security_targeted_run","security_targeted_status","security_targeted_stop","security_targeted_findings","security_targeted_export"]);
   const accountTools = new Set(["security_list_accounts","security_save_account","security_verify_account","security_prepare_access_test","security_run_access_test","security_access_status","security_stop_access_test","security_access_findings","security_access_export"]);
   const securitySelected = !taskContext || taskContext.tools.groups.ptk === true || Object.entries(taskContext.tools.tools || {}).some(([name, enabled]) => enabled === true && (name.startsWith("ptk:") || name.startsWith("security_")));
   const ptk = securitySelected && typeof kiPtkHealth === "function" ? kiPtkHealth(session) : undefined;

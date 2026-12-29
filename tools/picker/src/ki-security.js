@@ -501,8 +501,8 @@ function kiSecurityToolDefs(session, { fullSchemas = false } = {}) {
     } }; } };
   });
   // Existing account execution keeps its private credential/identity safeguards.
-  if ((scopedWorkspace || accountOwned) && typeof kiAuthzToolDefs === 'function') for (const tool of kiAuthzToolDefs(session)) tools.push({ ...tool, name: tool.name.replace(/^ptk_/, 'security_'), description: tool.description + ' Request IDs come from security_capture_requests.' });
-  const targetedNames = { ptk_capture_requests: 'security_capture_requests', ptk_list_requests: 'security_list_targeted_requests', ptk_prepare_dast: 'security_prepare_targeted_test', ptk_run_dast: 'security_run_targeted_test', ptk_dast_status: 'security_targeted_status', ptk_stop_dast: 'security_stop_targeted_test', ptk_dast_findings: 'security_targeted_findings', ptk_dast_export: 'security_targeted_export' };
+  if ((scopedWorkspace || accountOwned) && typeof kiAuthzToolDefs === 'function') for (const tool of kiAuthzToolDefs(session)) tools.push({ ...tool, name: tool.name.replace(/^ptk_/, 'security_'), description: tool.description + ' Request IDs come from security_targeted_capture.' });
+  const targetedNames = { ptk_capture_requests: 'security_targeted_capture', ptk_list_requests: 'security_targeted_list_requests', ptk_prepare_dast: 'security_targeted_prepare', ptk_run_dast: 'security_targeted_run', ptk_dast_status: 'security_targeted_status', ptk_stop_dast: 'security_targeted_stop', ptk_dast_findings: 'security_targeted_findings', ptk_dast_export: 'security_targeted_export' };
   if ((scopedWorkspace || targetedOwned) && typeof kiDastToolDefs === 'function') for (const tool of kiDastToolDefs(session)) tools.push({ ...tool, name: targetedNames[tool.name] || tool.name, description: 'Selected-request testing; use security_start_scan for full coverage. ' + tool.description });
   return tools.map(tool => ({ ...tool, kiSecuritySession: session }));
 }

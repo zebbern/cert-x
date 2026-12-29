@@ -64,6 +64,12 @@ Ordered by expected value, not by age.
     them even when they fail; default them to the OS temp directory with an
     opt-in refresh (as `cdp-screenshot.browser.cjs` now does) so they can join
     the runner. `collection-combinations.json` is stale against its generator.
+13. **IAST browser check**: `tools/security/tests/iast.browser.cjs:46` waits
+    30 s for `.wb-settings-back` after the attach phase and fails, on `main`
+    as of 2026-12-29. `chat-cards.browser.cjs` and
+    `writing-retention.browser.cjs` fail inside the full sequential run but
+    pass alone. `passage-ui.browser.cjs` used `path` before declaring it and
+    never ran; fixed 2026-12-29 and passing.
 
 Closed 2026-10-29: the unit suite hung on a machine without Chromium build
 1234, which 88 test files hard-coded (a Playwright update had replaced it), and

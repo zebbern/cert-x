@@ -2,9 +2,10 @@
 
 Ordered by expected value, not by age.
 
-1. **Parallel subagents** — a batch of subagents runs one after another (about
-   54 of 60 minutes in BugStore run 2). Cause, plan, the safety fixes it needs
-   (graph writes done 2026-10-28), and tests: `docs/handoff-parallel-subagents.md`.
+1. **Parallel subagents** — a batch of subagents runs one after another.
+   Cause, measurements, remaining plan, and tests:
+   `docs/handoff-parallel-subagents.md`; the graph-write fix it needed is
+   closed below (2026-10-28).
 2. **Fast mode, steps 3-4** (plan agreed 2026-10-26; step 1, the highlight and
    ref guard, and step 2, `browse(goal)`, are done): step 3 ranks and flags
    tool results with TypeSafe (`graph_digest` frontier, batch probe triage,
@@ -16,7 +17,10 @@ Ordered by expected value, not by age.
    read. Adoption, measured 2026-10-26 with the [Fast browse] prompt line and
    the snapshot hint: mimo-v2.6-pro chose `browse` in 9 of 14 tasks (median
    10.1 s vs 24.9 s with it off); Sonnet 5.5 in only 2 of 14 (it batches
-   fills itself; about 9 s either way).
+   fills itself; about 9 s either way). Before the prompt line and hint
+   existed, the measured models kept driving pages click by click and never
+   called `browse`. Decision latency: a TypeSafe key runs Jev, about 200 ms
+   per decision; OpenRouter runs Gemini 3.1 Flash Lite, about 0.7 s.
 4. **Failed subagents keep no partial work**: the failure envelope carries
    none of it; only what the subagent wrote with `graph_write` survives.
 5. **Untested features** (found 2026-10-29 while sorting unused test scripts):
@@ -106,13 +110,34 @@ about 17 children surviving). The cost is a kill of about 1.5-2.5 s.
 Closed 2026-10-28: `tools/picker/tests/graph.test.js` (21 tests; Mimosa,
 which blocked writing it, does not run in Claude Code). Writing and reviewing
 it found graph bugs, now fixed: concurrent writes lost each other's (across
-workspaces too); one failed storage read made the next write erase every
-graph; node ids that edges could never use; the 500-node bound counted
+workspaces too; one key holds every workspace's graph); one failed storage
+read made the next write erase every graph; node ids that edges could never
+use; the 500-node bound counted
 updates; reset dropped the nodes sent with it; updates without data wiped
 stored data; duplicate edges; eviction dropped the wrong observations;
 `graph_find` traversals and id lookups returned up to 50 unrelated nodes plus
 10 playbooks, could push the requested node past the limit, and answered
 unknown ids with an empty result.
+
+Closed 2026-10-27: clearer 404 message (moved here from
+`docs/handoff-parallel-subagents.md` section 2; plan text kept as written).
+Swaps after "Same rule when the provider answers 404" in `apply-picker.js`
+plus `kiModelUnavailableText` in `ki-provider-compat.js`; a manual `/compact`
+that gets a 404 no longer switches models either. Tested by
+`tools/picker/tests/model-404.browser.cjs` (turn and compaction). In
+`d6a64b9` the vendor's 404 model recovery is off; in `apply-picker.js`,
+search for "Same rule when the provider answers 404". That recovery cleared
+the saved default model and re-sent the conversation to another model on any
+connection. The provider's raw 404 now reaches the user as
+`APIModelUnavailableError`. It is accurate, but it doesn't say what to do.
+Wanted: "Model X isn't available (provider said: …). Pick another model in
+the model menu." Per the AGENTS.md error contract, it is a user action.
+Where: the 404 becomes that error in the llm factory's generate wrapper
+(search `new rE(e.message,e.requestId)`); the wrapper also builds the llm
+with the model name. Check variable shadowing in the minified code before
+using it. Test: the mock provider answers 404 on chat/completions. The panel
+message names the model and the model menu, no other model is called, and
+`sidepanel_last_model_v2` is unchanged.
 
 Closed 2026-10-24: provider-refusal surfacing (named errors, unit-tested);
 subagent auto-resume (oP retries once via durable state, proven by

@@ -43,6 +43,6 @@ Focused regressions cover nested JsonLogic metadata constants in cache/privacy c
 
 ## Limits of the evidence
 
-Representative browser parity plus per-module contracts does not prove exhaustive end-to-end parity for all PTK mutation paths or every possible application. No live external targets or unavailable remote premium services were used. Browser transport cannot supply raw TCP/request-smuggling, arbitrary WebSocket frames, or server-side OAST verification. Timing probes are observations, not confirmed TCP state. The special HTTP/2 helper refuses redirects that cannot pass per-hop admission; ordinary scoped replay supports redirects.
+Representative browser parity plus per-module contracts does not prove exhaustive end-to-end parity for all PTK mutation paths or every possible application. No live external targets or unavailable remote premium services were used. The browser transport limits (raw TCP/request smuggling, WebSocket frames, server-side OAST, timing probes, HTTP/2 per-hop admission) are stated in [security/README.md](README.md#ownership-and-recovery).
 
 Source fixtures, contract tests, the pinned reference digest, and characterization expectations are retained so remaining differences can be reproduced and investigated without trusting a patched companion.

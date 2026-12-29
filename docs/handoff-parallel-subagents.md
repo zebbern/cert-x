@@ -1,7 +1,7 @@
 # Handoff: run subagents in parallel (and a clearer 404 message)
 
 Status: section 1 designed and measured on 2026-10-26, not started; section 2
-done. Base: branch
+done, recorded in [backlog.md](backlog.md). Base: branch
 `fast-browse` at `d6a64b9`. Read AGENTS.md first; the build rules there apply
 (patch through `tools/picker/apply-picker.js`, never hand-edit
 `background/background.js` or `chunks/*`).
@@ -38,10 +38,10 @@ pace.
   one conversation.
 - A subagent shares its parent's tab-group session and starts without a primary
   tab of its own. It can still be told to act on the parent's tab.
-- `graph_write` was not safe to run concurrently: two writes at once lost one,
-  across workspaces too, because one key holds every workspace's graph. Fixed
-  2026-10-28: the whole load-edit-save runs one at a time (`kiGraphSerial` in
-  `tools/picker/src/ki-graph.js`), covered by `tools/picker/tests/graph.test.js`.
+- `graph_write` was not safe to run concurrently (fixed 2026-10-28: the whole
+  load-edit-save runs one at a time as `kiGraphSerial` in
+  `tools/picker/src/ki-graph.js`, covered by `tools/picker/tests/graph.test.js`;
+  the failure record is in [backlog.md](backlog.md)).
 
 Minified names (`LM`, `wM`, `UM`, ...) change if the vendor snapshot changes;
 find them by the quoted anchors.
@@ -97,24 +97,8 @@ find them by the quoted anchors.
 
 ## 2. Clearer 404 message (small)
 
-Done 2026-10-27: swaps after "Same rule when the provider answers 404" in
-`apply-picker.js` plus `kiModelUnavailableText` in `ki-provider-compat.js`. A
-manual `/compact` that gets a 404 no longer switches models either. Tested by
-`tools/picker/tests/model-404.browser.cjs` (turn and compaction).
-
-- In `d6a64b9` the vendor's 404 model recovery is off. In `apply-picker.js`,
-  search for "Same rule when the provider answers 404". That recovery cleared
-  the saved default model and re-sent the conversation to another model on any
-  connection. The provider's raw 404 now reaches the user as
-  `APIModelUnavailableError`. It is accurate, but it doesn't say what to do.
-- Wanted: "Model X isn't available (provider said: …). Pick another model in the
-  model menu." Per the AGENTS.md error contract, it is a user action.
-- Where: the 404 becomes that error in the llm factory's generate wrapper
-  (search `new rE(e.message,e.requestId)`); the wrapper also builds the llm with
-  the model name. Check variable shadowing in the minified code before using it.
-- Test: the mock provider answers 404 on chat/completions. The panel message
-  names the model and the model menu, no other model is called, and
-  `sidepanel_last_model_v2` is unchanged.
+Done 2026-10-27; the full record moved to the closed entries in
+[backlog.md](backlog.md).
 
 ## Rules that bite
 

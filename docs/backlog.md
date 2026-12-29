@@ -26,9 +26,13 @@ Ordered by expected value, not by age.
    (`node tools/picker/tests/browse-ab.cjs --model=xiaomi/mimo-v2.6-pro`, one
    run, both modes, seven fixtures): 7/7 done either way, browse used in 3 of
    the 7 tasks that offered it, median 9.6 s on against 10.8 s off, 74
-   chat-model requests. Lower than the 9 of 14 above, but with only seven
-   offered tasks a count of 3 or fewer arises about one time in five even if
-   the model's real rate were unchanged; not re-run.
+   chat-model requests. Three more runs the same day, 28 offered tasks in all:
+   browse used in 10 of 28 (3, 3, 1 and 3 of 7), every task done either way,
+   and ON no longer faster than OFF (medians 8.6 to 13.3 s against 10.4 to
+   12.2 s; OFF was 24.9 s in October). The sentence was restored, so the
+   description is the one that measured 9 of 14; whether adoption returns
+   with it is untested, and the faster OFF mode shows the model or the rest
+   of the extension moved since October too.
 4. **Failed subagents keep no partial work**: the failure envelope carries
    none of it; only what the subagent wrote with `graph_write` survives.
 5. **Untested features** (found 2026-10-29 while sorting unused test scripts):

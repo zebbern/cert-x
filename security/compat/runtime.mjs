@@ -10,7 +10,7 @@ import { createIsolatedTransport } from './authz-transport.mjs';
 const clone = value => JSON.parse(JSON.stringify(value));
 const KEY = 'cert_x_dast_batches';
 let installed;
-const inputs = globalThis.CertXDastInputs;
+const inputs = globalThis.certXDastInputs;
 const selectedAttacks = { xss: ['xss_1', 'xss_2', 'xss_3'], sql_injection: ['sqlinjection_1', 'sqlinjection_3', 'sqlinjection_2', 'sqlinjection_4'], open_redirect: ['redir_1'], jsonp_callback_injection: ['jsonp_callback_1'] };
 const passiveModules = ['headers', 'recon_cors_posture', 'recon_cache_privacy', 'recon_error_stacktraces', 'recon_sourcemaps_debug'];
 const wireRequest = schema => ({ url: schema.request.url, body: schema.request.body?.text || '' });

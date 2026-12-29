@@ -32,7 +32,7 @@ function kiAuthzEmbeddedCredential(name) { return /^(?:auth|authorization|authen
 function kiAuthzCheckCredentialCarriers(request) {
   const names = [...new URL(request.url).searchParams.keys()], type = kiDastContentType(request);
   if (type === "application/x-www-form-urlencoded" && request.body) names.push(...new URLSearchParams(request.body).keys());
-  if (kiDastJsonType(type) && request.body) for (const leaf of CertXDastInputs.parseJson(request.body)) names.push(...leaf.name.split("/").slice(1).map(part => part.replaceAll("~1", "/").replaceAll("~0", "~")));
+  if (kiDastJsonType(type) && request.body) for (const leaf of certXDastInputs.parseJson(request.body)) names.push(...leaf.name.split("/").slice(1).map(part => part.replaceAll("~1", "/").replaceAll("~0", "~")));
   if (names.some(kiAuthzEmbeddedCredential)) throw Error("This request carries authentication or CSRF fields in its URL or body. Account comparison currently supports credentials in selected headers and cookies only.");
 }
 function kiAuthzCaptured(request) {
@@ -47,7 +47,7 @@ function kiAuthzCaptured(request) {
   if (kiDastJsonType(type)) {
     const contentType = request.headers.find(header => header.name.toLowerCase() === "content-type")?.value || "";
     if (contentType.includes(";") && !/^\s*charset\s*=\s*(?:utf-8|"utf-8"|'utf-8')\s*$/i.test(contentType.slice(contentType.indexOf(";") + 1))) throw Error("JSON bodies require UTF-8 without unsupported media parameters.");
-    CertXDastInputs.parseJson(request.body);
+    certXDastInputs.parseJson(request.body);
   }
   kiAuthzCheckCredentialCarriers(request);
   return request;
@@ -66,7 +66,7 @@ function kiAuthzCaptureInfo(request) {
     const url = new URL(request.url), segments = url.pathname.split("/").filter(Boolean);
     segments.forEach((segment, index) => parameters.push({ location: "path", name: String(index), index, valueType: "string", supported: true }));
     for (const [location, values] of [["query", [...url.searchParams]], ["form", kiDastContentType(request) === "application/x-www-form-urlencoded" ? [...new URLSearchParams(request.body || "")] : []]]) values.forEach(([name], index) => parameters.push({ location, name, index, valueType: "string", supported: !kiDastProtectedInput(name) }));
-    if (kiDastJsonType(kiDastContentType(request))) for (const leaf of CertXDastInputs.parseJson(request.body)) parameters.push({ location: "json", name: leaf.name, index: leaf.index, valueType: leaf.valueType, supported: ["string", "number"].includes(leaf.valueType) && !kiDastProtectedInput(leaf.name.split("/").at(-1)) });
+    if (kiDastJsonType(kiDastContentType(request))) for (const leaf of certXDastInputs.parseJson(request.body)) parameters.push({ location: "json", name: leaf.name, index: leaf.index, valueType: leaf.valueType, supported: ["string", "number"].includes(leaf.valueType) && !kiDastProtectedInput(leaf.name.split("/").at(-1)) });
   } catch (error) { reason ||= error.message; }
   return { requestId: request.id, method: request.method, url: kiDastPublicUrl(request.url), endpoint: kiDastPublicUrl(request.url), credentialHeaders: [...new Set(request.headers.filter(header => !/^(?:cookie|host|content-length|connection|transfer-encoding|origin|referer|content-type)$/i.test(header.name)).map(header => header.name))], cookieNames: cookies, parameters, supported: !reason, reason };
 }
@@ -126,11 +126,11 @@ function kiAuthzSwap(request, swap) {
     parts[rawIndex] = part.split("=")[0] + "=" + encodeURIComponent(swap.value);
     if (query) result.url = request.url.slice(0, mark + 1) + parts.join("&") + (hash < 0 ? "" : request.url.slice(hash)); else result.body = parts.join("&");
   } else if (swap.location === "json") {
-    const leaf = CertXDastInputs.parseJson(request.body).find(leaf => leaf.name === swap.name && leaf.index === swap.index);
+    const leaf = certXDastInputs.parseJson(request.body).find(leaf => leaf.name === swap.name && leaf.index === swap.index);
     if (leaf.valueType === "number") {
       if (!/^-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?$/.test(swap.value)) throw Error("Numeric JSON object IDs require an exact JSON number token.");
-      result.body = request.body.slice(0, leaf.start) + swap.value + request.body.slice(leaf.end); CertXDastInputs.parseJson(result.body);
-    } else result.body = CertXDastInputs.replaceJson(request.body, swap, swap.value);
+      result.body = request.body.slice(0, leaf.start) + swap.value + request.body.slice(leaf.end); certXDastInputs.parseJson(result.body);
+    } else result.body = certXDastInputs.replaceJson(request.body, swap, swap.value);
   } else throw Error("Unsupported object input location.");
   return result;
 }

@@ -1,6 +1,6 @@
 // Shared by cert-x capture and the PTK runtime. Token ranges keep untouched
 // JSON bytes intact, including large numbers, whitespace and escape spelling.
-globalThis.CertXDastInputs = (() => {
+globalThis.certXDastInputs = (() => {
   function parseJson(text) {
     if (typeof text !== 'string' || new TextEncoder().encode(text).length > 65536) throw Error('JSON body exceeds the 64 KiB limit.');
     let offset = 0, nodes = 0; const leaves = [];

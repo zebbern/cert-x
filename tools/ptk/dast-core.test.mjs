@@ -129,10 +129,10 @@ function familyFixture({ family = 'sql_injection', generic = false, baselineErro
     seed.method = 'POST'; seed.body = '{ "filter": {"q":"hello"}, "large": 900719925474099312345, "flag":true,"nil":null,"escaped":"\\u0061" }';
     seed.headers.push({ name: 'Content-Type', value: 'application/json; charset=utf-8' }); seed.parameters = [{ location: 'json', name: '/filter/q', index: 0 }];
   }
-  const read = schema => json ? globalThis.CertXDastInputs.parseJson(schema.request.body.text)[0].value : new URL(schema.request.url).searchParams.get('q');
+  const read = schema => json ? globalThis.certXDastInputs.parseJson(schema.request.body.text)[0].value : new URL(schema.request.url).searchParams.get('q');
   const mutate = (schema, parameter, value) => {
     const next = clone(schema);
-    if (json) next.request.body.text = globalThis.CertXDastInputs.replaceJson(next.request.body.text, parameter, value);
+    if (json) next.request.body.text = globalThis.certXDastInputs.replaceJson(next.request.body.text, parameter, value);
     else { const url = new URL(next.request.url); url.searchParams.set(parameter.name, value); next.request.url = url.href; }
     if (rewrite) next.request.body.text = next.request.body.text.replace('900719925474099312345', '900719925474099300000');
     return next;

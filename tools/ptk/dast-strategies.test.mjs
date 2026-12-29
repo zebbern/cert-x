@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createTargetedRunner, normalizeReflectedInput } from '../../security/compat/dast-core.mjs';
-const inputs = globalThis.CertXDastInputs, clone = value => JSON.parse(JSON.stringify(value));
+const inputs = globalThis.certXDastInputs, clone = value => JSON.parse(JSON.stringify(value));
 const base = family => ({ batchId: 'strategies', owner: 'chat', tabId: 1, origin: 'https://target.test', families: [family], scope: { origins: ['https://target.test'], excludePaths: [] }, budget: { maxRequests: 100, maxRequestsPerSecond: 1, concurrency: 1, durationSeconds: 300 }, requests: [{ id: 'seed', url: 'https://target.test/check?q=1', method: 'GET', headers: [], body: '', allowReplay: true, parameters: [{ location: 'query', name: 'q', index: 0 }] }] });
 function fixture({ behavior = 'boolean', negative = false, parameterized = false, dynamic = false, unstableFalse = false, contentType = 'application/json', status = 200, context = 'numeric' } = {}) {
   let clock = 0; const sent = [];

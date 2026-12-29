@@ -80,5 +80,5 @@ test("globalThis hooks cert-x defines are named certX<Thing>", () => {
   // the __certX names are old aliases; kiTest exists only in a KI_TEST_HOOKS=1 build.
   const legacy = ["fetch", "isFirefox", "ptk_app", "__certXSecurityDastContext", "__certXSecurityResources", "kiTest"];
   const assigned = [...corpus.matchAll(/\bglobalThis\.([A-Za-z_$][\w$]*)\s*(?:\?\?=|\|\|=|=(?!=))/g)].map(match => match[1]);
-  assert.deepEqual([...new Set(assigned)].filter(name => !/^(certX|CertX)[A-Z]/.test(name) && !legacy.includes(name)), [], "name a new hook certX<Thing>");
+  assert.deepEqual([...new Set(assigned)].filter(name => !/^certX[A-Z]/.test(name) && !legacy.includes(name)), [], "name a new hook certX<Thing>");
 });

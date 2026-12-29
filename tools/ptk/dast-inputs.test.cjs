@@ -1,7 +1,7 @@
 const test = require('node:test'), assert = require('node:assert/strict');
 require('../../security/compat/dast-inputs.js');
-const { parseJson, replaceJson } = globalThis.CertXDastInputs;
-const { parseEncoded, replaceEncoded, getRequestInput, replaceRequestInput } = globalThis.CertXDastInputs;
+const { parseJson, replaceJson } = globalThis.certXDastInputs;
+const { parseEncoded, replaceEncoded, getRequestInput, replaceRequestInput } = globalThis.certXDastInputs;
 test('JSON Pointer fields preserve exact untouched bytes, types and large numeric values', () => {
   const text = '{ "items": [{"a/b~c":"original", "count":90071992547409931234}], "on":true, "none":null, "escaped":"\\u0041" }';
   const fields = parseJson(text);

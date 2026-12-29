@@ -606,7 +606,7 @@ if (typeof module === 'object' && module.exports) module.exports = { kiProviderT
 
 // Shared by cert-x capture and the PTK runtime. Token ranges keep untouched
 // JSON bytes intact, including large numbers, whitespace and escape spelling.
-globalThis.CertXDastInputs = (() => {
+globalThis.certXDastInputs = (() => {
   function parseJson(text) {
     if (typeof text !== 'string' || new TextEncoder().encode(text).length > 65536) throw Error('JSON body exceeds the 64 KiB limit.');
     let offset = 0, nodes = 0; const leaves = [];
@@ -2027,8 +2027,8 @@ function kiDastRequestInfo(request) {
     if (request.body == null) reasons.push("Exact JSON body was unavailable; it will not be reconstructed.");
     else {
       try {
-        if (typeof CertXDastInputs !== "object" || typeof CertXDastInputs.parseJson !== "function") throw Error("JSON selection support is unavailable. Reload cert-x.");
-        for (const leaf of CertXDastInputs.parseJson(request.body)) {
+        if (typeof certXDastInputs !== "object" || typeof certXDastInputs.parseJson !== "function") throw Error("JSON selection support is unavailable. Reload cert-x.");
+        for (const leaf of certXDastInputs.parseJson(request.body)) {
           const key = leaf.name.split("/").at(-1).replaceAll("~1", "/").replaceAll("~0", "~"), protectedName = kiDastProtectedInput(key), supported = leaf.valueType === "string" && !protectedName;
           fields.push({ location: "json", name: leaf.name, index: leaf.index, valueType: leaf.valueType, supported, compatibleFamilies: supported ? kiDastInputFamilies(key, leaf.value) : [],
             ...(!supported ? { reason: protectedName ? "Authentication and session inputs are preserved, not mutated." : "Only JSON string fields can be tested; numbers, booleans and null are preserved." } : {}) });
@@ -2039,7 +2039,7 @@ function kiDastRequestInfo(request) {
   for (const [location, raw] of [["query", new URL(request.url).search.slice(1)], ["form", request.body != null && type === "application/x-www-form-urlencoded" ? request.body : null]]) {
     if (raw == null) continue;
     try {
-      for (const { name, index, value } of CertXDastInputs.parseEncoded(raw)) {
+      for (const { name, index, value } of certXDastInputs.parseEncoded(raw)) {
         const protectedName = kiDastProtectedInput(name), supported = !protectedName && !!name && name.length <= 200;
         fields.push({ location, name, index, valueType: "string", supported, compatibleFamilies: supported ? kiDastInputFamilies(name, value) : [],
           ...(protectedName ? { reason: "Authentication and session inputs are preserved, not mutated." } : {}) });
@@ -2362,7 +2362,7 @@ function kiAuthzEmbeddedCredential(name) { return /^(?:auth|authorization|authen
 function kiAuthzCheckCredentialCarriers(request) {
   const names = [...new URL(request.url).searchParams.keys()], type = kiDastContentType(request);
   if (type === "application/x-www-form-urlencoded" && request.body) names.push(...new URLSearchParams(request.body).keys());
-  if (kiDastJsonType(type) && request.body) for (const leaf of CertXDastInputs.parseJson(request.body)) names.push(...leaf.name.split("/").slice(1).map(part => part.replaceAll("~1", "/").replaceAll("~0", "~")));
+  if (kiDastJsonType(type) && request.body) for (const leaf of certXDastInputs.parseJson(request.body)) names.push(...leaf.name.split("/").slice(1).map(part => part.replaceAll("~1", "/").replaceAll("~0", "~")));
   if (names.some(kiAuthzEmbeddedCredential)) throw Error("This request carries authentication or CSRF fields in its URL or body. Account comparison currently supports credentials in selected headers and cookies only.");
 }
 function kiAuthzCaptured(request) {
@@ -2377,7 +2377,7 @@ function kiAuthzCaptured(request) {
   if (kiDastJsonType(type)) {
     const contentType = request.headers.find(header => header.name.toLowerCase() === "content-type")?.value || "";
     if (contentType.includes(";") && !/^\s*charset\s*=\s*(?:utf-8|"utf-8"|'utf-8')\s*$/i.test(contentType.slice(contentType.indexOf(";") + 1))) throw Error("JSON bodies require UTF-8 without unsupported media parameters.");
-    CertXDastInputs.parseJson(request.body);
+    certXDastInputs.parseJson(request.body);
   }
   kiAuthzCheckCredentialCarriers(request);
   return request;
@@ -2396,7 +2396,7 @@ function kiAuthzCaptureInfo(request) {
     const url = new URL(request.url), segments = url.pathname.split("/").filter(Boolean);
     segments.forEach((segment, index) => parameters.push({ location: "path", name: String(index), index, valueType: "string", supported: true }));
     for (const [location, values] of [["query", [...url.searchParams]], ["form", kiDastContentType(request) === "application/x-www-form-urlencoded" ? [...new URLSearchParams(request.body || "")] : []]]) values.forEach(([name], index) => parameters.push({ location, name, index, valueType: "string", supported: !kiDastProtectedInput(name) }));
-    if (kiDastJsonType(kiDastContentType(request))) for (const leaf of CertXDastInputs.parseJson(request.body)) parameters.push({ location: "json", name: leaf.name, index: leaf.index, valueType: leaf.valueType, supported: ["string", "number"].includes(leaf.valueType) && !kiDastProtectedInput(leaf.name.split("/").at(-1)) });
+    if (kiDastJsonType(kiDastContentType(request))) for (const leaf of certXDastInputs.parseJson(request.body)) parameters.push({ location: "json", name: leaf.name, index: leaf.index, valueType: leaf.valueType, supported: ["string", "number"].includes(leaf.valueType) && !kiDastProtectedInput(leaf.name.split("/").at(-1)) });
   } catch (error) { reason ||= error.message; }
   return { requestId: request.id, method: request.method, url: kiDastPublicUrl(request.url), endpoint: kiDastPublicUrl(request.url), credentialHeaders: [...new Set(request.headers.filter(header => !/^(?:cookie|host|content-length|connection|transfer-encoding|origin|referer|content-type)$/i.test(header.name)).map(header => header.name))], cookieNames: cookies, parameters, supported: !reason, reason };
 }
@@ -2456,11 +2456,11 @@ function kiAuthzSwap(request, swap) {
     parts[rawIndex] = part.split("=")[0] + "=" + encodeURIComponent(swap.value);
     if (query) result.url = request.url.slice(0, mark + 1) + parts.join("&") + (hash < 0 ? "" : request.url.slice(hash)); else result.body = parts.join("&");
   } else if (swap.location === "json") {
-    const leaf = CertXDastInputs.parseJson(request.body).find(leaf => leaf.name === swap.name && leaf.index === swap.index);
+    const leaf = certXDastInputs.parseJson(request.body).find(leaf => leaf.name === swap.name && leaf.index === swap.index);
     if (leaf.valueType === "number") {
       if (!/^-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?$/.test(swap.value)) throw Error("Numeric JSON object IDs require an exact JSON number token.");
-      result.body = request.body.slice(0, leaf.start) + swap.value + request.body.slice(leaf.end); CertXDastInputs.parseJson(result.body);
-    } else result.body = CertXDastInputs.replaceJson(request.body, swap, swap.value);
+      result.body = request.body.slice(0, leaf.start) + swap.value + request.body.slice(leaf.end); certXDastInputs.parseJson(result.body);
+    } else result.body = certXDastInputs.replaceJson(request.body, swap, swap.value);
   } else throw Error("Unsupported object input location.");
   return result;
 }

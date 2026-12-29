@@ -90,8 +90,8 @@ function kiDastRequestInfo(request) {
     if (request.body == null) reasons.push("Exact JSON body was unavailable; it will not be reconstructed.");
     else {
       try {
-        if (typeof CertXDastInputs !== "object" || typeof CertXDastInputs.parseJson !== "function") throw Error("JSON selection support is unavailable. Reload cert-x.");
-        for (const leaf of CertXDastInputs.parseJson(request.body)) {
+        if (typeof certXDastInputs !== "object" || typeof certXDastInputs.parseJson !== "function") throw Error("JSON selection support is unavailable. Reload cert-x.");
+        for (const leaf of certXDastInputs.parseJson(request.body)) {
           const key = leaf.name.split("/").at(-1).replaceAll("~1", "/").replaceAll("~0", "~"), protectedName = kiDastProtectedInput(key), supported = leaf.valueType === "string" && !protectedName;
           fields.push({ location: "json", name: leaf.name, index: leaf.index, valueType: leaf.valueType, supported, compatibleFamilies: supported ? kiDastInputFamilies(key, leaf.value) : [],
             ...(!supported ? { reason: protectedName ? "Authentication and session inputs are preserved, not mutated." : "Only JSON string fields can be tested; numbers, booleans and null are preserved." } : {}) });
@@ -102,7 +102,7 @@ function kiDastRequestInfo(request) {
   for (const [location, raw] of [["query", new URL(request.url).search.slice(1)], ["form", request.body != null && type === "application/x-www-form-urlencoded" ? request.body : null]]) {
     if (raw == null) continue;
     try {
-      for (const { name, index, value } of CertXDastInputs.parseEncoded(raw)) {
+      for (const { name, index, value } of certXDastInputs.parseEncoded(raw)) {
         const protectedName = kiDastProtectedInput(name), supported = !protectedName && !!name && name.length <= 200;
         fields.push({ location, name, index, valueType: "string", supported, compatibleFamilies: supported ? kiDastInputFamilies(name, value) : [],
           ...(protectedName ? { reason: "Authentication and session inputs are preserved, not mutated." } : {}) });

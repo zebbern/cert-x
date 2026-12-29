@@ -2,7 +2,7 @@
 import './dast-inputs.js';
 export const DAST_PROTOCOL = 1;
 export const DAST_FAMILIES = ['xss', 'sql_injection', 'open_redirect', 'sql_boolean', 'ssti', 'jsonp_callback_injection', 'response_checks'];
-const jsonInputs = globalThis.CertXDastInputs;
+const jsonInputs = globalThis.certXDastInputs;
 const isJson = seed => /^application\/(?:json|[a-z0-9!#$&^_.+-]+\+json)$/i.test((seed.headers.find(header => header.name.toLowerCase() === 'content-type')?.value || '').split(';')[0].trim());
 const clone = value => JSON.parse(JSON.stringify(value));
 const terminal = new Set(['completed', 'stopped', 'failed', 'budget_exhausted', 'expired', 'interrupted']);

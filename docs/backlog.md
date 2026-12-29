@@ -85,11 +85,7 @@ Ordered by expected value, not by age.
    checks in sequence (17 minutes, nothing else running), so the cause is
    still unknown; the runner now prints a failing check's stderr, which the
    next occurrence will carry.
-12. **One identifier breaks the `certX` form**: `CertXDastInputs`
-   (`security/compat/dast-inputs.js`, 18 uses across `security/compat`,
-   `security/engine` and the fragments) is the only `globalThis` hook spelled
-   with a capital C; rename it `certXDastInputs`.
-13. **A refused scan start can point a subagent at its sibling's run**: a
+12. **A refused scan start can point a subagent at its sibling's run**: a
    second `security_start_scan` on a busy engine fails with "A selected
    engine is already running; stop it or wait for it to complete", and a
    stop without a runId stops the chat's active run, which a subagent
@@ -165,6 +161,9 @@ clicks, against 5 of 8 without the queue; evaluations on two tabs overlap;
 a browser call in the same turn waits for the subagents. Unit suite 946
 passed, 0 failed, 2 skipped, with five new tests; browser runner 49 run, 0
 failed with DVWA up.
+Same day: `CertXDastInputs`, the only `globalThis` hook spelled with a
+capital C, is `certXDastInputs` (24 uses in 13 files), and `naming.test.js`
+accepts the `certX` form only.
 
 Closed 2026-12-29: the test scripts assumed one machine. Every browser check
 loaded Playwright from a global npm path inside the developer's account, in 93

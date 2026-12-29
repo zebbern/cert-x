@@ -3,7 +3,7 @@ import { canonicalOrigin, canonicalPath, scopedUrl } from './dast-core.mjs';
 import { DEFAULT_CREDENTIAL_HEADERS } from './authz-transport.mjs';
 
 const clone = value => JSON.parse(JSON.stringify(value));
-const inputs = globalThis.CertXDastInputs;
+const inputs = globalThis.certXDastInputs;
 const terminal = new Set(['completed', 'stopped', 'failed', 'expired', 'budget_exhausted', 'interrupted']);
 const fail = (state, message) => Object.assign(Error(message), { state });
 const endpoint = request => { const url = new URL(request.url); return url.origin + url.pathname; };

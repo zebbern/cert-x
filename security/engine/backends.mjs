@@ -4,12 +4,12 @@ export function prepareOastVectors(requests=[],candidates=[],explicit=[]) {
  const plans=[],gaps=[];
  for(const vector of explicit){const record=requests.find(r=>String(r.id)===String(vector.requestId));const request=record?.original?.request||record?.request||record;
   if(!request?.url||!vector.selector){gaps.push({requestId:vector.requestId,reason:'missing_request_or_exact_input'});continue;}
-  try{const marker='CERTXOASTPLACEHOLDER',selected=globalThis.CertXDastInputs.replaceRequestInput({...request,body:request.body??request.requestBody?.raw??''},vector.selector,marker);const template=JSON.parse(JSON.stringify(selected).replaceAll(marker,'{{OAST_PAYLOAD}}'));plans.push({...copy(vector),request:template});}catch(error){gaps.push({requestId:vector.requestId,reason:error.message});}
+  try{const marker='CERTXOASTPLACEHOLDER',selected=globalThis.certXDastInputs.replaceRequestInput({...request,body:request.body??request.requestBody?.raw??''},vector.selector,marker);const template=JSON.parse(JSON.stringify(selected).replaceAll(marker,'{{OAST_PAYLOAD}}'));plans.push({...copy(vector),request:template});}catch(error){gaps.push({requestId:vector.requestId,reason:error.message});}
  }
  for(const candidate of candidates){if(!/ssrf|server.side.request/i.test(JSON.stringify([candidate.title,candidate.family,candidate.category,candidate.why])))continue;
   const reference=candidate.evidenceRefs?.find(ref=>ref.type==='request'),record=requests.find(r=>String(r.id)===String(reference?.id)),request=record?.original?.request||record?.request;
   const parameter=candidate.targetParam?.name||String(candidate.paramKey||'').split(':').slice(1).join(':');if(!request?.url||!parameter){gaps.push({candidateId:candidate.id,reason:'missing_request_input'});continue;}
-  const fields=globalThis.CertXDastInputs.parseEncoded(new URL(request.url).search.slice(1)).filter(field=>field.name===parameter);
+  const fields=globalThis.certXDastInputs.parseEncoded(new URL(request.url).search.slice(1)).filter(field=>field.name===parameter);
   if(fields.length!==1){gaps.push({candidateId:candidate.id,reason:'select_exact_input_occurrence'});continue;}
   const generated=prepareOastVectors([record],[],[{candidateId:candidate.id,requestId:record.id,selector:{location:'query',name:parameter,index:fields[0].index},family:'ssrf'}]);plans.push(...generated.plans);gaps.push(...generated.gaps);
  }

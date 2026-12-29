@@ -55,7 +55,7 @@ export function createCandidateWorkflows({privateStore=sensitiveArtifactStorage,
         const candidate=getCandidate(args.candidateId);if(!candidate)throw Error('Candidate does not belong to this run.');
         const request=service._resolveCandidateRequestSeed(candidate);if(!request)throw Error('The candidate has no reproducible request.');
         if(args.selector&&typeof args.replacement!=='string')throw Error('Provide a string replacement for the selected input.');
-        const compareRequest=args.selector?globalThis.CertXDastInputs.replaceRequestInput(request,args.selector,args.replacement):request;
+        const compareRequest=args.selector?globalThis.certXDastInputs.replaceRequestInput(request,args.selector,args.replacement):request;
         const send=async(id,request)=>{const account=await resolveProfile(id),check=async()=>{await context.recheck?.();await account.checkRevision?.();};const outcome=await replay({request},{...context,account,recheck:check,checkRequest:async value=>{await check();return context.checkRequest(value);}});if(outcome.response?.errorMessage||Number(outcome.response?.statusCode)===0)throw Error(outcome.response?.errorMessage||'Comparison response unavailable.');return outcome.response;};
         input.baselineResponse=await send(args.baselineSessionProfileId,request);input.comparisonResponse=await send(args.comparisonSessionProfileId,compareRequest);
       }

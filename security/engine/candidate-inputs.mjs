@@ -1,5 +1,5 @@
 import '../compat/dast-inputs.js';
-const inputs=globalThis.CertXDastInputs;
+const inputs=globalThis.certXDastInputs;
 const clone=value=>structuredClone(value);
 function fields(request,location){
  if(location==='query')return inputs.parseEncoded(new URL(request.url).search.slice(1));

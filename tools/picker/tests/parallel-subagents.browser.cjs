@@ -7,9 +7,14 @@
 //   dispatches, and another subagent's scroll in between would spoil it.
 // - twotabs: evaluations on different tabs overlap.
 // - mixed: an agent call and a browser call in one turn do not overlap.
+// - args: through the same wrapper, a tab named by a unique piece of its URL is
+//   that tab, a misnamed argument comes back with the call renamed, an
+//   ambiguous tab name comes back with the tabs that match, and one that
+//   matches nothing with the open tabs.
 // In one turn the scheduler runs agent calls together (they declare a shared
 // read) and everything else one at a time (`all`); calls on one tab take turns
-// in kiPolicyWrap, the wrapper every tool goes through.
+// in kiPolicyWrap, the wrapper every tool goes through, which also checks each
+// call against the tool's schema, since the bundle does not.
 const fs = require('node:fs'), os = require('node:os'), path = require('node:path'), http = require('node:http'), assert = require('node:assert/strict');
 const { chromium } = require("../../playwright-module.cjs");
 const root = path.resolve(__dirname, '../../..'), temp = fs.mkdtempSync(path.join(os.tmpdir(), 'cert-x-parallel-subagents-'));
@@ -71,6 +76,7 @@ function orchestrator(scenario, tabs, request, res) {
     if (scenario === 'same') return res.end(chunk({ role: 'assistant', tool_calls: [agent(0, 's1', 'same_a', ' tab=' + tabs[0]), agent(1, 's2', 'same_b', ' tab=' + tabs[0])] }) + finish('tool_calls'));
     if (scenario === 'twotabs') return res.end(chunk({ role: 'assistant', tool_calls: [agent(0, 'd1', 'diff_a', ' tab=' + tabs[0]), agent(1, 'd2', 'diff_b', ' tab=' + tabs[1])] }) + finish('tool_calls'));
     if (scenario === 'mixed') return res.end(chunk({ role: 'assistant', tool_calls: [agent(0, 'm1', 'mixed'), call(1, 'eval-one', 'evaluate', { tab: tabs[0], code: probe(1500, 'main') })] }) + finish('tool_calls'));
+    if (scenario === 'args') return res.end(chunk({ role: 'assistant', tool_calls: [call(0, 'named', 'evaluate', { tab: 'one.html', code: '1 + 1' }), call(1, 'renamed', 'evaluate', { expression: '2 + 2' }), call(2, 'ambiguous', 'evaluate', { tab: 'html' }), call(3, 'unmatched', 'evaluate', { tab: 'nomatch.invalid', code: '1 + 1' })] }) + finish('tool_calls'));
   }
   delivered[scenario] = turnTools(request.messages).map(m => text(m.content));
   res.end(chunk({ role: 'assistant', content: 'MAIN-DONE-' + scenario }) + finish('stop'));
@@ -156,6 +162,18 @@ async function main() {
     console.log('mixed', JSON.stringify({ subagent: sub.mixed[0], evaluation }));
     assert.equal(sub.mixed.length, 1, 'the subagent ran');
     assert.ok(!overlap(sub.mixed[0], evaluation), 'a browser call in the same turn waits for the subagents');
+
+    await send('RUN-args');
+    const [named, renamed, ambiguous] = delivered.args.map(result => JSON.parse(result.slice(result.indexOf("{"))));
+    console.log('args', JSON.stringify(delivered.args.map(result => result.slice(0, 150))));
+    assert.equal(named.value, 2, 'a tab named by a unique piece of its URL is that tab');
+    assert.deepEqual(renamed.example, { code: '2 + 2' }, 'a misnamed argument comes back with the call renamed');
+    assert.equal(renamed.problems[0], 'code is required; expression is not an argument of evaluate');
+    assert.equal(ambiguous.expected.tabs.length, 2, 'an ambiguous tab name comes back with the tabs that match');
+    assert.deepEqual(ambiguous.example, { tab: '<tabId>', code: '<value>' });
+    const unmatched = JSON.parse(delivered.args[3].slice(delivered.args[3].indexOf("{")));
+    assert.equal(unmatched.problems[0], 'tab "nomatch.invalid" names no open tab');
+    assert.ok(['one.html', 'two.html'].every(name => unmatched.expected.tabs.some(tab => tab.url.endsWith('/' + name))), 'a tab name that matches nothing comes back with the open tabs');
     assert.deepEqual(pageErrors, [], 'no page errors');
     console.log('PARALLEL-SUBAGENTS-PASS');
   } catch (error) {

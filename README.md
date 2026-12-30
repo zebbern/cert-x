@@ -214,6 +214,8 @@ Policy is checked at execution and again after approval, so changes apply to alr
 
 Browser control obeys the same rules. Calls needing approval appear in both its page and Tools & permissions; they expire after two minutes and are denied when the controller disconnects. Rules are tool controls, not a sandbox: an allowed command or script can still perform operations offered by another disabled tool.
 
+Every tool call is checked against its schema before it runs. A numeric string is read as a number, a left-out free-form object argument as empty, a `tab` or `tabId` argument may name a tab by one unique piece of its URL or its exact title, and a call that cannot be fixed comes back with the expected arguments and a corrected example of the same call instead of running. Security tools also take `runId: "latest"` for the chat's newest run.
+
 ## Browser control
 
 **Settings → Browser control** lets an external WebBridge controller drive browser tools. This is separate from **Local computer**, which lets cert-x access local files and commands.

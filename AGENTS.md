@@ -90,10 +90,10 @@ the next action, not for a human debugger.
 - **State the exit.** Precondition failures include the current state snapshot
   and the single action that changes it, marked `userAction: true` when only
   the user can do it. `retryable` is always present.
-- **Resolve when unambiguous.** ID-taking tools also accept resilient
-  references (URL substring, title match, "latest run"). Resolve only when
-  exactly one candidate matches; otherwise return the candidates as the error.
-  Never guess between multiple matches.
+- **Resolve when unambiguous.** A tab argument also takes a unique piece of a
+  tab's URL or its exact title, and a security `runId` also takes `"latest"`.
+  Resolve only when exactly one candidate matches; otherwise return the
+  candidates as the error. Never guess between multiple matches.
 
 ## Spend the model only on judgment
 

@@ -85,12 +85,6 @@ Ordered by expected value, not by age.
    checks in sequence (17 minutes, nothing else running), so the cause is
    still unknown; the runner now prints a failing check's stderr, which the
    next occurrence will carry.
-12. **A refused scan start can point a subagent at its sibling's run**: a
-   second `security_start_scan` on a busy engine fails with "A selected
-   engine is already running; stop it or wait for it to complete", and a
-   stop without a runId stops the chat's active run, which a subagent
-   running at once may share with the one that started it. The error should
-   name the active runId and say to wait on it.
 
 Closed 2026-10-29: the unit suite hung on a machine without Chromium build
 1234, which 88 test files hard-coded (a Playwright update had replaced it), and
@@ -164,6 +158,22 @@ failed with DVWA up.
 Same day: `CertXDastInputs`, the only `globalThis` hook spelled with a
 capital C, is `certXDastInputs` (24 uses in 13 files), and `naming.test.js`
 accepts the `certX` form only.
+Same day: the error contract's two missing halves. The bundle has no schema
+validation (its validator returns null), so a missing or misnamed argument
+surfaced only when an executor happened to check. `kiPolicyWrap` now checks
+every call against the tool's schema before any approval prompt: a numeric
+string is read as a number, a required free-form object left out is read as
+empty (`run_saved_skill` takes `args: {}` for a recipe without parameters), a
+tab may be named by one unique piece of its URL or its exact title, and what
+cannot be fixed comes back as the expected shape with the model's own call
+corrected (one unknown argument beside one missing one, with a value that
+fits it, is shown renamed; a tab name that matches nothing returns the open
+tabs). Security tools take `runId: "latest"` for the chat's newest run, and a
+start refused on a busy engine names this chat's running scans and says to
+wait for them, where the engine's own message said only "stop it or wait".
+Tests: `policy-arguments.test.js`, `security-references.test.js` and the
+`args` scenario of `tools/picker/tests/parallel-subagents.browser.cjs`. Unit
+suite 959 passed, 0 failed, 2 skipped; browser runner 49 run, 0 failed.
 
 Closed 2026-12-29: the test scripts assumed one machine. Every browser check
 loaded Playwright from a global npm path inside the developer's account, in 93

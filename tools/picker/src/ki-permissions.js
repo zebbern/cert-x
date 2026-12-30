@@ -127,6 +127,72 @@ function kiPolicyTab(tab, run, signal) {
   // A call aborted while it waits leaves the queue at once; one that runs releases the next caller when it settles.
   return Promise.race([wait, aborted]).then(run, error => { finish(); throw error; }).finally(() => { signal?.removeEventListener("abort", onAbort); finish(); });
 }
+// The bundle never checks a call against the tool's schema, so a missing or
+// misnamed argument surfaced only when an executor happened to look. Each call
+// is checked here first. What is unambiguous is fixed in place: a numeric string
+// for a number, a tab named by one unique piece of URL or exact title, and a
+// required free-form object left out. The rest comes back as the expected shape
+// with the model's own call corrected.
+function kiPolicyExpect(property) {
+  if (Array.isArray(property?.enum) && property.enum.length) return "one of " + property.enum.join(", ");
+  const type = [].concat(property?.type || []).join(" or ");
+  return type ? "a" + (/^[aeiou]/i.test(type) ? "n " : " ") + type : "any value";
+}
+function kiPolicyExample(property) {
+  if (Array.isArray(property?.enum) && property.enum.length) return property.enum[0];
+  return { string: "<value>", number: 0, integer: 0, boolean: false, array: [], object: {} }[[].concat(property?.type || [])[0]] ?? null;
+}
+function kiPolicyTypeOk(property, value) {
+  const types = [].concat(property?.type || []);
+  return !types.length || types.some(type => type === "array" ? Array.isArray(value)
+    : type === "object" ? value !== null && typeof value === "object" && !Array.isArray(value)
+    : type === "integer" ? Number.isInteger(value) : type === "number" ? typeof value === "number" && Number.isFinite(value)
+    : type === "null" ? value === null : typeof value === type);
+}
+// The arguments to run the tool with (changed says whether any was fixed), or what was wrong with them.
+async function kiPolicyArguments(name, parameters, supplied) {
+  const source = supplied && typeof supplied === "object" && !Array.isArray(supplied) ? supplied : {}, properties = parameters?.properties || {};
+  const args = { ...source }, example = { ...source }, problems = [], expected = {};
+  const unknown = Object.keys(source).filter(key => !key.startsWith("_") && !(key in properties));
+  let changed = false;
+  const fail = (key, problem, expect = kiPolicyExpect(properties[key]), tabs) => {
+    problems.push(problem); expected[key] = expect; example[key] = kiPolicyExample(properties[key]);
+    if (tabs?.length) expected.tabs = tabs.slice(0, 10).map(({ tabId, url, title }) => ({ tabId, url, title }));
+  };
+  for (const [key, property] of Object.entries(properties)) {
+    let value = args[key];
+    if (value == null) {
+      if (!(parameters.required || []).includes(key)) continue;
+      // A required free-form object left out is the empty object, which is how the executors read it (a recipe without parameters runs with args: {}); beside an unknown argument it may be that one misnamed, so it stays named.
+      if (!unknown.length && [].concat(property?.type || []).includes("object") && !property.properties) { args[key] = {}; changed = true; continue; }
+      fail(key, key + " is required"); continue;
+    }
+    if ((key === "tab" || key === "tabId") && typeof value === "string" && !/^\d+$/.test(value.trim())) {
+      // A name is one unique piece of a tab's URL or its exact title. Several matches, or none, come back with tabs to pick from: those that match, else the open ones.
+      const open = await kiOpenTabs(), wanted = value.trim().toLowerCase();
+      const matches = open.filter(tab => tab.url.toLowerCase().includes(wanted) || tab.title.toLowerCase() === wanted);
+      if (matches.length !== 1) { fail(key, key + " \"" + value + "\" names " + (matches.length ? "more than one open tab" : "no open tab"), "a tab id, or one unique piece of a tab's URL or its exact title", matches.length ? matches : open); example[key] = "<tabId>"; continue; }
+      value = matches[0].tabId;
+    }
+    const type = [].concat(property?.type || [])[0];
+    if (typeof value === "string" && (type === "number" || type === "integer") && value.trim() && Number.isFinite(Number(value))) value = Number(value);
+    else if (typeof value !== "string" && ["number", "boolean"].includes(typeof value) && type === "string") value = String(value);
+    if (!kiPolicyTypeOk(property, value)) { fail(key, key + " must be " + kiPolicyExpect(property)); continue; }
+    if (Array.isArray(property?.enum) && !property.enum.includes(value)) { fail(key, key + " must be one of " + property.enum.join(", ")); continue; }
+    if (value !== args[key]) changed = true;
+    args[key] = value;
+  }
+  // One unknown argument beside exactly one missing one, with a value that fits it, is a misnaming: the example shows the call with it renamed.
+  const missing = problems.filter(problem => problem.endsWith(" is required"));
+  if (unknown.length === 1 && missing.length === 1) {
+    const key = missing[0].slice(0, -" is required".length);
+    if (kiPolicyTypeOk(properties[key], source[unknown[0]])) {
+      delete example[unknown[0]]; example[key] = source[unknown[0]];
+      problems[problems.indexOf(missing[0])] = key + " is required; " + unknown[0] + " is not an argument of " + name;
+    }
+  }
+  return problems.length ? { problems, expected, example } : { args, changed };
+}
 function kiPolicyWrap(tool, session) {
   const meta = kiPolicyRegister(tool.kiPolicyMeta || kiPolicyBrowserMeta(tool.name));
   // A tool whose schema has `tab` acts on one tab: the one given, else the conversation's working tab.
@@ -140,15 +206,22 @@ function kiPolicyWrap(tool, session) {
       let executionMeta = meta;
       try {
         executionMeta = tool.kiPolicyMetaFor ? tool.kiPolicyMetaFor(snapshot) : meta;
+        const checked = await kiPolicyArguments(tool.name, tool.parameters, snapshot);
+        if (checked.problems) {
+          try { kiTelemetryRecord(executionMeta, session, true); } catch {}
+          return { output: JSON.stringify({ error: "Invalid arguments for " + JSON.stringify(tool.name) + ".", problems: checked.problems, expected: checked.expected, example: checked.example, recovery: "Call " + tool.name + " again with the corrected arguments." }), isError: true };
+        }
         const lease = await kiPolicyGuard(executionMeta, preview, { ...context, session });
         const activityStartedAt = Date.now();
-        const tab = tabTool ? snapshot.tab ?? (typeof Tt === "function" ? Tt(session)?.primaryTabId : undefined) : null;
-        const result = await kiPolicyTab(tab, () => resolved.execute({ ...context, [KI_POLICY_CONTEXT]: lease }), context.signal);
+        // A corrected call resolves the tool again with the fixed arguments; an unchanged one runs what was resolved.
+        const execution = checked.changed ? tool.resolveExecution(checked.args) : resolved;
+        const tab = tabTool ? checked.args.tab ?? (typeof Tt === "function" ? Tt(session)?.primaryTabId : undefined) : null;
+        const result = await kiPolicyTab(tab, () => execution.execute({ ...context, [KI_POLICY_CONTEXT]: lease }), context.signal);
         const activityEndedAt = Date.now();
         try { kiTelemetryRecord(executionMeta, session, result?.isError === true); } catch {}
-        try { await kiWorkspaceCapture(meta, snapshot, result, session); } catch {}
+        try { await kiWorkspaceCapture(meta, checked.args, result, session); } catch {}
         if (meta.family === "browser" && typeof kiPtkActivity === "function") {
-          try { await kiPtkActivity(session, meta, snapshot, result, { startedAt: activityStartedAt, endedAt: activityEndedAt }); } catch {}
+          try { await kiPtkActivity(session, meta, checked.args, result, { startedAt: activityStartedAt, endedAt: activityEndedAt }); } catch {}
         }
         return result;
       } catch (error) {

@@ -274,6 +274,13 @@ async function kiSecurityCookiePolicyContext(record) {
   return { ...current, async recheck() { const next = await validate(); Object.keys(current.scope).forEach(key => delete current.scope[key]); Object.assign(current.scope, next.scope); } };
 }
 globalThis.certXSecurityCookiePolicyContext = kiSecurityCookiePolicyContext;
+// Always throws: the chat's runs that hold an engine, with what to do about it.
+async function kiSecurityBusy(service, context) {
+  const active = (await service.handle('runs', { limit: 25 }, context)).runs.filter(run => ['starting', 'running', 'stopping', 'unknown'].includes(run.state));
+  throw Object.assign(Error(active.length
+    ? 'A scan of this chat is already running: ' + active.map(run => 'runId ' + run.runId + ' (' + run.state + ', ' + (run.engines || []).join('+') + ')').join('; ') + '. Wait for it with security_scan_status and waitForIdle:true; stop that runId only if it is yours to stop.'
+    : 'A selected engine is already running. Wait for the running scan to complete: security_scan_status with waitForIdle:true.'), { code: 'engine_busy', retryable: true });
+}
 async function kiSecurityOperate(op, args, session, signal, recheck, userAction = false, permissionLease) {
   if (op === 'start' || op === 'execute') args = kiSecurityTargetArgs(args, session, op === 'start');
   if (op === 'local_status') return kiNativeSecurityStatus(signal);
@@ -384,7 +391,14 @@ async function kiSecurityOperate(op, args, session, signal, recheck, userAction 
     }
     if (args.capability === 'utility' && args.arguments?.tool === 'cookies' && ['block', 'readonly'].includes(args.arguments.action)) context.cookiePolicyGrant = await kiSecurityCookieGrant(context, permissionLease);
   }
-  const result = await service.handle(op, args, context);
+  // A lost runId costs no extra call: "latest" is the chat's newest run.
+  if (['status', 'stop', 'findings', 'evidence', 'export'].includes(op) && args?.runId === 'latest') {
+    const newest = (await service.handle('runs', { limit: 1 }, context)).runs[0];
+    if (!newest) throw kiSecurityInputError('This chat has no security run, so "latest" names none.', 'no_security_run', 'Start one with security_start_scan.');
+    args = { ...args, runId: newest.runId };
+  }
+  // The engine refuses a second scan on a busy engine with "stop it or wait". Subagents of one chat run at once and share its runs, so the refusal names the run and points at waiting.
+  const result = await (op === 'start' ? service.handle(op, args, context).catch(error => { if (!/already running/.test(error?.message || '')) throw error; return kiSecurityBusy(service, context); }) : service.handle(op, args, context));
   if (op === 'start') return { ...result, surfaceMap };
   if (op !== 'export') return result;
   await recheck?.();

@@ -1,4 +1,6 @@
-# Expanded browser parity evidence
+# Browser verification notes
+
+The JSON filenames below refer to local test outputs. Git ignores the reports because they can contain local paths, page contents and incomplete results. The offline verifier reads its [checked-in fixture](../tests/fixtures/sca-authenticated-browser.json) by default. Pass a new local report as its first argument to check that run. Older reports remain in Git history.
 
 These fixtures use isolated Chromium profiles and the hash-verified, unmodified PTK v10 source (`901619844a281628f9dc9eb17ff978cc3498cf05b9548cea15808c706c42c581`). Payloads are inert HTML/text markers. Script collection fixtures are local, and their cookie value is the synthetic `parity_session=local-fixture`. No user browser data or credentials are present.
 
@@ -190,7 +192,7 @@ Command: `node tools/security/tests/iast-http-scope.browser.cjs` — passed, 12 
 
 ## Regenerating these records
 
-These harnesses reproduce the records above and run in neither suite, because each one rewrites tracked JSON here, in most cases even when it fails. Commit a regenerated record only after a passing run.
+These harnesses write local results here, including partial results on failure. Check the exit status and assertions before relying on a report.
 
 - `node tools/security/tests/acquisition-flow.browser.cjs` → `acquisition-flow-browser.json`
 - `node tools/security/tests/collection-combinations.browser.cjs` → `collection-combinations.json` (needs the PTK reference). The current `collection-parity.browser.cjs` asserts owned acquisition for the object-message and SPA cases, while the committed record still shows 0 for both, so regenerate it before citing those two cases.

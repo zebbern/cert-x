@@ -6,4 +6,4 @@ function verify(evidence){
  return {matchedAccounts:3,authenticatedContentPositive:true,cleanAndAnonymousControls:true,ownedRefetches:0};
 }
 module.exports={verify};
-if(require.main===module)console.log(JSON.stringify(verify(JSON.parse(fs.readFileSync(process.argv[2]||'tools/security/evidence/sca-authenticated-browser.json','utf8')))));
+if(require.main===module)console.log(JSON.stringify(verify(JSON.parse(fs.readFileSync(process.argv[2]||require('node:path').join(__dirname,'fixtures','sca-authenticated-browser.json'),'utf8')))));

@@ -10,7 +10,10 @@ providers/ptk-connection.json
 providers/ptk-connection.json.tmp
 .zcode/
 .mimosa/
-tools/security/evidence/m4-live-baseline/
+# Keep local run reports and machine-specific captures out of Git.
+/tools/security/evidence/*
+!/tools/security/evidence/README.md
+/tools/security/agent-pair-corrected.json
 .v2c/
 .graphifyignore
 graphify-out/

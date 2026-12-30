@@ -1,7 +1,7 @@
 // Scripted text responses, disposable profile and stubbed clipboard/download surfaces.
 const assert = require("node:assert/strict"), path = require("node:path"), http = require("node:http");
 const { chromium } = require("../../playwright-module.cjs");
-const root = path.resolve(__dirname, "../../..");
+const root = require("./extension-root.cjs");
 const fence = String.fromCharCode(96).repeat(3);
 const catalog = n => "[\n" + Array.from({length:n}, (_,i) => '  {"book":"Volume ' + String(i+1).padStart(4,"0") + '","copies":' + (i%8+1) + '}').join(",\n") + "\n]";
 const long = catalog(1200);
@@ -37,6 +37,9 @@ async function check(ctx) {
   let diagrams=0;
   page.on("request", req=>{ if (req.url().endsWith("/assets/diagrams/renderer.mjs")) diagrams++; });
   const base="chrome-extension://" + new URL(worker.url()).host;
+  page.on("requestfailed", req=>{
+    if(req.url().startsWith(base+"/chunks/"))errors.push(new URL(req.url()).pathname+" "+req.failure()?.errorText);
+  });
   await page.goto(base+"/pages/options.html");
   await worker.evaluate(host=>chrome.storage.local.set({sidepanel_theme:"dark",sidepanel_language:"en",
     sidepanel_connections:[{id:"sample",label:"Sample",host,apiKey:"",presetId:"local"}]}), "http://127.0.0.1:"+server.address().port+"/v1");
@@ -69,12 +72,16 @@ async function check(ctx) {
     await field.press("Escape");
     await field.waitFor({state:"hidden"});
   };
+  await page.getByText("Text",{exact:true}).first().waitFor();
   await send("Reading club");
   const notice="The response hit the output length limit and was cut off";
   await page.locator(".wb-notice-text").filter({hasText:notice}).waitFor();
   await page.waitForFunction(n=>document.querySelector(".wb-composer > .ki-sr-only")?.textContent===n,notice);
   const code=latest.locator(".wb-rt-codewrap"),pre=code.locator("pre");
-  await code.locator(".wb-rt-hl").waitFor();
+  await code.locator(".wb-rt-hl").waitFor().catch(error=>{
+    if (errors.length) throw Error(errors.join("\n"),{cause:error});
+    throw error;
+  });
   assert.ok(!await pre.getAttribute("aria-label"));
   const portion=await latest.locator("table").evaluate(table=>{
     const value=table.querySelector("td").firstChild;

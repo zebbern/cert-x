@@ -1,12 +1,4 @@
-async function kiSelectionNeedsLogin() {
-  const [preferred, providers] = await Promise.all([Vl(), jc()]);
-  const ownProvider = providers.some(item =>
-    item.presetId !== "zebbern-code" && (!preferred || item.id === preferred.connectionId));
-  return ownProvider ? false : Xz();
-}
-
-// Selection cards have no chat or workspace. Read the app default on each
-// action, including a new translation requested from an already open card.
+// Re-read the panel default for each action, even from an already open card.
 async function kiSelectionModel() {
   const preferred = await Vl();
   if (!preferred) {
@@ -14,9 +6,9 @@ async function kiSelectionModel() {
     return first && cu(first);
   }
 
-  const connection = (await fu()).find(item => item.id === preferred.connectionId);
+  const connection = (await fu()).find((item) => item.id === preferred.connectionId);
   if (!connection) return null;
-  const matches = model => model.modelId === preferred.modelId;
+  const matches = (model) => model.modelId === preferred.modelId;
   let model = (await vl(connection.id))?.models.find(matches);
   if (!model) {
     const models = await uu(connection);

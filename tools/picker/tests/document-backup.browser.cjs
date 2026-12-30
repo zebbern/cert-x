@@ -1,8 +1,8 @@
 // Real panel and two throwaway profiles. Only a canned invitation and a local
 // provider are used. A test sink collects the JSON instead of saving a file.
-const assert = require("node:assert/strict"), path = require("node:path"), http = require("node:http");
+const assert = require("node:assert/strict"), http = require("node:http");
 const { chromium } = require("../../playwright-module.cjs");
-const root = path.resolve(__dirname, "../../.."), errors = [];
+const root = require("./extension-root.cjs"), errors = [];
 const title = "July invitation", original = "Meet at Maple Hall.", milestone = "Meet at Pine House.", latest = "Meet at Rose Yard.\nPoetry · 诗歌";
 const version = "Approved location", question = "Draft our invitation";
 let replies = 0;

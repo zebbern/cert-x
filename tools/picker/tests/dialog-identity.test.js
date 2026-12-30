@@ -1,22 +1,22 @@
 // Exercise the actual command boundary, with controlled Chrome event ordering.
 const {test}=require("node:test"), assert=require("node:assert/strict");
-const fs=require("node:fs"), path=require("node:path"), vm=require("node:vm");
-const root=path.resolve(__dirname,"../../..");
-const bundle=fs.readFileSync(path.join(root,"background/background.js"),"utf8");
-const start=bundle.indexOf("class{name=`dialog`");
-const tool=bundle.slice(start,bundle.indexOf("}},Hi=",start)+2);
-const cleanup=bundle.match(/function v\(e\)\{kiForgetDialog\(e\),m\(e\)\}/)[0];
+const { respondToDialog } = require("../../../background/browser/dialogs.mjs");
+
 function simulate(original={type:"confirm",message:"Reserve this room?"}){
-  const u=new Map([[7,original]]), sent=[],answers=[];
-  const env=vm.createContext({
-    u,g:id=>u.get(id),D:async id=>({id}), T:async()=>{},ke:async()=>{},m:()=>{},
-    chrome:{runtime:{sendMessage:()=>Promise.resolve()}},
-    E:async (id,method,answer)=>{sent.push(u.get(id));answers.push(answer);u.delete(id);env.afterClose?.()}
-  });
-  vm.runInContext(fs.readFileSync(path.join(root,"tools/picker/src/ki-native-dialog.js"),"utf8")+
-    "\n"+cleanup+";globalThis.tool=new ("+tool+")",env);
+  const sent=[],answers=[],env={u:new Map([[7,original]])};
   const view=new Map([[7,{expected:original}]]);
-  return {env,original,sent,answers,respond:(id,args)=>env.tool.execute({_tabId:id,action:"accept",...args},view)};
+  const adapter={
+    current:tabId=>env.u.get(tabId),
+    clear:tabId=>env.u.delete(tabId),
+    respond:async(tabId,answer)=>{
+      sent.push(env.u.get(tabId));
+      answers.push(answer);
+      env.u.delete(tabId);
+      env.afterClose?.();
+    }
+  };
+  const respond=(id,args)=>respondToDialog(adapter,id,view,{action:"accept",...args});
+  return {env,original,sent,answers,respond};
 }
 test("accept preserves the prompt default when text is omitted and honors explicit empty text",async()=>{
   for(const [input,expected] of [[{},"Cedar"],[{text:""},""],[{text:"Willow"},"Willow"],[{action:"dismiss"},undefined]]){

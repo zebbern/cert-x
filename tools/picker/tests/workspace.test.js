@@ -1,12 +1,13 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs"), path = require("node:path"), vm = require("node:vm");
+const kiJobRecords = require("../../../background/local/jobs.mjs");
 const source = fs.readFileSync(path.join(__dirname, "../src/ki-workspace.js"), "utf8");
 function fixture() {
   const data = { ki_native_settings: { enabled: true, servers: [] }, ki_mcp_servers: [{ url: "https://example.com", token: "PRIVATE-TOKEN" }], sidepanel_connections: [{ apiKey: "PRIVATE-KEY" }] };
   let host = { version: 1, revision: 2, features: ["command_jobs"], node: "v24", platform: "win32" };
   const files = new Map(), listeners = [];
-  const context = vm.createContext({ console, URL, Date, crypto: require("node:crypto").webcrypto, atob, btoa,
+  const context = vm.createContext({ console, URL, Date, crypto: require("node:crypto").webcrypto, atob, btoa, kiJobRecords,
     chrome: { runtime: { id: "test", getManifest: () => ({ version: "1.0.0" }), getURL: path => "chrome-extension://test/" + path, onMessage: { addListener: fn => listeners.push(fn) } },
       storage: { local: { get: async () => ({ ...data }), set: async update => Object.assign(data, update) } } },
     KI_POLICY_KEY: "ki_tool_permissions", kiMcpCache: { tools: [], errors: [] }, kiNativeCache: { tools: [], errors: [] },
@@ -77,6 +78,48 @@ test("completed jobs cannot regress, output IDs stay stable and disconnect marks
   await f.context.kiWorkspaceJob({ jobId: "active", owner: "task", state: "running" });
   await f.context.kiWorkspaceHostLost();
   assert.equal(f.data.ki_command_jobs.find(job => job.jobId === "active").state, "interrupted");
+});
+test("one transition produces one notice in the owning chat even for concurrent duplicate updates", async () => {
+  const f = fixture(), notices = [], owner = {};
+  f.context.UI = new Map([["reading",owner]]);
+  f.context.Q = (chat,notice) => notices.push({chat,notice});
+  for (const state of ["completed","failed","cancelled","timed_out"]) {
+    const job = {jobId:state,owner:"reading",state};
+    await Promise.all([f.context.kiWorkspaceJob(job),f.context.kiWorkspaceJob(job)]);
+    await f.context.kiWorkspaceJob({...job,state:"cancelling"});
+    assert.equal(notices.length,1);
+    const {chat,notice} = notices.pop();
+    assert.equal(chat,owner);
+    assert.equal(notice.level,["failed","timed_out"].includes(state)?"error":"info");
+    assert.equal(notice.text,"Background command "+state.replaceAll("_"," ")+".");
+  }
+});
+test("persisted job records keep metadata and bounded previews without output chunks", async()=>{
+  const f = fixture(), store = f.context.chrome.storage.local;
+  for (let i=0;i<65;i++) {
+    await kiJobRecords.record(store,{jobId:String(i),owner:"reading",state:"running",
+      command:"x".repeat(200),chunks:["private output"],cursor:i});
+  }
+  assert.equal(f.data.ki_command_jobs.length,64);
+  assert.equal(f.data.ki_command_jobs[0].jobId,"1");
+  assert.deepEqual(f.data.ki_command_jobs.at(-1),{jobId:"64",owner:"reading",state:"running",
+    command:"x".repeat(180),cursor:64});
+});
+test("host snapshots spare recent and present jobs, explicit disconnect interrupts all active jobs", async()=>{
+  const f = fixture(), store = f.context.chrome.storage.local;
+  f.data.ki_command_jobs=[
+    {jobId:"done",state:"completed",startedAt:50},
+    {jobId:"missing",state:"cancelling",startedAt:4999},
+    {jobId:"started",state:"running",startedAt:5000},
+    {jobId:"present",state:"running",startedAt:40},
+  ];
+  const after = await kiJobRecords.reconcile(store,[{jobId:"present"}],7000);
+  assert.deepEqual(after.map(job=>job.state),["completed","interrupted","running","running"]);
+  assert.equal(after[1].error,"Native host disconnected or restarted.");
+  await f.context.kiWorkspaceHostLost();
+  assert.deepEqual(f.data.ki_command_jobs.map(job=>job.state),["completed","interrupted","interrupted","interrupted"]);
+  assert.equal(f.data.ki_command_jobs[2].error,"Native host disconnected.");
+  assert.equal(f.data.ki_command_jobs[1].error,"Native host disconnected or restarted.");
 });
 test("workspace UI APIs reject web-page and content-script senders", async () => {
   const f = fixture();

@@ -1,7 +1,7 @@
 // Check both human dismissal and responses through the chat's dialog tool.
 const assert = require("node:assert/strict"), http = require("node:http"), path = require("node:path");
 const {chromium}=require("../../playwright-module.cjs");
-const root=path.resolve(__dirname,"../../..");
+const root = require("./extension-root.cjs");
 const forms=[
   {type:"alert",text:"The books have arrived.",late:true},
   {type:"alert",text:"The library is open."},
@@ -69,7 +69,7 @@ const server=http.createServer(async(req,res)=>{
     return res.end(frame({role:"assistant",content:"Dialog noted."})+frame({},"stop")+"data: [DONE]\n\n");
   }
   const delta={tool_calls:[{index:0,id:test.id,type:"function",function:{name:"click",
-    arguments:JSON.stringify({tab:tabId,selector:"#"+test.key})}}]};
+    arguments:JSON.stringify({tab:tabId,selector:test.selector ?? "#"+test.key})}}]};
   if(result) {
     test.receipt.resolve(typeof result.content==="string"?result.content:result.content.map(p=>p.text).join(""));
     await test.closed.promise;
@@ -99,6 +99,21 @@ async function check(ctx){
   await p.goto(base+"/pages/sidepanel.html?tabId="+tabId);
   await p.getByText("Librarian",{exact:true}).first().waitFor();
   await p.locator(".ki-profile-control select:enabled").waitFor();
+  // A real provider supplied a Playwright-only selector to the CSS field.
+  // Chrome must reject it before any page action and return a usable correction.
+  const invalid=step={key:"invalid selector",id:"bad_css",requests:0,selector:'button:has-text("Join the reading club")',
+    receipt:Promise.withResolvers(),closed:Promise.withResolvers()};
+  invalid.closed.resolve();
+  await p.locator(".wb-editor").first().fill("Check the library button.");
+  await p.locator(".wb-send:enabled").click();
+  await p.getByText("Recorded invalid selector",{exact:true}).waitFor();
+  await p.locator(".ki-profile-control select:enabled").waitFor();
+  assert.equal(await article.evaluate(()=>window.count),0);
+  const failure=JSON.parse((await invalid.receipt.promise).replace(/^<system>[^<]*<\/system>\s*/,""));
+  assert.match(failure.error,/invalid CSS selector/i);
+  assert.match(failure.recovery,/snapshot.*ref|ref.*snapshot/i);
+  assert.equal(failure.retryable,false);
+  assert.doesNotMatch(failure.error,/Uncaught/);
   let count=0;
   for(const f of forms){
     const key=f.late?"later":f.type;
@@ -171,14 +186,22 @@ async function check(ctx){
   article.on("dialog",dialog=>opens.push(dialog.type()));
   step={receipts:[],sequence:[
     ["click",{selector:"#join"}],["dialog",{action:"status"}],
+    ["mouse_click",{selector:"#join"}],
     ["dialog",{action:"accept",text:"Blue Oak 42"}],
-    ["dialog",{action:"dismiss"}],["dialog",{action:"accept"}]
+    ["dialog",{action:"dismiss"}],["dialog",{action:"accept"}],
+    ["mouse_click",{selector:"#join"}]
   ]};
   await p.locator(".wb-editor").first().fill("Join the reading club.");
   await p.locator(".wb-send:enabled").click();
   await p.locator(".wb-assistant-body").filter({hasText:"Joined the reading club."}).waitFor();
   await p.locator(".ki-native-dialog").waitFor({state:"detached"});
-  const [click,status,prompt,confirm,alert]=step.receipts;
+  const [click,status,whileOpen,prompt,confirm,alert,afterClose]=step.receipts;
+  assert.equal(whileOpen.status,"waiting_for_browser_dialog");
+  assert.equal(whileOpen.dialog.type,"prompt");
+  assert.equal(whileOpen.interrupted,false);
+  assert.equal(afterClose.success,false);
+  assert.equal(afterClose.retryable,false);
+  assert.match(afterClose.recovery,/already opened a dialog/);
   assert.equal(click.success,true);
   assert.equal(status.open,true);
   assert.equal(status.type,"prompt");

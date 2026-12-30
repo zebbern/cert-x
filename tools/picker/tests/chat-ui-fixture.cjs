@@ -1,7 +1,7 @@
 const assert = require("node:assert/strict");
 const fs = require("node:fs"), http = require("node:http"), os = require("node:os"), path = require("node:path");
 const { chromium } = require("../../playwright-module.cjs");
-const root = path.resolve(__dirname, "../../..");
+const root = require("./extension-root.cjs");
 const errors = [];
 const requests = [];
 let responseText, answers = 0;

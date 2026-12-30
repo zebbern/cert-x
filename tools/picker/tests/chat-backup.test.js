@@ -2,13 +2,21 @@ const { test } = require("node:test");
 const assert = require("node:assert/strict"), vm = require("node:vm"), fs = require("node:fs"), path = require("node:path");
 
 const read = name => fs.readFileSync(path.join(__dirname, "../src/" + name + ".js"), "utf8");
+const backupFormat = require("../../../background/documents/backup.mjs");
+const documents = require("../../../background/documents/store.mjs");
+const {createChatArchive} = require("../../../background/documents/archive.mjs");
 const chat = {
   title: "Reading club", id: "book", date: 12345, kept: true,
   messages: [{ role: "user", text: "book list" }, { role: "assistant", text: "Poetry" }],
 };
-function archive() {
-  const scope = vm.createContext({});
-  vm.runInContext(read("ki-archive-worker"), scope);
+function archive(extra={}) {
+  const scope = vm.createContext({
+    ...extra, ...backupFormat, createChatArchive,
+    chatHistory:{list:(...args)=>scope.Lk(...args),importCopies:(...args)=>scope.kiImportTextChats(...args)},
+    kiDocumentIndex:()=>documents.kiDocumentIndex(extra.chrome.storage.local),
+    kiLocalWriting:(entry,items,ids)=>documents.kiLocalWriting(entry,items,ids,extra.chrome.storage.local),
+  });
+  vm.runInContext(read("ki-archive-worker")+"\nObject.assign(globalThis,kiDocumentArchive)", scope);
   return scope;
 }
 test("search returns exact replayed messages, no internal records, and the same archive IDs as the reader", async () => {
@@ -56,7 +64,7 @@ test("search delivers the first match while replay is pending, and disconnect sk
     return {start,cancel,rows};
   }
   const prior=open(), old=prior.start({query:"CHAPTER"});
-  await waiting.promise;
+  await Promise.race([waiting.promise,old.then(()=>{throw Error("Search ended before the second replay: "+JSON.stringify(prior.rows));})]);
   assert.deepEqual(prior.rows.map(row=>row.chatId),["first"]);
   prior.cancel();
   const next=open();
@@ -71,10 +79,9 @@ test("search delivers the first match while replay is pending, and disconnect sk
 });
 test("a legacy saved document protects its parent and recovers original text and title", async () => {
   const saved = {"ki_writing:older:t1":"Local edit", "unrelated":"Other"};
-  const scope = vm.createContext({chrome:{storage:{local:{
+  const scope = archive({chrome:{storage:{local:{
     getKeys:async()=>Object.keys(saved), get:async keys=>Object.fromEntries(keys.map(k=>[k,saved[k]]))
   }}}});
-  vm.runInContext(read("ki-writing-store")+"\n"+read("ki-archive-worker"),scope);
   const index = await scope.kiDocumentIndex();
   assert.equal(index.size,1);
   const [doc] = await scope.kiLocalWriting({chatId:"older",title:"Chat",lastActiveAt:110},[
@@ -95,14 +102,13 @@ test("restored document line bookmarks survive export, reload, archive search an
   const stored = {"ki_writing:book:card":doc.text, "ki_writing_meta:book:card":doc};
   const live = {chatId:"book",title:chat.title,lastActiveAt:chat.date};
   let list=[live], backup, pending={book:{expiresAt:1000}};
-  const scope = vm.createContext({
+  const scope = archive({
     chrome:{storage:{local:{getKeys:async()=>Object.keys(stored),get:async()=>structuredClone(stored)}}},
     WL:async()=>"",GL:async()=>new Set(),Lk:async()=>list,kiContextLoad:async()=>({chats:{}}),
     kiPendingHistory:async()=>pending,AI:async()=>backup?[{type:"cert-x.chats",chat:backup}]:[],
     rI:async()=>({items:chat.messages.map(({role,text})=>({kind:role,text}))}),
   });
-  vm.runInContext(read("ki-writing-store")+"\n"+read("ki-archive-worker"),scope);
-  const request=scope.kiBackupRequest;
+  const request=scope.kiRunBackup;
   assert.equal((await request({op:"documents"})).documents.length,0);
   pending={};
   const exported=await request({op:"export",ids:["book"],documents:true});

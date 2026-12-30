@@ -175,7 +175,7 @@ function kiNativeConnect() {
     else pending.reject(Error(message.error || "Invalid native host response"));
   });
   port.onDisconnect.addListener(() => {
-    const reason = chrome.runtime.lastError?.message || "Local host disconnected";
+    const reason = (globalThis.certXBrowserChrome || chrome).runtime.lastError?.message || "Local host disconnected";
     if (kiNativePort !== port) return;
     kiNativePort = null;
     kiNativeSecurityLost(reason);
@@ -217,23 +217,10 @@ async function kiNativeSettings() {
   const stored = values[KI_NATIVE_KEY];
   return { enabled: stored?.enabled === true, fullAccess: values.sidepanel_approval_mode === "full_access", servers: Array.isArray(stored?.servers) ? stored.servers.slice(0, 8) : [] };
 }
-var kiNativeSpecs = [
-  { name: "local_run_command", op: "command", description: "Run a local command in PowerShell (Windows) or /bin/sh (Unix) under the selected approval mode, with an absolute cwd: foreground runs return stdout/stderr within 120 seconds, and background:true runs longer work (default 30 minutes, max 1 hour) and returns a jobId for local_read_job/local_cancel_job. There is no interactive stdin; optional outputs collects up to 16 absolute file paths into the task's output tray, and jobs end when the native host disconnects.",
-    properties: { command: { type: "string" }, cwd: { type: "string" }, background: { type: "boolean" }, outputs: { type: "array", items: { type: "string" }, maxItems: 16 }, timeout_ms: { type: "integer", minimum: 100, maximum: 3600000 }, max_output_bytes: { type: "integer", minimum: 1, maximum: 131072 } }, required: ["command", "cwd"] },
-  { name: "local_read_file", op: "read_file", description: "Read a local file using the selected approval mode using an absolute path. Read up to 512 KiB per call; offset and nextOffset are byte offsets. Use base64 for lossless binary data or UTF-8 split across chunks.",
-    properties: { path: { type: "string" }, offset: { type: "integer", minimum: 0 }, max_bytes: { type: "integer", minimum: 1, maximum: 524288 }, encoding: { type: "string", enum: ["text", "base64"] } }, required: ["path"] },
-  { name: "local_write_file", op: "write_file", description: "Write a local file using the selected approval mode, up to 512 KiB. Absolute path and existing parent directory required. Fails if file exists unless overwrite is explicitly true. Use local_run_command to create directories.",
-    properties: { path: { type: "string" }, content: { type: "string" }, encoding: { type: "string", enum: ["text", "base64"] }, overwrite: { type: "boolean" } }, required: ["path", "content"] },
-  { name: "local_list_directory", op: "list_directory", description: "List a local directory using the selected approval mode. Absolute path required. Returns names, types and nextOffset for pagination; ordering is filesystem-dependent.",
-    properties: { path: { type: "string" }, offset: { type: "integer", minimum: 0 }, limit: { type: "integer", minimum: 1, maximum: 1000 } }, required: ["path"] },
-  { name: "local_read_job", op: "job_read", description: "Read status and incremental output from a background command belonging to this task. Pass nextCursor from the previous result. The host retains the latest 1 MiB; truncated indicates older output was evicted. Do not repeatedly poll unchanged jobs in a tight loop.", properties: { job_id: { type: "string" }, cursor: { type: "integer", minimum: 0 }, max_bytes: { type: "integer", minimum: 16384, maximum: 131072 } }, required: ["job_id"] },
-  { name: "local_cancel_job", op: "job_cancel", description: "Stop a background command belonging to this task and return its final status. Completed jobs are unchanged.", properties: { job_id: { type: "string" } }, required: ["job_id"] },
-];
 function kiNativeTool(spec, session) {
   return { name: spec.name, kiPolicyMeta: spec.kiPolicyMeta || kiPolicyLocalMeta(spec.name), description: spec.description, parameters: spec.parameters || { type: "object", properties: spec.properties, required: spec.name === "local_run_command" && typeof kiContextFor === "function" && kiContextFor(session).folder ? spec.required.filter(key => key !== "cwd") : spec.required },
     resolveExecution(args) {
-      // Snapshot the exact approved payload, including an MCP server's config.
-      const params = JSON.parse(JSON.stringify(spec.server ? { server: spec.server, name: spec.original, arguments: args || {} } : args || {}));
+      const params = kiLocalRecords.snapshot(spec,args);
       return { approvalRule: "allow", async execute(context) {
         try {
           const initialSettings = await kiNativeSettings();
@@ -257,8 +244,7 @@ function kiNativeTool(spec, session) {
             if (!host.features?.includes("command_jobs")) throw Error("Update the native host from Local computer settings to use jobs and command outputs.");
           }
           const result = await kiNativeRpc(spec.op, { ...params, owner: kiWorkspaceOwner(session) }, context.signal);
-          const failed = result.jobId ? ["failed", "timed_out"].includes(result.state) : spec.op === "command" ? result.exitCode !== 0 || result.timedOut || result.cancelled : result?.isError === true;
-          return { output: JSON.stringify(result), ...(failed ? { isError: true } : {}) };
+          return kiLocalRecords.receipt(spec.op,result);
         } catch (error) { return { output: spec.name + " failed: " + error.message, isError: true }; }
       } };
     } };

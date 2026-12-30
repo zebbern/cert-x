@@ -1,68 +1,3 @@
-// Quoted text and scroll positions stay inside the panel. Only explicit Save
-// actions persist a title and ordinary article URL. No page content is fetched.
-function kiArticleUrl(raw) {
-  const url = kiReadingUrl(raw);
-  if (url) url.hash = url.hash.split(":~:")[0];
-  return url;
-}
-
-// A model may transcribe a supplied HTTPS citation as HTTP. Resolve only
-// that exact difference against this turn's own text or selected excerpts.
-// Keep the provider transcript intact and use the same links in the packet.
-function kiReadingTimeline(rows) {
-  let prompt, links;
-  return rows.map(row => {
-    if (row.kind === "user") { prompt = row; links = null; return row; }
-    if (row.kind !== "tool") return row;
-    const field = row.name === "show_sources" ? "sources" : row.name === "compare_passages" ? "passages"
-      : row.name === "reading_outline" ? "sections" : null;
-    if (!field || !Array.isArray(row.args?.[field])) return row;
-    const shared = field === "sections" && typeof row.args.url === "string" ? row.args.url : null;
-    let corrected = false, inherited = false;
-    const entries = row.args[field].map(source => {
-      if (shared && source && source.url === undefined) {
-        source = { ...source, url: shared };
-        inherited = true;
-      }
-      const url = source?.url;
-      if (!prompt || typeof url !== "string" || !url.startsWith("http://")) return source;
-      if (!links) {
-        const typed = (prompt.text || "").match(/https?:\/\/[^\s<>"'()\[\]]+/g) || [];
-        links = new Set(typed.flatMap(s => [s, s.replace(/[.,;:!?]+$/, "")]));
-        for (const file of prompt.attachments || []) if (file.kind === "selection") links.add(file.source?.url);
-      }
-      const supplied = "https" + url.slice(4);
-      if (links.has(url) || !links.has(supplied)) return source;
-      corrected = true;
-      return { ...source, url: supplied };
-    });
-    return corrected || inherited ? { ...row, args: { ...row.args, [field]: entries }, keptHttps: corrected } : row;
-  });
-}
-
-function kiPassageHref(source) {
-  const url = kiArticleUrl(source.url);
-  if (!url || !source.quote?.trim()) return null;
-  // Text fragments use comma and hyphen as separators. Keep them literal
-  // inside the passage by percent-encoding both, including leading hyphens.
-  const quote = source.quote.trim().replace(/\s+/gu, " ");
-  const encoded = encodeURIComponent(quote.toWellFormed()).replaceAll("-", "%2D");
-  url.hash += ":~:text=" + encoded;
-  return url.href;
-}
-
-function kiPassageMatch(source, selections = []) {
-  const url = kiArticleUrl(source.url);
-  if (!url || !source.quote?.trim()) return false;
-  return selections.some(item => (item.quote ?? item.text) === source.quote &&
-    kiArticleUrl(item.url ?? item.source?.url)?.href === url.href);
-}
-
-function kiQuotedSource(source) {
-  const url = kiArticleUrl(source.url);
-  return [source.quote, [source.title, url?.href].filter(Boolean).join(" · ")].filter(Boolean).join("\n");
-}
-
 const kiReadingSetKey = "ki_reading_sets";
 async function kiSaveReadingLink(setName, source, remove = false) {
   const url = kiArticleUrl(source.url), name = setName.trim();
@@ -131,13 +66,6 @@ function KiPassageLink({ source, lang }) {
       name, A.jsx("bdi", { dir: "ltr", className: "ki-reading-host", children: url.host }),
       path && A.jsx("bdi", { dir: "ltr", className: "ki-reading-path", children: path }),
     ] });
-}
-
-function kiReadingMatches(text, quote) {
-  const starts = [];
-  if (!quote) return starts;
-  for (let i = text.indexOf(quote); i >= 0; i = text.indexOf(quote, i + quote.length)) starts.push(i);
-  return starts;
 }
 
 function KiCitationPreview({ source, lang, find, close, copy, selections }) {

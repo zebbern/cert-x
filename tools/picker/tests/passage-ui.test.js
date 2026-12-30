@@ -7,7 +7,7 @@ const may = { ...april, url: "https://example.org/may" };
 function fixture() {
   const state = {};
   let tail = Promise.resolve();
-  const scope = vm.createContext({ URL,
+  const scope = vm.createContext({ ...require("../../../pages/documents/references.mjs"), URL,
     navigator: { locks: { request(_key, task) { return tail = tail.then(task); } } },
     chrome: { storage: { local: { get: async () => structuredClone(state), set: async data => Object.assign(state, structuredClone(data)) } } },
   });

@@ -24,6 +24,27 @@ withProfile(open => open(false, async (page, reply, requests) => {
     await tray.waitFor({ state: "detached" });
   };
   await page.locator(".wb-editor").fill("When is the meeting? Cite the page.");
+  // Exercise the actual composer parser. A transient error must retain the
+  // File for retry; that same File with a malformed PDF must fail permanently.
+  await page.evaluate(() => {
+    const original = File.prototype.arrayBuffer;
+    File.prototype.arrayBuffer = function () {
+      File.prototype.arrayBuffer = original;
+      throw new DOMException("Busy","NotReadableError");
+    };
+  });
+  const invalid = {name:"Invalid.pdf", mimeType:"application/pdf", buffer:Buffer.from("Invalid PDF")};
+  await input.setInputFiles(invalid);
+  const retry = page.getByRole("button", {name:"Retry Invalid.pdf"});
+  await retry.click();
+  await retry.waitFor({state:"detached"});
+  const failed = page.locator(".ki-attachment-failures li").filter({hasText:invalid.name});
+  await failed.waitFor();
+  assert.equal(await retry.count(),0);
+  assert.equal(await send.isDisabled(),true);
+  await failed.getByRole("button", {name:/Remove attachment/}).click();
+  await failed.waitFor({state:"detached"});
+
   // Count work dispatched to the real local OCR worker, without replacing
   // extraction or recording any image data.
   await page.evaluate(() => {

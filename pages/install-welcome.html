@@ -4,18 +4,21 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <title>cert-x</title>
-    <script type="module" src="/chunks/install-welcome-BXJMz4Wc.js"></script>
-    <link rel="stylesheet" crossorigin href="/assets/install-welcome-BuH5f3OD.css">
+    <script type="module" src="install-welcome.js"></script>
+    <link rel="stylesheet" href="install-welcome.css">
   </head>
   <body>
     <main aria-labelledby="title">
-      <button id="close" class="close" aria-label="Close">×</button>
-      <header><img src="/icon/48.png" width="32" height="32" alt=""><h1 id="title">cert-x</h1></header>
+      <header>
+        <img src="/icon/48.png" width="36" height="36" alt="">
+        <h1 id="title">cert-x</h1>
+        <button id="close" aria-label="Close">×</button>
+      </header>
       <p id="description"></p>
-      <button id="open" class="primary" disabled></button>
-      <p id="hint" class="hint" hidden></p>
+      <button id="open" aria-describedby="description" disabled>Open cert-x</button>
+      <p id="hint" hidden></p>
       <p id="error" role="alert" hidden></p>
-      <button id="retry-window" class="retry" hidden></button>
+      <button id="retry-window" hidden></button>
     </main>
   </body>
 </html>

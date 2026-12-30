@@ -23,11 +23,16 @@ test("destructured vars, for-of heads and !function wrappers count; strict and m
   assert.deepEqual(await names("function f(){return 1}if(1){function f(){return 2}}export default function(){}", "module"), []);
 });
 
-test("the vendor bundle's four clashes are found, and the built bundles have none", async () => {
-  assert.deepEqual(await names(read("tools/picker/original/background.js")), ["Ed", "Fd", "Rd", "XD"]);
-  const built = read("background/background.js");
-  assert.deepEqual(await names(built, "module"), []);
-  assert.deepEqual(await names(read("chunks/sidepanel-CUbsl7eV.js"), "module"), []);
-  // Undoing one rename brings back the clash behind BugStore run 2's "Class constructor Rd".
-  assert.deepEqual(await names(built.replace("var kiReadFileTool=class{name=`read_file`;", "var Rd=class{name=`read_file`;"), "module"), ["Rd"]);
+test("the four historical clashes are detected without the retired vendor inputs",async()=>{
+  const original = "var boot = (function(){function Ed(){} var Ed=class{};function Fd(){} var Fd=class{};function Rd(){} var Rd=class{};function XD(){} var XD=class{};})();";
+  assert.deepEqual(await names(original),["Ed","Fd","Rd","XD"]);
+});
+
+test("both entry modules are collision free and a new conflicting binding fails validation",async()=>{
+  const outputs = require("../outputs.cjs");
+  for (const name of [outputs.panel,outputs.worker]) {
+    const source = read(name);
+    assert.deepEqual(await names(source,"module"),[]);
+    assert.deepEqual(await names(source+"\nvar duplicateEntry = class {}; var duplicateEntry = class {};","module"),["duplicateEntry"]);
+  }
 });

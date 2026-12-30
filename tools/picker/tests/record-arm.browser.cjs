@@ -5,7 +5,7 @@
 // so the query was never answered and tab switches threw.
 const fs = require('node:fs'), os = require('node:os'), path = require('node:path'), http = require('node:http'), assert = require('node:assert/strict');
 const { chromium } = require("../../playwright-module.cjs");
-const root = path.resolve(process.env.CERTX_ROOT || path.join(__dirname, '../../..')), temp = fs.mkdtempSync(path.join(os.tmpdir(), 'cert-x-record-arm-'));
+const root = require("./extension-root.cjs"), temp = fs.mkdtempSync(path.join(os.tmpdir(), 'cert-x-record-arm-'));
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 const server = http.createServer((req, res) => {
@@ -38,6 +38,18 @@ async function main() {
     const activate = async id => { await worker.evaluate(t => chrome.tabs.update(t, { active: true }), id); await sleep(800); };
 
     assert.deepEqual(await query(tabId), { armed: true }, 'a recorded tab is armed when it asks');
+    await recorded.bringToFront();
+    await recorded.getByRole("button",{name:"go"}).click();
+    await ext.waitForFunction(async()=>{
+      const {recording_session:session}=await chrome.storage.session.get("recording_session");
+      return session?.steps.some(step=>step.type==="click");
+    },null,{timeout:10000});
+    const clicks=await worker.evaluate(async()=>{
+      const {recording_session:session}=await chrome.storage.session.get("recording_session");
+      return session.steps.filter(step=>step.type==="click");
+    });
+    assert.equal(clicks.length,1,"one click must reach the worker exactly once");
+    assert.match(JSON.stringify(clicks[0]),/\bgo\b/,"the recorded click identifies the visible button");
     // A tab opened next to the recorded one joins its tab group, so the recording adopts it.
     const joined = await browser.newPage(); await joined.goto(origin + '/joined');
     const joinedId = await tabOf(origin + '/joined');

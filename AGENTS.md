@@ -164,18 +164,67 @@ a pass; when a check itself was wrong or obsolete, fix it and say so.
 
 ## Map of the tree
 
-The checkout is the unpacked extension; `naming.test.js` fails if a folder or path here is gone.
+Run `npm run build` before tests or loading a fresh checkout. It rebuilds the developer checkout in place and creates a separate installable `dist/`. Keep an existing Chrome installation on its original path to retain its ID and storage.
 
 | Path | Kind | Rule |
 |---|---|---|
-| `tools/picker/src/`, `providers/`, `security/` (except `ptk/`), `background/entry.js`, `background/security-bootstrap.mjs`, `pages/`, `_locales/`, `manifest.json` | cert-x source | Edit here. In `tools/picker/src/`, `ki-*` files are spliced into the vendor bundle as text; `patch-*` files are build scripts that rewrite it. |
-| `background/background.js`, `chunks/sidepanel-*`, `chunks/i18n-*`, `chunks/install-welcome-*`, `assets/sidepanel-*.css`, `pages/build.json` | Generated | Written by `node tools/picker/apply-picker.js`. Run it after editing, then reload the extension. Never hand-edit. |
-| `chunks/`, `content-scripts/`, `assets/`, `tools/picker/original/`, `icon/`, `media/`, `checkbox/` | Vendor output and static files | Minified vendor bundles (single lines run to 372,000 chars), icons, welcome media and the playbook sources behind the graph seeds. Never edit or read the bundles. |
+| `src/panel/`, `src/worker/`, `src/content/`, `src/styles/` | Application source | Edit the panel, service worker, page scripts and styles here. `tools/picker/build-application.cjs` lists the source files for each entry point in load order. |
+| `tools/picker/src/`, `providers/`, `security/` (except `ptk/`), `background/entry.js`, `background/security-bootstrap.mjs`, `pages/`, `_locales/`, `manifest.json` | cert-x source | The `ki-*` modules share the private scope of their entry point. Keep new independently testable code in installed ES modules. |
+| `background/chat/`, `background/models/`, `background/browser/`, `background/documents/`, `background/mcp/`, `background/local/`, `pages/documents/`, `pages/i18n/`, `pages/panel/` | Installed ES modules | Edit and test these directly. See `docs/extension-migration.md` for the module boundaries and compatibility checks. |
+| `background/background.js`, `chunks/sidepanel.js`, `chunks/sidepanel-*`, `content-scripts/`, `assets/sidepanel.css`, `pages/build.json` | Generated | Written by `node tools/picker/apply-picker.js`. The small hashed alias supports lazy syntax modules. Rebuild after source edits and reload the extension. Never hand-edit or commit these files. |
+| `.github/workflows/`, `package.json`, `tools/picker/distribution.cjs` | Build and releases | Run `npm run package` for the ZIP. Register new runtime resources with Git. Run `npm run test:build` and `npm run test:dist` to check clean rebuilds and the packaged extension. |
+| `background/libraries/`, `pages/libraries/`, `src/content/libraries/`, `chunks/`, `assets/`, `icon/`, `media/`, `checkbox/` | Third-party libraries and assets | Includes local SDKs, renderers, syntax modules, fonts and other static files. Keep third-party distributions separate from application logic. Never edit or read minified libraries. |
 | `security/ptk/` | Upstream-derived fork | PTK 10.0.0, edited directly. `security/provenance.json` holds the original hashes. |
-| `tools/`, `docs/` | Not shipped | `tools/picker/` patches the vendor bundle; `tools/host/` is the native host, with Windows as its primary platform; `tools/security/` and `tools/ptk/` hold import scripts, evidence and tests. |
+| `tools/`, `docs/` | Development files | `tools/picker/` builds and tests the extension. `tools/host/` is the native host, with Windows as its primary platform. `tools/security/` and `tools/ptk/` hold import scripts, evidence and tests. |
 
 - Unit tests: `node --test tools/host/tests/*.test.js tools/host/tests/*.test.cjs tools/picker/tests/*.test.js providers/*.test.js tools/ptk/*.test.cjs tools/ptk/*.test.mjs tools/security/tests/*.test.mjs`
 - Run the real-browser checks in the README's Validation section that cover your change.
+
+## Testing the side panel with Playwright and live models
+
+From the repo root, run `node tools/picker/live-chat.cjs` for one paid
+OpenRouter check in visible Chrome. It defaults to `openai/gpt-4.1-mini`
+and the reading club signup. Use Node 22+ and set `OPENROUTER_API_KEY` in
+the environment or ignored `.env.local`. The key stays in the Node relay.
+The runner uses `tools/playwright-module.cjs` and `tools/chromium-path.cjs`.
+Set `PLAYWRIGHT_MODULE` to the Playwright module and `CHROMIUM_PATH` to
+Chrome for Testing if discovery fails. Rebuild after source changes with
+`node tools/picker/apply-picker.js`. To test the actual packaged files,
+run `npm run build` and pass `--dist`. The runner verifies the loaded
+worker, side panel path and build ID before sending a request.
+
+```powershell
+node tools/picker/live-chat.cjs --dist --case briefing --report "$env:TEMP/cert-x-live-$([guid]::NewGuid()).json"
+node tools/picker/live-chat.cjs --model xiaomi/mimo-v2.6-pro --profile bugbounty --case card
+```
+
+- Choose `join` (prompt, delayed confirmation and alert), `card` (decline
+  emails), `hours` (delayed alert), `edit` (cancel a prefilled prompt), or
+  `page` (HTML modal). Default also offers `table` (page to sortable CSV),
+  `catalog` (loopback MCP library lookup), `document` (PDF/OCR to editable
+  draft, local save, reload and backup), and `briefing` (PDF, current page
+  and MCP lookup in a single editable draft). `all` runs every applicable
+  case in a fresh disposable profile and incurs multiple model charges. The
+  optional JSON report requires a new path and includes each goal, build,
+  model, tools, call IDs, arguments, receipts, native openings, page result,
+  visible reply and reported cost. Any failed case exits nonzero.
+  When the final answer is missing, check `finalEvent.finishReason`,
+  `finalEvent.textLength` and `remainingMs` before retrying. The first two
+  describe the provider stream. The last is the time left to render when
+  the panel enabled the picker. A provider response alone cannot pass a case.
+- Playwright loads this checkout unpacked and sends an ordinary goal through
+  the real side-panel composer. The local library demo opens in a separate
+  window. Keep goals free of tool names, dialog hints and click counts.
+  Listen passively for dialogs and let the model answer them through cert-x.
+  Verify the page's saved value, one start and one finish, and the visible
+  answer. A rejected retry and a second executed click are different outcomes.
+- Default sends the extension's catalog. The Bug bounty profile check exposes
+  only seven ordinary browser tools to the model. Both use synthetic local
+  data and reject calls outside the fixture. Report the profile and actual
+  tool count. Keep this paid command out of automatic test suites.
+- For offline regression checks run `node --test tools/picker/tests/live-chat.test.js`
+  and `node tools/picker/tests/chat-dialogs.browser.cjs`. The latter scripts
+  provider replies, including the manual-intervention and two-tab cases.
 
 ## Vocabulary
 
@@ -183,9 +232,9 @@ One word per concept; `naming.test.js` fails when a term leaves the code.
 
 | Term | Means | Notes |
 |---|---|---|
-| `certX*` | cert-x in identifiers and `globalThis` hooks | `cert-x` in prose. `ki-*` files, `ki_*` storage keys and `KiInitializeChat`-style panel functions are cert-x's namespace inside the vendor bundle. `com.cert_x.host` is the native host's registered name. |
+| `certX*` | cert-x in identifiers and `globalThis` hooks | `cert-x` in prose. `ki-*` files, `ki_*` storage keys and `KiInitializeChat`-style panel functions are the established cert-x namespace. `com.cert_x.host` is the native host's registered name. |
 | `tabId` | a browser tab | the tab bound to a chat is its working tab (`primaryTabId`) |
-| `chatId` | a side-panel chat | upstream's bundle calls it a conversation (`conversationId`); use that word only at that boundary |
+| `chatId` | a side-panel chat | existing message and storage contracts also use `conversationId` |
 | `profileId` | a tool and instruction preset chosen beside the model picker | stored as a context record (`ki_contexts`, `ki-context.js`); the task context is the prompt block built from it |
 | `workspaceId` | a folder-backed group of chats sharing notes and pinned files | carries the scope for security testing |
 | `runId` | one security scan, owned by a chat | `sessionId` is the engine's native handle (`runtimeId` internally); the model never sees it |
@@ -196,28 +245,27 @@ One word per concept; `naming.test.js` fails when a term leaves the code.
 | `security_targeted_*` | selected-request testing on a scoped workspace | eight tools share the prefix; the legacy `ptk_*` names are accepted when called, never advertised |
 | `authz` | authorization testing | tool names say access, the UI says comparison |
 
-## Vendor names the fragments call
+## Shared entry point names
 
-A `ki-*` fragment is spliced into the vendor bundle and calls the minified
-names around it. Each bundle is its own minified scope: in the side panel `_`
-is React (`_.useState`, `_.useEffect`) and `A` the JSX runtime (`A.jsx`,
-`A.jsxs`). In the background service worker these are the names that more
-than one fragment calls; every other name belongs to one fragment.
+The panel and worker have separate module scopes. Existing panel adapters
+use `_` for React and `A` for the JSX runtime. Imports in the entry point
+sources resolve relative to the installed module. Use the following table
+when updating an existing worker adapter.
 
 | Name | What it is | Called by |
 |---|---|---|
 | `E` | `E(tabId, method, params)` sends one CDP command and returns its result; throws while a JavaScript dialog is open on the tab | `ki-background.js`, `ki-browse.js` |
 | `D` | `D(tabId?)` returns the tab an id names, else the last tab it resolved, else the active tab | `ki-background.js`, `ki-browse.js` |
 | `Tt` | `Tt(chatId)` returns the chat's session record, which holds `primaryTabId` | `ki-background.js`, `ki-dast.js`, `ki-ptk.js`, `ki-security.js` |
-| `UI` | a Map from chatId to its live run (`running`, `timeline`, `ports`) | `ki-background.js`, `ki-native-dialog.js`, `ki-presentation-tools.js`, `ki-workspace.js` |
-| `Q` | `Q(run, action)` applies an action to a run's timeline and bumps its version | `ki-background.js`, `ki-presentation-tools.js`, `ki-workspace.js` |
+| `UI` | a Map from chatId to its live run (`running`, `timeline`, `ports`) | `ki-background.js`, `src/worker/events.js`, `src/worker/tools.js`, `ki-workspace.js` |
+| `Q` | `Q(run, action)` applies an action to a run's timeline and bumps its version | `ki-background.js`, `src/worker/tools.js`, `ki-workspace.js` |
 | `KN` | the permission-request registry (`request`, `listPending`) | `ki-background.js`, `ki-native.js`, `ki-permissions.js`, `ki-security.js` |
-| `pP` | the tool schema table: name to `description` and `parameters` | `ki-permissions.js`, `ki-reading-contract.js`, `ki-upload.js` |
+| `pP` | the tool schema table: name to `description` and `parameters` | `ki-permissions.js`, `src/worker/tools.js`, `ki-upload.js` |
 | `mP` | the tool executors: name to the instance whose `execute` runs it | `ki-browse.js`, `ki-dast.js` |
 | `ae` | the ARIA roles that count as interactive | `ki-background.js`, `ki-browse.js` |
 | `GL` | `GL()` returns the chats with a live run or an open panel, whose history is kept | `ki-archive-worker.js`, `ki-history-worker.js` |
 | `XB` | the browser-controller client (`connect`, `disconnect`, `snapshot`) | `ki-browser-control.js`, `ki-workspace.js` |
-| `jc`, `fu` | the stored connections; `fu()` adds a signed-in one | `ki-browse.js`, `ki-selection-model.js` (`jc`); `ki-conversation-worker.js`, `ki-prompt-store.js`, `ki-selection-model.js` (`fu`) |
+| `jc`, `fu` | both read saved connections from `providers/model-directory.mjs` | `ki-browse.js`, `ki-conversation-worker.js`, `ki-prompt-store.js`, `ki-selection-model.js` |
 | `uu`, `cu`, `Vl` | the model picker: `uu(connection)` discovers its models, `cu(model, thinkingLevel?)` builds the selection record, `Vl()` reads the saved one | `ki-context.js`, `ki-prompt-store.js`, `ki-selection-model.js` |
 
 ## Operator mindset

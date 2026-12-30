@@ -1,31 +1,5 @@
-// Exposes background "daemon" tools that already have full execute() implementations
-// but were never advertised to the model. Each tool needs an entry in BOTH the
-// model-facing schema table (pP) and the executor map (mP). classMap pins the
-// minified class id -> tool name so apply-picker.js fails loudly if a future
-// bundle renames them instead of silently shipping a broken tool.
-
-const classMap = {
-  Ki: "set_checked",
-  ri: "cdp",
-  ji: "list_browser_tabs",
-  Mi: "attach_tab",
-  Ni: "activate_tab",
-  _a: "inspect_region",
-  va: "highlight_region",
-  ya: "clear_highlight",
-};
-
-// Executor-map (mP) source text, in a stable order. These reference the minified
-// class identifiers verified by classMap.
-const mpEntries =
-  "list_browser_tabs:new ji,attach_tab:new Mi,activate_tab:new Ni," +
-  "set_checked:new Ki,cdp:new ri,inspect_region:new _a," +
-  "highlight_region:new va,clear_highlight:new ya," +
-  // save_file and browse are new tools implemented in ki-background.js and
-  // ki-browse.js (injected at the top of the IIFE, so their classes are in scope
-  // here where mP is defined).
-  "save_file:new kiSaveFileTool,browse:new kiBrowseTool,";
-
+// The model catalog and the installed executor table share tool names.
+// Testing exposed tools goes through the worker's actual catalog.
 // Schema table (pP) entries. Keys match mP and the executor classes' name=.
 // permissionAction must be one of: navigate, read_page, interact, execute_js, manage_tabs.
 // Omit attachesBeforeRun to attach the debugger to the working tab first (needed for
@@ -163,16 +137,6 @@ const specs = {
   },
 };
 
-const toolNames = Object.keys(specs);
-const specEntries = toolNames.map((n) => n + ":" + JSON.stringify(specs[n])).join(",") + ",";
-
-// Of the exposed tools, these act on the page / a working tab, so they should
-// accept the optional `tab` argument (route to a specific session tab) exactly
-// like navigate/click/etc. do. The three tab-management tools
-// (list_browser_tabs, attach_tab, activate_tab) are intentionally excluded: a
-// `tab` argument is meaningless for them. This list is spliced into BOTH the
-// schema-augmentation loop and the kP execution guard so the two stay in sync.
+// Used by both validation and the tool definition.
 const tabCapable = ["cdp", "set_checked", "inspect_region", "highlight_region", "clear_highlight", "browse"];
-const tabListSuffix = tabCapable.map((n) => ",`" + n + "`").join("");
-
-module.exports = { classMap, mpEntries, specs, specEntries, toolNames, tabCapable, tabListSuffix };
+module.exports = {specs,tabCapable};

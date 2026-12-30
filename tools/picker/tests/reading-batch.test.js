@@ -1,29 +1,23 @@
-// Run the actual generated batch loop against controlled, local reading
+// Run the application batch loop against controlled, local reading
 // fixtures. Holding a promise open proves overlap without a timing threshold.
 const {test}=require("node:test"), assert=require("node:assert/strict");
 const fs=require("node:fs"),path=require("node:path"),vm=require("node:vm");
-const worker=fs.readFileSync(path.resolve(__dirname,"../../../background/background.js"),"utf8");
-function part(first,last){
-  const i=worker.indexOf(first), j=worker.indexOf(last,i+1);
-  assert.ok(i>=0&&j>i,first);
-  return worker.slice(i,j);
-}
+const {createPresentationTools}=require("../../../background/documents/presentation-tools.mjs");
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
 const urlA="https://library.invalid/spring",urlB="https://library.invalid/autumn";
 const ok=value=>({output:JSON.stringify(value)});
 function run(specs,handlers={},ordinary=true){
   const events=[],calls=[],abort=new AbortController(),started=[];
-  const ctx=vm.createContext({URL,AbortController,AbortSignal,setTimeout,clearTimeout,GI:new Map(),kiSkips:new Map(),
-    kiMark:async name=>{started.push(name);},kiGate:async()=>{},Mj:()=>false,jE:()=>false,ME:e=>e.message,
+  const ctx=vm.createContext({URL,AbortController,AbortSignal,setTimeout,clearTimeout,toolCallOwners:new Map(),kiSkips:new Map(),
+    kiMark:async name=>{started.push(name);},kiGate:async()=>{},isAbort:()=>false,errorMessage:e=>e.message,
     kiContextFor:()=>({profile:{id:"default"},tools:{groups:{}}})});
-  vm.runInContext([
-    ...["ki-card-contract","ki-presentation-tools"].map(name=>
-      fs.readFileSync(path.resolve(__dirname,"../src/"+name+".js"),"utf8")),
-    part("function Oj()","function kj()"),
-    part("var wM={","function kM("),
-    part("function PM(e){return()=>null}","var uN="),
-    part("function kiTabIssue(","function kP("),
-  ].join("\n"),ctx);
+  Object.assign(ctx,require("../../../background/browser/reading.mjs"));
+  Object.assign(ctx,createPresentationTools({
+    context:ctx.kiContextFor,available:tools=>tools,ready:()=>{},clearAnswer:()=>{}
+  }));
+  const runtime=["request-tracking","operations","dispatch"].map(file=>
+    fs.readFileSync(path.resolve(__dirname,"../../../src/worker/"+file+".js"),"utf8")).join("\n");
+  vm.runInContext(runtime,ctx);
   const tools=Object.keys(handlers).map(name=>{
     const tool={name,parameters:{properties:{tab:{type:"number"}}},resolveExecution(args){
       return {approvalRule:"allow",execute({toolCallId}){

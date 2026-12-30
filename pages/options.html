@@ -4,14 +4,28 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>cert-x side panel settings</title>
-  <script type="module" crossorigin src="/chunks/options-jJgYH937.js"></script>
-  <link rel="modulepreload" crossorigin href="/chunks/chunk-vqPEJQhX.js">
-  <link rel="modulepreload" crossorigin href="/chunks/virtual-wxt-html-plugins-BIj0fXWt.js">
-  <link rel="modulepreload" crossorigin href="/chunks/globals-Ckd05O8u.js">
-  <link rel="modulepreload" crossorigin href="/chunks/i18n-pVQL_Rp2.js">
-  <link rel="stylesheet" crossorigin href="/assets/globals-Bpdz8vKg.css">
+  <link rel="stylesheet" href="options.css">
+  <script type="module" src="options.js"></script>
 </head>
 <body>
-  <div id="root"></div>
+  <main>
+    <header>
+      <h1><img src="/icon/48.png" width="28" height="28" alt="">cert-x</h1>
+      <button id="open-panel" disabled>Open side panel</button>
+    </header>
+    <nav>
+      <a id="models" href="/providers/providers.html?section=models" target="_blank" rel="noopener">Models</a>
+      <a id="tools" href="/providers/providers.html?section=tools" target="_blank" rel="noopener">Tools &amp; permissions</a>
+    </nav>
+    <section aria-labelledby="heading">
+      <header>
+        <h2 id="heading">Granted domains</h2>
+        <button id="revoke-all" hidden>Revoke all</button>
+      </header>
+      <p id="grants-status" role="status"></p>
+      <ul id="grants"></ul>
+    </section>
+    <p id="error" role="alert"></p>
+  </main>
 </body>
 </html>

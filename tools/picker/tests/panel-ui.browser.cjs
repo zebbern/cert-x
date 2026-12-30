@@ -140,7 +140,8 @@ async function pillFocus(page) {
 async function checkRecovery(ctx) {
   const base = "https://ui.invalid/";
   const panel = "pages/sidepanel.html", settings = "providers/providers.html?section=models&theme=dark";
-  const entry = read(panel).match(/src="\/(chunks\/sidepanel-[^"]+.js)"/)[1];
+  const entry = require("../outputs.cjs").panel;
+  assert.ok(read(panel).includes('src="/'+entry+'"'));
   // Hold the companion module open. The main editor must already be usable.
   const separate = await ctx.newPage(), gate = Promise.withResolvers();
   let requested = false;

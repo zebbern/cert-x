@@ -41,7 +41,7 @@ function kiUploadBounded(promise, method) {
 Ei.prototype.setInputPaths = async function(tabId, selector, files) {
   if (ir(selector) || me(selector)) return kiUploadBounded(kiUploadOriginalSetInputPaths.call(this, tabId, selector, files), "file input resolution");
   if (typeof selector !== "string" || !selector) throw Error("upload: choose a file input selector.");
-  var target = { tabId }, send = (method, params = {}) => kiUploadBounded(chrome.debugger.sendCommand(target, method, params), method);
+  var target = { tabId }, send = (method, params = {}) => kiUploadBounded((globalThis.certXBrowserChrome || chrome).debugger.sendCommand(target, method, params), method);
   var found = await send("Runtime.evaluate", { expression: "document.querySelector(" + JSON.stringify(selector) + ")", returnByValue: false });
   if (found?.exceptionDetails || !found?.result?.objectId) throw Error("upload: element not found: " + selector);
   var selectedFiles;
@@ -52,7 +52,7 @@ Ei.prototype.setInputPaths = async function(tabId, selector, files) {
     selectedFiles = selection?.result?.value;
     if (!Array.isArray(selectedFiles) || selectedFiles.length !== files.length) throw Error("upload: file input did not retain the selected files.");
   }
-  finally { await kiUploadBounded(chrome.debugger.sendCommand(target, "Runtime.releaseObject", { objectId: found.result.objectId }), "Runtime.releaseObject").catch(() => {}); }
+  finally { await kiUploadBounded((globalThis.certXBrowserChrome || chrome).debugger.sendCommand(target, "Runtime.releaseObject", { objectId: found.result.objectId }), "Runtime.releaseObject").catch(() => {}); }
   return { success: true, selector, fileCount: files.length, files, selectedFiles,
     ...(selectedFiles.some(file => file.size === 0) ? { warning: "At least one selected file has zero bytes. Verify that its source path exists or that an empty file was intended." } : {}) };
 };

@@ -1,12 +1,7 @@
 const test=require("node:test");
 const assert=require("node:assert/strict");
-const fs=require("node:fs"),path=require("node:path"),vm=require("node:vm");
-const source=path.resolve(__dirname,"../src/ki-reading-contract.js");
-function fixture() {
-  const scope=vm.createContext({URL});
-  if(fs.existsSync(source))vm.runInContext(fs.readFileSync(source,"utf8"),scope);
-  return scope;
-}
+const vm=require("node:vm");
+const fixture=()=>require("../../../background/browser/reading.mjs");
 
 test("the reported numeric tab IDs survive validation, but quoted, null and fractional IDs are distinct",()=>{
   const {kiTabIssue}=fixture();

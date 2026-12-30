@@ -1,5 +1,4 @@
 import { kiSettingsDirectory as directory } from "./settings-directory.js";
-import { a as getLanguage } from "../chunks/i18n-pVQL_Rp2.js";
 
 const params = new URLSearchParams(location.search);
 const requested = params.get("section");
@@ -98,10 +97,9 @@ try {
     if (item === current) panel.hidden = false;
     else panel.remove();
   }
-  const [theme, lang] = await Promise.all([
-    params.get("theme") || chrome.storage.local.get("sidepanel_theme").then(value => value.sidepanel_theme),
-    getLanguage()
-  ]);
+  const preferences = await chrome.storage.local.get(["sidepanel_theme", "sidepanel_language"]);
+  const theme = params.get("theme") || preferences.sidepanel_theme;
+  const lang = /^zh\b/i.test(preferences.sidepanel_language || chrome.i18n.getUILanguage()) ? "zh-CN" : "en";
   if (theme === "light" || theme === "dark") {
     document.documentElement.dataset.theme = theme;
   } else {

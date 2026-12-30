@@ -14,3 +14,20 @@ tools/security/evidence/m4-live-baseline/
 .v2c/
 .graphifyignore
 graphify-out/
+
+# Generated development files and release artifacts
+/background/background.js
+/assets/sidepanel.css
+/content-scripts/record.js
+/content-scripts/selection.js
+/chunks/sidepanel.js
+/chunks/sidepanel-CUbsl7eV.js
+/chunks/i18n.js
+/pages/build.json
+/dist/
+/dist-??????/
+/cert-x.zip
+
+# Obsolete static entry points from older checkouts
+/assets/install-welcome-BuH5f3OD.css
+/chunks/options-jJgYH937.js

@@ -1,57 +1,57 @@
 const assert = require("node:assert/strict"), test = require("node:test");
-const fs = require("node:fs"), path = require("node:path"), vm = require("node:vm");
-const crypto = require("node:crypto").webcrypto;
+const { addFiles, readDocument } = require("../../../pages/documents/attachments.mjs");
+const { createPdfReader, pageText } = require("../../../pages/documents/pdf.mjs");
 
 const doc = (name, content) => new File([content], name, { type: "application/pdf", lastModified: 123 });
 
 function fixture(hardware = {}) {
   let next = 0, items = [], active = 0, peak = 0, workers = 0;
   const staged = [], opened = [], rasterized = [];
-  const ui = vm.createContext({
-    crypto, navigator: hardware, chrome: { runtime: { getURL: url => url } },
-    cF: 200_000, OF: () => String(++next), wF: () => false, AF: file => file.name,
-    mI: (_, e) => e.message, Worker: class {
-      constructor() { workers++; }
-      postMessage(content) { this.onmessage({ data: { text: "OCR " + content } }); }
-      terminate() { workers--; }
+  const extractPdf = createPdfReader({
+    hardware,
+    createWorker() {
+      workers++;
+      return {
+        postMessage(content) { this.onmessage({ data: { text: "OCR " + content } }); },
+        terminate() { workers--; }
+      };
     },
-    DF: () => null, CF: () => 20 * 1024 * 1024, bF: {},
-    jF: (file, text) => ({ fileName: file.name, kind: "file", text }),
-    gF: class extends Error {}, _F: class extends Error {}, vF: class extends Error {}, yF: class extends Error {},
+    async open(file) {
+      const content = new TextDecoder().decode(await file.arrayBuffer());
+      opened.push(content);
+      const text = await h.read(content);
+      return { numPages: 1, loadingTask: { async destroy() {} },
+        async getPage() { return { content, async getTextContent() { return { items: [{ str: text }] }; }, cleanup() {} }; } };
+    },
+    async raster(page) {
+      rasterized.push(page.content);
+      active++;
+      peak = Math.max(peak, active);
+      try { await h.scan(page.content); } finally { active--; }
+      return { arrayBuffer: async () => page.content };
+    }
   });
-  const base = fs.readFileSync(path.join(__dirname, "../original/sidepanel-CUbsl7eV.js"), "utf8");
-  const parser = base.slice(base.indexOf("async function MF("), base.indexOf("var NF="));
-  const source = require("../src/patch-attachment-ui")("function PI(){}\n" + parser,
-    (src, from, to) => src.replace(from, () => to), src => src);
-  vm.runInContext(source, ui);
+  const parser = {
+    newId: () => String(++next), isImage: () => false,
+    original: file => file.name, describe: (_,error) => error.message,
+    async parse(file, read) {
+      const result = await readDocument(file, file.name.endsWith(".pdf") ? extractPdf : h.readWord, read);
+      return { fileName:file.name, kind:"file", ...(result.kiPdf ? result : {text:result}) };
+    },
+  };
   const state = {
-    session: { current: "chat" }, removed: { current: new Set() }, update(fn) { items = Array.from(fn(items)); },
+    session: { current: "chat" }, removed: { current: new Set() }, update(fn) { items = fn(items); },
     stage(id) { staged.push(id); }, release() {},
   };
   const h = {
-    staged, opened, rasterized, state, ui,
+    staged, opened, rasterized, state,
     get items() { return items; }, get workers() { return workers; }, get peak() { return peak; },
     async read(content) { return content; },
     async scan() {},
     add(files, retryId) {
-      return ui.kiAddFiles(files, retryId, { ...state, used: items.filter(i => i.status !== "error").length, ready: items });
+      return addFiles(files, retryId, { ...state, used: items.filter(i => i.status !== "error").length, ready: items }, parser);
     },
     remove(id) { state.removed.current.add(id); items = items.filter(i => i.id !== id); },
-  };
-  ui.SF = () => ui.kiExtractPdf;
-  ui.kiOpenPdf = async file => {
-    const content = new TextDecoder().decode(await file.arrayBuffer());
-    opened.push(content);
-    const text = await h.read(content);
-    return { numPages: 1, loadingTask: { async destroy() {} },
-      async getPage() { return { content, async getTextContent() { return { items: [{ str: text }] }; }, cleanup() {} }; } };
-  };
-  ui.kiPdfRaster = async page => {
-    rasterized.push(page.content);
-    active++;
-    peak = Math.max(peak, active);
-    try { await h.scan(page.content); } finally { active--; }
-    return { arrayBuffer: async () => page.content };
   };
   return h;
 }
@@ -82,7 +82,7 @@ test("overlapping copies share one extraction, even after one copy is removed", 
   assert.equal(h.opened.length, 1);
   assert.deepEqual(h.staged, [right.id]);
   assert.match(h.items[0].text, /Cite \[Meeting\.pdf, p\. N\]/);
-  assert.equal(h.ui.kiPdfPageText(h.items[0], 0), "Monday meeting");
+  assert.equal(pageText(h.items[0], 0), "Monday meeting");
   await h.add([doc("Again.pdf", "identical")]);
   assert.equal(h.opened.length, 1);
   assert.notEqual(h.items[0].id, h.items[1].id);
@@ -132,7 +132,7 @@ test("large canvases respect device memory, text bypasses OCR and queued removal
 
 test("DOCX extraction shares identical bytes only within the same format and current draft", async () => {
   const h = fixture(), reads = [];
-  h.ui.SF = name => name.endsWith(".pdf") ? h.ui.kiExtractPdf : async file => {
+  h.readWord = async file => {
     const content = new TextDecoder().decode(await file.arrayBuffer());
     reads.push(content);
     return "Word " + content;

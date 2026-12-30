@@ -4,24 +4,32 @@ Chrome extension that lets an AI agent use the browser: open pages, click, fill 
 
 ## Load it
 
-1. Open `chrome://extensions`.
-2. Turn on Developer mode.
-3. Choose **Load unpacked** and select this folder.
-4. Open the cert-x side panel. After a code change, click **Reload** on the extension card.
+1. Extract the `cert-x.zip` asset from a [release](https://github.com/zebbern/cert-x/releases) that includes it, or build `dist/` from source below.
+2. Open `chrome://extensions` and turn on Developer mode.
+3. Choose **Load unpacked** and select the extracted folder containing `manifest.json`, or the built `dist/` directory.
+4. Open the cert-x side panel. After rebuilding or updating the files, click **Reload** on the extension card.
+
+If Chrome already loads this checkout, keep that path and run `npm run build` before reloading. Changing the unpacked path can create a different extension ID with separate Chrome storage and native host registration.
 
 API keys and MCP tokens stay in Chrome storage on your machine. They are not in this repo.
 
-## Rebuild the panel patches
+## Build from source
 
-The side panel and background are built files. Edits to the agent UI, live status bar, and extra tools live in `tools/picker` and are applied on top of the originals:
+Use Node.js 24 and npm. The extension build runs offline with no package installation, API key, browser profile or previous build. Run these commands at the repository root.
 
 ```text
-node tools/picker/apply-picker.js
+npm run build
+npm run test:build
+npm run package
 ```
 
-That rebuilds the worker, side panel, shared English and Chinese translations, and welcome page script. Reload the extension after it finishes. The script checks that every file named in `manifest.json` is still on disk.
+`build` regenerates the development files in place and creates a standalone `dist/`. Track new runtime files in Git before packaging. `test:build` checks the file inventory and rebuilds from an empty output set twice. `package` rebuilds and writes `cert-x.zip` with the manifest at its root, using Windows' built-in tar or the Unix zip command. GitHub Actions verifies the archive on pull requests and pushes to main, and attaches it when a release is published.
+
+The panel, service worker, selection toolbar and recorder build from editable source in `src/` and `tools/picker/src/`. English and Chinese UI messages live in `pages/i18n/`. The build uses local third-party libraries and assets. It requires no Kimi installation, account, downloaded extension or patch step. Moonshot remains available as an optional model provider.
 
 Click the version in Settings to copy the version and build ID. Each rebuild writes `pages/build.json`. Run `node tools/picker/build-inventory.cjs` to print the matching file list, sizes, hashes and duplicate groups. The inventory covers extension resources and leaves tests, local connection data, development tools and evidence in the checkout.
+
+See the [source and migration notes](docs/extension-migration.md) for the module map, saved-profile compatibility and Chrome tests.
 
 ## Profiles and workspaces
 
@@ -220,12 +228,14 @@ The legacy companion does **not** authenticate individual agents. Endpoint autho
 
 ## Validation
 
-Build and run maintained contracts. The build refuses to write a bundle whose top scope binds one name twice (`tools/picker/scope-check.mjs`); rename the added binding when it reports one.
+Build before running the tests. The build checks each panel and worker module for duplicate top-level names with `tools/picker/scope-check.mjs`.
 
 ```text
 node tools/picker/apply-picker.js
 node --test tools/host/tests/*.test.js tools/host/tests/*.test.cjs tools/picker/tests/*.test.js providers/*.test.js tools/ptk/*.test.cjs tools/ptk/*.test.mjs tools/security/tests/*.test.mjs
 ```
+
+After `npm run build`, use `npm run test:dist` to load only the packaged files in disposable Chrome profiles. After `npm run package`, use `npm run test:zip` to check the archive byte for byte and run the same tests on the extracted extension. Run `node tools/picker/tests/options.browser.cjs` for the options page's theme, language, saved grants and side-panel checks.
 
 The host's raw HTTP/2 and TLS tests load the runtime's pinned packages; install them once with `npm ci --ignore-scripts --prefix tools/security/runtime`. The managed-browser host tests (`security-browser*.test.cjs`) skip unless `CERT_X_TEST_RUNTIME` points at a prepared runtime; `tools/run-browser-tests.cjs` runs them when one is installed.
 

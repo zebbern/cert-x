@@ -10,6 +10,8 @@ function bridge() {
   const port = { onMessage: { addListener(fn) { port.message = fn; } }, onDisconnect: { addListener(fn) { port.disconnected = fn; } },
     postMessage(message) { sent.push(message); if (response) queueMicrotask(() => port.message({ id: message.id, ...response })); }, disconnect() { port.disconnected(); } };
   const context = vm.createContext({ console, setTimeout, clearTimeout, TextEncoder, AbortController,
+    kiLocalRecords: require("../../../background/local/records.mjs"),
+    kiNativeSpecs: require("../../../background/local/catalog.mjs").kiNativeSpecs,
     KI_POLICY_CONTEXT: Symbol("unit-policy"), kiPolicyLocalMeta: name => ({ name }), kiPolicyApproved: () => false, kiPolicyRecordMcp: async () => {},
     kiWorkspaceOwner: session => session, kiWorkspaceHostLost: async () => {},
     chrome: { runtime: { id: "test", getURL: file => "chrome-extension://test/" + file, connectNative: () => port,

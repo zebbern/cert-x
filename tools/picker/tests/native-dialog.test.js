@@ -1,12 +1,12 @@
 const test=require("node:test"), assert=require("node:assert/strict");
-const fs=require("node:fs"), path=require("node:path"), vm=require("node:vm");
-const file=path.resolve(__dirname,"../src/ki-native-dialog.js");
+const {kiSeparatePage}=require("../../../background/browser/reading.mjs");
+const dialogs=require("../../../background/browser/dialogs.mjs");
 function fixture(){
-  const u=new Map();
-  const ctx=vm.createContext({u,g:id=>u.get(id),UI:new Map([["club",{}]]),kiPresentationChat:(_,chat)=>chat==="club"});
-  vm.runInContext(fs.readFileSync(path.resolve(__dirname,"../src/ki-card-contract.js"),"utf8"),ctx);
-  if (fs.existsSync(file)) vm.runInContext(fs.readFileSync(file,"utf8"),ctx);
-  return ctx;
+  const ctx={...dialogs,u:new Map()};
+  return Object.assign(ctx,dialogs.createDialogLifecycle({
+    dialogs:ctx.u, subscribe:id=>ctx.subscribe(id), tabs:id=>ctx.tabs(id),
+    hasChat:id=>id==="club", isReader:id=>id==="club", note:"dialog"
+  }));
 }
 test("only actual Chrome events supply a dialog result, with no default text or prompt response",()=>{
   const f=fixture(), dialog={type:"prompt",message:"Enter your meeting time",defaultPrompt:"Not needed"};
@@ -39,9 +39,7 @@ test("dialog reminders include only current conversation tabs and never interpol
 });
 test("an early dialog check or response points to status without replaying the page action",async()=>{
   const f=fixture();
-  f._=()=>({promise:new Promise(()=>{}),cancel(){}});
-  f.setTimeout=done=>done();
-  f.clearTimeout=()=>{};
+  f.subscribe=()=>({promise:new Promise(()=>{}),cancel(){}});
   for(const note of ["No dialog open","Nothing was done"]){
     const result=await f.kiChatDialogFeedback({open:false,note},7);
     assert.equal(result.open,false);
@@ -53,7 +51,7 @@ test("an early dialog check or response points to status without replaying the p
 });
 test("idle status returns without starting a wait or subscribing to events",async()=>{
   const f=fixture();
-  f._=()=>assert.fail("an idle status check must not wait");
+  f.subscribe=()=>assert.fail("an idle status check must not wait");
   const reply=await f.kiChatDialogFeedback({open:false},7,"status",undefined,{});
   assert.equal(reply.open,false);
 });
@@ -91,7 +89,7 @@ test("a late opening can interrupt an ordinary final reply once, only on the rel
   const history=[{role:"assistant",toolCalls:[]}];
   const chat={history,appendSystemReminder:text=>messages.push(text)};
   const stop=()=>f.kiLateDialog(view,turn,chat,{stopReason:"end_turn",signal:{aborted:false}});
-  f.fF=async()=>({dialogs:[{tabId:7,type:"alert"},{tabId:8,type:"prompt"}]});
+  f.tabs=async()=>({dialogs:[{tabId:7,type:"alert"},{tabId:8,type:"prompt"}]});
   f.u.set(8,{type:"prompt",message:"Other tab"});
   assert.equal(await stop(),undefined);
   f.kiDialogPageResult(state,"click",{selector:"#join"},{success:true});
@@ -106,7 +104,7 @@ test("a late opening can interrupt an ordinary final reply once, only on the rel
   history[0].role="tool";
   assert.equal(await stop(),undefined);
   history[0].role="assistant";
-  f.fF=async()=>{f.u.delete(7);return {dialogs:[{tabId:7,type:"alert"}]}};
+  f.tabs=async()=>{f.u.delete(7);return {dialogs:[{tabId:7,type:"alert"}]}};
   assert.equal(await stop(),undefined);
 });
 test("a response identifies the next native dialog in the same tab without answering it",async()=>{
@@ -115,9 +113,7 @@ test("a response identifies the next native dialog in the same tab without answe
   f.u.set(8,prompt);
   const pending=Promise.withResolvers();
   let canceled=0;
-  f._=tab=>{assert.equal(tab,7);return {promise:pending.promise,cancel(){canceled++}}};
-  f.setTimeout=setTimeout;
-  f.clearTimeout=clearTimeout;
+  f.subscribe=tab=>{assert.equal(tab,7);return {promise:pending.promise,cancel(){canceled++}}};
   const receipt=f.kiChatDialogFeedback(done,7,"accept");
   f.u.set(7,prompt);
   pending.resolve(prompt);
@@ -138,9 +134,7 @@ test("a response identifies the next native dialog in the same tab without answe
 test("canceling a dialog check releases the Chrome listener immediately",async()=>{
   const f=fixture(), controller=new AbortController();
   let canceled=0;
-  f._=()=>({promise:new Promise(()=>{}),cancel(){canceled++}});
-  f.setTimeout=setTimeout;
-  f.clearTimeout=clearTimeout;
+  f.subscribe=()=>({promise:new Promise(()=>{}),cancel(){canceled++}});
   const receipt=f.kiChatDialogFeedback({open:false},7,"status",controller.signal,{clickedAt:Date.now()});
   controller.abort();
   await receipt;
@@ -148,13 +142,30 @@ test("canceling a dialog check releases the Chrome listener immediately",async()
 });
 test("a blocked command keeps its typed dialog receipt when another article opens in the same turn",()=>{
   const f=fixture(), dialog={type:"alert",message:"Waiting for OK."};
-  vm.runInContext(fs.readFileSync(path.resolve(__dirname,"../src/ki-reading-contract.js"),"utf8"),f);
   f.u.set(7,dialog);
   const receipt=f.kiDialogResult(f.kiDialogError(Error("paused"),7,dialog,false));
-  const value=JSON.parse(f.kiSeparatePage(receipt,7).output);
+  const value=JSON.parse(kiSeparatePage(receipt,7).output);
   assert.equal(value.status,"waiting_for_browser_dialog");
   assert.equal(value.interrupted,false);
   assert.equal(value.dialog.open,true);
   f.u.clear();
   assert.equal(f.kiDialogList("club",{currentTab:{id:7},sessionTabs:[]}).length,0);
+});
+
+test("changing click method cannot repeat a dialog action before the result is read",()=>{
+  const f=fixture(),event={dialog:{type:"alert",message:"Weekend hours"},interrupted:true};
+  for(const [initial,repeat] of [["click","mouse_click"],["mouse_click","click"],["mouse_click","mouse_click"]]) {
+    const state={};
+    f.kiRecordInterruption(state,initial,{selector:"@e1"},event);
+    assert.equal(f.kiRepeatedClick(state,repeat,{selector:"@e1"}),true,initial+" to "+repeat);
+    assert.equal(f.kiRepeatedClick(state,repeat,{selector:"@e2"}),false);
+    assert.equal(f.kiRepeatedClick(state,repeat,{ref:"@e1"}),true);
+    assert.equal(f.kiRepeatedClick(state,"hover",{selector:"@e1"}),false);
+    f.kiDialogPageResult(state,"read_page",{},{text:"Saturday hours"});
+    assert.equal(f.kiRepeatedClick(state,repeat,{selector:"@e1"}),false);
+    const delayed={};
+    f.kiDialogPageResult(delayed,initial,{selector:"#hours"},{success:true});
+    f.kiDialogPageResult(delayed,"dialog",{action:"status"},{open:true});
+    assert.equal(f.kiRepeatedClick(delayed,repeat,{selector:"#hours"}),true);
+  }
 });

@@ -217,6 +217,6 @@ function KiChatCard({ item, chat, lang, selections, timeline }) {
     item.keptHttps && !closed && A.jsx("p", { className: "ki-reading-note", children: zh
       ? "模型返回了 HTTP 链接。这里保留你提供的 HTTPS 链接。"
       : "The model returned HTTP. Kept the HTTPS link you supplied." }),
-    (!closed || name === "present_table" || name === "present_chart" || name === "prepare_packet") && A.jsx(component, { data, lang, chat, item, closed, selections, timeline, id: chat + ":" + item.toolCallId }),
+    (!closed || name === "present_table" || name === "present_chart" || name === "prepare_packet") && A.jsx(component, { data, lang, chat, item, closed, selections, timeline, shareable:!kiWideId, id: chat + ":" + item.toolCallId }),
   ] });
 }

@@ -1,17 +1,17 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const { getEventListeners } = require("node:events");
-const fs = require("node:fs"), path = require("node:path"), vm = require("node:vm");
-
-const source = ["ki-card-contract.js", "ki-presentation-tools.js"]
-  .map(file => fs.readFileSync(path.resolve(__dirname, "../src", file), "utf8")).join("\n");
+const {createPresentationTools} = require("../../../background/documents/presentation-tools.mjs");
 function fixture(disabled = []) {
-  const scope = vm.createContext({
-    URL, kiContextFor: () => ({ profile: { id: "default" }, tools: { groups: {} } }),
-    kiPolicyTools: tools => tools.filter(tool => !disabled.includes(tool.name)),
-  });
-  vm.runInContext(source, scope);
+  const questions = new Map(), ready = [], cleared = [];
+  const scope = createPresentationTools({
+    context: id => ({ profile:{id:id==="bug"?"bugbounty":"default"}, tools:{groups:{ptk:id==="ptk"}} }),
+    available: tools => tools.filter(tool => !disabled.includes(tool.name)),
+    ready: (id,call) => ready.push([id,call]),
+    clearAnswer: key => cleared.push(key),
+  }, questions);
   return {
+    ready, cleared,
     tools: scope.kiPresentationTools,
     hint: scope.kiPresentationPrompt,
     call(name, args, { chat = "club", id = "one", signal } = {}) {
@@ -19,7 +19,7 @@ function fixture(disabled = []) {
       return spec.resolveExecution(args).execute({ signal, toolCallId: id });
     },
     answer: request => ({ ...scope.kiAnswerInChat(request) }),
-    count: () => vm.runInContext("kiOpenQuestions.size", scope),
+    count: () => questions.size,
   };
 }
 
@@ -43,11 +43,29 @@ test("the main chat advertises all eleven presentations with matching parameters
   assert.deepEqual(Array.from(tools, tool => tool.name).sort(), Object.keys(examples).sort());
   assert.equal(f.tools("main", "").length, 0);
   assert.equal(f.tools("other", "club").length, 0);
+  for (const id of ["bug","ptk"]) {
+    assert.deepEqual(f.tools("main",id),[]);
+    assert.equal(f.hint(id),"");
+  }
   for (const { name, parameters } of tools) {
     assert.equal(parameters.type, "object");
     for (const key of parameters.required) assert.ok(Object.hasOwn(examples[name], key), name + "." + key);
     for (const key of Object.keys(examples[name])) assert.ok(Object.hasOwn(parameters.properties, key), name + "." + key);
   }
+});
+
+test("the host only receives markers for ready cards and releases finished answers",async()=>{
+  const f = fixture();
+  const question = f.call("ask_user", examples.ask_user);
+  assert.equal(f.count(),1);
+  assert.deepEqual(f.ready,[["club","one"]]);
+  assert.equal(f.answer({chat:"club",call:"one",answer:"Tuesday"}).success,true);
+  await question;
+  assert.deepEqual(f.cleared,['ki_answer:["club","one"]']);
+  await f.call("ask_user",{});
+  await f.call("create_document",examples.create_document,{id:"cancelled",signal:AbortSignal.abort()});
+  await f.call("create_document",examples.create_document,{id:"draft"});
+  assert.deepEqual(f.ready,[["club","one"],["club","draft"]]);
 });
 
 test("chat guidance only mentions available interactive tools", () => {

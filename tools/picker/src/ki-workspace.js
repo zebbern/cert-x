@@ -1,4 +1,4 @@
-var KI_OUTPUTS_KEY = "ki_task_outputs", KI_JOBS_KEY = "ki_command_jobs", kiWorkspaceWrites = Promise.resolve(), kiWorkspaceParents = new Map();
+var KI_OUTPUTS_KEY = "ki_task_outputs", kiWorkspaceWrites = Promise.resolve(), kiWorkspaceParents = new Map();
 function kiWorkspaceOwner(session) {
   return kiWorkspaceParents.get(session) || session || "browser-control";
 }
@@ -26,16 +26,7 @@ async function kiWorkspaceOutput(session, item) {
 function kiWorkspaceName(path) { return String(path).split(/[\\/]/).pop() || "Output"; }
 async function kiWorkspaceJob(result) {
   if (!result?.jobId) return;
-  const { chunks, command, ...metadata } = result;
-  const completed = await kiWorkspaceWrite(async () => {
-    const stored = (await chrome.storage.local.get(KI_JOBS_KEY))[KI_JOBS_KEY] || [];
-    const previous = stored.find(job => job.jobId === result.jobId);
-    if (["completed", "failed", "cancelled", "timed_out"].includes(previous?.state) && ["running", "cancelling"].includes(result.state)) return;
-    const next = stored.filter(job => job.jobId !== result.jobId);
-    next.push({ ...metadata, command: String(command || "").slice(0, 180) });
-    await chrome.storage.local.set({ [KI_JOBS_KEY]: next.slice(-64) });
-    return ["completed", "failed", "cancelled", "timed_out"].includes(result.state) && !["completed", "failed", "cancelled", "timed_out"].includes(previous?.state);
-  });
+  const completed = await kiWorkspaceWrite(() => kiJobRecords.record(chrome.storage.local, result));
   for (const output of result.outputs || []) await kiWorkspaceOutput(result.owner, { path: output.path, name: kiWorkspaceName(output.path), size: output.size, kind: "file", jobId: result.jobId });
   if (completed && typeof UI === "object" && typeof Q === "function") {
     const conversation = UI.get(result.owner);
@@ -43,10 +34,7 @@ async function kiWorkspaceJob(result) {
   }
 }
 async function kiWorkspaceHostLost() {
-  await kiWorkspaceWrite(async () => {
-    const stored = (await chrome.storage.local.get(KI_JOBS_KEY))[KI_JOBS_KEY] || [];
-    await chrome.storage.local.set({ [KI_JOBS_KEY]: stored.map(job => ["running", "cancelling"].includes(job.state) ? { ...job, state: "interrupted", error: "Native host disconnected." } : job) });
-  });
+  await kiWorkspaceWrite(() => kiJobRecords.reconcile(chrome.storage.local));
 }
 async function kiWorkspaceCapture(meta, args, result, session) {
   if (!["local", "browser"].includes(meta.family)) return;
@@ -148,11 +136,7 @@ async function kiWorkspaceJobs() {
   const enabled = (await kiNativeSettings()).enabled;
   if (enabled) try { current = await kiNativeRpc("job_list", { all: true }); available = true; } catch (failure) { error = failure.message; }
   for (const job of current) await kiWorkspaceJob(job);
-  const stored = await kiWorkspaceWrite(async () => {
-    const records = (await chrome.storage.local.get(KI_JOBS_KEY))[KI_JOBS_KEY] || [];
-    const updated = records.map(job => job.startedAt < observedAt - 2000 && !current.some(active => active.jobId === job.jobId) && ["running", "cancelling"].includes(job.state) ? { ...job, state: "interrupted", error: "Native host disconnected or restarted." } : job);
-    await chrome.storage.local.set({ [KI_JOBS_KEY]: updated }); return updated;
-  });
+  const stored = await kiWorkspaceWrite(() => kiJobRecords.reconcile(chrome.storage.local, current, observedAt));
   return { jobs: stored, available, error: enabled ? error : "Local access is disabled." };
 }
 async function kiWorkspaceReadOutput(id) {

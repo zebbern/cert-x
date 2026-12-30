@@ -2,7 +2,7 @@
 // snapshot of typed text and filenames, never an automatic file backup.
 const kiDraftPrefix = "ki_kept_draft:";
 function kiDraftWarnings(draft) {
-  return draft.names.map(fileName => kiPendingFile({ id: OF(), kind: "file", fileName }));
+  return draft.names.map(fileName => kiDocuments.pendingFile({ id: OF(), kind: "file", fileName }));
 }
 async function kiReadDraftView(session) {
   // Only supply a fallback as part of the original view load. A separate

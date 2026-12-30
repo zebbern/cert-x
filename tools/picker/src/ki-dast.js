@@ -357,8 +357,8 @@ var kiDastReady = (async () => {
   await chrome.storage.session.set({ ki_dast_epoch: kiDastEpoch, [KI_DAST_PRIVATE]: kiDastPrivate }); await chrome.storage.local.set({ [KI_DAST_BATCHES]: kiDastBatches });
 })();
 kiDastReady.catch(error => console.warn("[DAST] State could not load:", error.message));
-chrome.debugger?.onEvent?.addListener((source, method, params) => { void kiDastNetworkEvent(source, method, params).catch(() => {}); });
-chrome.debugger?.onDetach?.addListener(source => { void kiDastWrite(async () => { for (const capture of Object.values(kiDastPrivate.captures)) if (capture.tabId === source?.tabId && capture.active) { capture.active = false; capture.error = "Browser debugger detached. Start capture again when ready."; } await kiDastSavePrivate(); }).catch(() => {}); });
+;(globalThis.certXBrowserChrome || chrome).debugger?.onEvent?.addListener((source, method, params) => { void kiDastNetworkEvent(source, method, params).catch(() => {}); });
+;(globalThis.certXBrowserChrome || chrome).debugger?.onDetach?.addListener(source => { void kiDastWrite(async () => { for (const capture of Object.values(kiDastPrivate.captures)) if (capture.tabId === source?.tabId && capture.active) { capture.active = false; capture.error = "Browser debugger detached. Start capture again when ready."; } await kiDastSavePrivate(); }).catch(() => {}); });
 chrome.tabs.onRemoved.addListener(tabId => { void kiDastWrite(async () => { for (const capture of Object.values(kiDastPrivate.captures)) if (capture.tabId === tabId) capture.active = false; await kiDastSavePrivate(); }).catch(() => {}); });
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area !== "local" || !["ki_contexts", "ki_tool_permissions", "sidepanel_approval_mode"].some(key => changes[key])) return;

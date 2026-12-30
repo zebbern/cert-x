@@ -31,7 +31,7 @@ async function kiGenerateWriting(record) {
   if (!conn) throw Error("missing");
   const model = (await uu(conn)).find(m => m.modelId === modelId);
   if (!model) throw Error("missing");
-  const {llm} = await DF(await cu({...model,connectionId}), null, "scheduled-writing");
+  const {llm} = await prepareChat(await cu({...model,connectionId}), null, "scheduled-writing");
   let text = "";
   const reply = await llm.chat({
     messages:[{role:"user",content:[{type:"text",text:record.text}],toolCalls:[]}],

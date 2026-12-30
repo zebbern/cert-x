@@ -1,10 +1,8 @@
 const test=require("node:test"), assert=require("node:assert/strict");
 const fs=require("node:fs"), path=require("node:path"), vm=require("node:vm");
-const src=path.resolve(__dirname,"../src/ki-model-discovery.js");
+const {createModelDiscovery, sameConnection, removeObsoleteProvider, discoverModels, readConnections} = require("../../../providers/model-directory.mjs");
 function fixture(overrides={}) {
-  const env=vm.createContext({});
-  if(fs.existsSync(src)) vm.runInContext(fs.readFileSync(src,"utf8"),env);
-  return env.kiModelDiscovery({
+  return createModelDiscovery({
     read: async c=>[{modelId:c.id}], store:async()=>{}, cached:async()=>null,
     classify:e=>e, report:async()=>{}, ...overrides
   });
@@ -12,30 +10,26 @@ function fixture(overrides={}) {
 const tick=()=>new Promise(r=>setImmediate(r));
 const a={id:"first",label:"one"},b={id:"second",label:"two"};
 test("install cleanup cannot overwrite a newly saved first provider with an obsolete empty result",async()=>{
-  const source=fs.readFileSync(path.resolve(__dirname,"../../../background/background.js"),"utf8");
-  const start=source.indexOf("async function Mc(){"), end=source.indexOf("var Nc=",start);
-  assert.ok(start>0 && end>start);
   let stored, writes=0;
-  const env=vm.createContext({Ac:"sidepanel_connections",kc:rows=>rows||[],
-    async Ye(area,key,{merge}){
+  const local={
+    async get() {
       const snapshot=stored;
-      if(!stored)stored=[b]; // the user's settings save wins during installation
-      const cleaned=await merge(snapshot);
-      if(cleaned!==undefined){writes++;stored=cleaned;}
-    }});
-  vm.runInContext(source.slice(start,end),env);
-  await env.Mc();
+      if(!stored)stored=[b];
+      return {sidepanel_connections:snapshot};
+    },
+    async set(data){writes++;stored=data.sidepanel_connections;}
+  };
+  await removeObsoleteProvider(local);
   assert.deepEqual(stored,[b]);
-  await env.Mc();
+  await removeObsoleteProvider(local);
   assert.equal(writes,0);
   stored=[a,{presetId:"zebbern-code"},b];
-  await env.Mc();
+  await removeObsoleteProvider(local);
   assert.deepEqual(stored,[a,b]);
   assert.equal(writes,1);
 });
 test("a pending refresh immediately drops removed and reconfigured connections",()=>{
-  const env=vm.createContext({});
-  vm.runInContext(fs.readFileSync(src,"utf8"),env);
+  const env=vm.createContext({kiSameConnection:sameConnection});
   vm.runInContext(fs.readFileSync(path.resolve(__dirname,"../src/ki-context-ui.js"),"utf8"),env);
   const previous={connections:[a,b,{id:"third"}],models:[{connectionId:"first"},{connectionId:"second"},{connectionId:"third"}]};
   const pending=env.kiRefreshingModels(previous,[{...b},{...a,host:"changed"}]);
@@ -118,4 +112,36 @@ test("the turn uses the picker's preference, including after an explicit choice 
   preference={connectionId:"one",modelId:"missing"};
   await assert.rejects(choose,/unavailable/);
   assert.deepEqual(reads.map(r=>r.connectionId),[undefined,"two","one","one"]);
+});
+
+test("only explicitly configured connections supply models, even with an old account in storage",async()=>{
+  const local={get:async()=>({
+    "agentgw.session":{userId:"previous"},
+    sidepanel_connections:[
+      {id:"legacy",presetId:"zebbern-code",apiKey:"old"},
+      {id:"a",presetId:"local",host:"http://127.0.0.1:1234/v1/",apiKey:""},
+      {id:"b",presetId:"anthropic-custom",hostOverride:"https://provider.invalid/v1",apiKey:"test"},
+    ]
+  })};
+  const list=await readConnections(local);
+  assert.deepEqual(list.map(c=>c.id),["a","b"]);
+  const calls=[];
+  const request=async(url,init)=>{
+    calls.push({url,headers:init.headers});
+    return Response.json({data:[{id:"novel",display_name:"Novel",context_length:64000}]});
+  };
+  const [chat,claude]=await Promise.all(list.map(c=>discoverModels(c,request)));
+  assert.equal(chat[0].route,"chat-completions");
+  assert.equal(claude[0].route,"messages");
+  assert.equal(chat[0].maxContextTokens,64000);
+  assert.deepEqual(calls.map(c=>c.url),["http://127.0.0.1:1234/v1/models","https://provider.invalid/v1/models"]);
+  assert.equal(calls[0].headers.Authorization,undefined);
+  assert.equal(calls[1].headers["x-api-key"],"test");
+});
+
+test("an unavailable catalog falls back to explicit model IDs in saved order",async()=>{
+  const conn={id:"mine",label:"Local",presetId:"local",apiKey:"",modelIds:["story","poetry"]};
+  const catalog=await discoverModels(conn,async()=>new Response(null,{status:404}));
+  assert.deepEqual(catalog.map(m=>m.modelId),conn.modelIds);
+  await assert.rejects(discoverModels({...conn,modelIds:[]},async()=>new Response(null,{status:403})),{kind:"auth",status:403});
 });

@@ -1,0 +1,96 @@
+import { kiDialogNote } from "./documents/card-contract.mjs";
+import { createPresentationTools, kiCardDefinitions } from "./documents/presentation-tools.mjs";
+import { kiClearWriting } from "./documents/store.mjs";
+import { createChatArchive } from "./documents/archive.mjs";
+import {
+  createDialogLifecycle,
+  kiDialogError,
+  kiDialogTabState,
+  kiDialogStep,
+  kiRecordInterruption,
+  kiRepeatedClick,
+  respondToDialog,
+  kiDialogPageResult,
+  kiDialogOutcome,
+  kiDialogReminder,
+} from "./browser/dialogs.mjs";
+import {
+  kiChatReaderContract,
+  kiReadFailure,
+  kiTabIssue,
+  kiPageConflict,
+  kiPlanChatReads,
+  kiCheckPageRead,
+  kiReadingStatus,
+} from "./browser/reading.mjs";
+import * as kiJobRecords from "./local/jobs.mjs";
+import { createBrowserResultFormatter } from "./browser/results.mjs";
+import { kiNativeSpecs } from "./local/catalog.mjs";
+import * as kiLocalRecords from "./local/records.mjs";
+import { kiMcpSlug, kiMcpSchema, kiMcpFail, kiMcpRead, kiMcpText } from "./mcp/protocol.mjs";
+import {
+  getLanguage,
+  initializeLanguage,
+  onLanguageChange,
+  translate as k,
+  currentLanguage as A,
+} from "../pages/i18n/language.mjs";
+import { createModel } from "./models/client.mjs";
+import {
+  ChatProviderError,
+  APIConnectionError,
+  APITimeoutError,
+  APIStatusError,
+  APIContextOverflowError,
+  APIRequestTooLargeError,
+  APIContentFilterError,
+  APIRateLimitError,
+  APIEmptyResponseError,
+  APIModelUnavailableError,
+  isMediaError,
+  invalidTranscript,
+} from "./models/errors.mjs";
+import { totalTokens, emptyUsage, mergeUsage } from "./models/usage.mjs";
+import { unknownCapability } from "./models/budget.mjs";
+import { requestReply } from "./models/retry.mjs";
+import { ChatCompactor, compactChat } from "./chat/compaction.mjs";
+import {
+  ChatError,
+  ErrorCode,
+  TurnSetupError,
+  providerMessage,
+  stepLimitError,
+  isStepLimit,
+  isAbort,
+  errorMessage,
+} from "./chat/errors.mjs";
+import {
+  transcriptTokens,
+  userMessages,
+  fitUserMessages,
+  contextSummary,
+  omissionNotice,
+  elisionMarker,
+} from "./chat/context.mjs";
+import { Transcript, resumeMarker, isResumeMarker } from "./chat/transcript.mjs";
+import { transcripts } from "./chat/store.mjs";
+import { createJournal, browserSession } from "./chat/journal.mjs";
+import { createHistory } from "./chat/history.mjs";
+import { kiDocumentIndex } from "./documents/store.mjs";
+import {
+  readConnections as fu,
+  readConnections as jc,
+  connectionHost as Dc,
+  connectionHost as Ec,
+  discoverModels as uu,
+  createModelDiscovery,
+  removeObsoleteProvider,
+} from "../providers/model-directory.mjs";
+import { presetById } from "../providers/providers-catalog.js";
+import {
+  createModelSettings,
+  modelSelection as cu,
+  modelEffort as ou,
+} from "../providers/model-settings.mjs";
+import { updateStorage, sameValue } from "../providers/storage.mjs";
+import { recordProviderFailure } from "../providers/diagnostics.mjs";

@@ -2,7 +2,7 @@
 const assert = require("node:assert/strict"), fs = require("node:fs"), path = require("node:path");
 const { chromium } = require("../../playwright-module.cjs");
 const root = path.resolve(__dirname, "../../..");
-const js = ["ki-writing-store.js", "ki-present-writing.js"].map(name=>fs.readFileSync(path.join(__dirname, "../src",name), "utf8")).join("\n");
+const js = fs.readFileSync(path.join(__dirname, "../src/ki-present-writing.js"), "utf8");
 const html = `<!doctype html><meta charset=utf-8>
 <style>
   body { --wb-font: system-ui; --wb-bg: white; --wb-text: #222; --wb-line: #ccc; --wb-mid: #555;
@@ -13,6 +13,8 @@ const html = `<!doctype html><meta charset=utf-8>
 <script type="module">
   import {o as wrap} from "/chunks/chunk-vqPEJQhX.js";
   import {i as dom, o as react, t as jsx} from "/chunks/globals-Ckd05O8u.js";
+  import {kiWritingPrefix, kiWritingMetaPrefix, kiWritingRead as read, kiWritingCommit as commit, kiWritingMoveMarks} from "/background/documents/store.mjs";
+  import {kiWritingWords, kiWritingDiff, kiWritingMerge, kiWritingExpected, kiWritingProposalText, kiWritingFind} from "/background/documents/revisions.mjs";
   const _ = wrap(react()), A = jsx(), views = wrap(dom(), 1);
   const listeners = new Set();
   const chrome = { storage: {
@@ -33,6 +35,8 @@ const html = `<!doctype html><meta charset=utf-8>
       }
     }
   }};
+  const kiWritingRead = id => read(id,chrome.storage.local);
+  const kiWritingCommit = (id,edit) => commit(id,edit,chrome.storage.local);
   Object.defineProperty(navigator, "clipboard", { value: { writeText: async text => {
     if (window.rejectCopy) throw Error("Synthetic clipboard failure");
     window.copied = text;
@@ -61,6 +65,8 @@ async function run() {
       const url = new URL(route.request().url()), name = url.pathname.slice(1);
       if (url.origin !== "https://writing.test") return route.abort();
       if (!name) return route.fulfill({contentType:"text/html", body:html});
+      if (name === "background/documents/store.mjs" || name === "background/documents/revisions.mjs")
+        return route.fulfill({contentType:"text/javascript",path:path.join(root,name)});
       if (name === "tools/picker/src/ki-present-writing.css" || /^chunks\/[\w.-]+\.js$/.test(name))
         return route.fulfill({ path:path.join(root,name) });
       return route.abort();

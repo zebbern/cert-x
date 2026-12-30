@@ -1,4 +1,4 @@
-// The standalone page imports this module. The panel build embeds the same directory.
+// Shared by the side panel, extension options and provider settings.
 export const kiSettingsDirectory = {
   sections: [
     { id: "models", panel: "models-panel", group: "agent", en: "Models", zh: "模型",

@@ -42,6 +42,7 @@ function kiRefusalFetchWrapper(original) {
     try {
       const url = typeof input === 'string' ? input : input && input.url || String(input && input || '');
       if (!/\/(chat\/completions|messages)(\?|$)/.test(url)) return response;
+      if (typeof kiCaptureLimits === "function") void kiCaptureLimits(url, response).catch(()=>{});
       const type = (response.headers && response.headers.get && response.headers.get('content-type')) || '';
       if (!/event-stream|application\/json/.test(type)) return response;
       const body = response.body;

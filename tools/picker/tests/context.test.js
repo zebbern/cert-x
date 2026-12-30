@@ -22,6 +22,11 @@ function fixture() {
     pu: async () => ({ models: [{ connectionId: "provider", modelId: "fixture", label: "Fixture", apiKey: "DO-NOT-EXPOSE" }] }),
     XB: { snapshot: async () => ({ state: "disconnected" }) },
   });
+  Object.assign(context, require("../../../background/mcp/protocol.mjs"), {
+    kiJobRecords:require("../../../background/local/jobs.mjs"),
+    kiLocalRecords:require("../../../background/local/records.mjs"),
+    kiNativeSpecs:require("../../../background/local/catalog.mjs").kiNativeSpecs,
+  });
   for (const name of ["ki-context.js", "ki-permissions.js", "ki-background.js", "ki-native.js"]) vm.runInContext(fs.readFileSync(path.join(__dirname, "../src", name), "utf8"), context);
   context.kiMcpList = async server => { discoveries.push("remote:" + server.id); return [{ name: "echo", inputSchema: { type: "object" } }]; };
   context.kiNativeRpc = async (op, args) => {

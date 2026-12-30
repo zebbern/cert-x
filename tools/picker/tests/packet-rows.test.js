@@ -1,8 +1,9 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs"), path = require("node:path"), vm = require("node:vm");
-const scope = vm.createContext({});
-for (const file of ["ki-card-contract.js","ki-chat-cards.js","ki-writing-store.js","ki-present-data.js", "ki-packet.js"])
+const scope = vm.createContext({...require("../../../background/documents/store.mjs"),
+  ...require("../../../background/documents/card-contract.mjs")});
+for (const file of ["ki-chat-cards.js","ki-present-data.js", "ki-packet.js"])
   vm.runInContext(fs.readFileSync(path.join(__dirname, "../src", file), "utf8"), scope);
 
 test("running cards wait for readiness and questions wait for registration", () => {

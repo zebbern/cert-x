@@ -6,6 +6,9 @@ const { createHash } = require("node:crypto");
 const cryptoHash = bytes => createHash("sha256").update(bytes).digest("hex");
 const root = path.resolve(__dirname, "../..");
 const resourceDirs = ["_locales", "assets", "background", "checkbox", "chunks", "content-scripts", "icon", "media", "pages", "providers", "security"];
+// Retired entry points may remain in an older working directory. They are
+// never imported by the new pages and must not leak into a distribution.
+const retired = /^(?:chunks\/(?:options|install-welcome|i18n)-[\w-]+\.js|assets\/(?:sidepanel|install-welcome)-[\w-]+\.css)$/;
 
 function inventory(base = root) {
   const names = ["manifest.json"];
@@ -14,7 +17,8 @@ function inventory(base = root) {
       const name = dir + "/" + entry.name;
       if (entry.name.startsWith(".") || entry.name === "node_modules" || entry.name === "tests" ||
           /\.test\.[cm]?js$/.test(name) || name.startsWith("providers/ptk-connection.json") ||
-          name === "pages/build.json" || /^(desktop\.ini|Thumbs\.db)$/i.test(entry.name)) continue;
+          name === "pages/build.json" || name === "chunks/i18n.js" || retired.test(name) || /\.log$/i.test(name) ||
+          /^(desktop\.ini|Thumbs\.db)$/i.test(entry.name)) continue;
       if (entry.isDirectory()) visit(name);
       else if (entry.isFile()) names.push(name);
     }

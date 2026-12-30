@@ -18,7 +18,7 @@ function fixture() {
     resume() { events.push("resume"); this.paused = false; },
   };
   const jsx = (tag, props) => ({ tag, ...props });
-  const scope = vm.createContext({
+  const scope = vm.createContext({ ...require("../../../pages/documents/references.mjs"),
     URL, A: { jsx, jsxs: jsx }, speechSynthesis: synth,
     SpeechSynthesisUtterance: class { constructor(text) { this.text = text; } },
   });

@@ -1,14 +1,8 @@
-// Local documentation fixture. Run the built reader and registry using only
+// Local documentation fixture. Run the application reader and registry using only
 // a synthetic document and tab records. No live tabs, controller or providers.
 const assert = require("node:assert/strict");
 const fs=require("node:fs"),path=require("node:path"),vm=require("node:vm");
 const {chromium}=require("../../playwright-module.cjs");
-const worker=fs.readFileSync(path.join(__dirname,"../../../background/background.js"),"utf8");
-function part(start,end) {
-  const from=worker.indexOf(start),to=worker.indexOf(end,from+start.length);
-  assert.ok(from>=0&&to>from,start);
-  return worker.slice(from,to);
-}
 async function check(page) {
   const origin="https://manual.invalid/";
   await page.route("**/*",r=>r.request().url()===origin? r.fulfill({contentType:"text/html",body:
@@ -35,6 +29,7 @@ async function check(page) {
   };
   const empty=()=>[], noop=()=>{};
   const sandbox=vm.createContext({
+    kiAdditionalTabTools:require("../src/ki-tools.js").tabCapable,
     URL, pP,mP,kiPresentationTools:()=>[{}],kiPolicyTools:t=>t,kiMcpToolDefs:empty,
     kiNativeToolDefs:empty,kiProductTools:empty,kiGraphToolDefs:empty,kiSecurityToolDefs:empty,
     iP:60000,KI_POLICY_CONTEXT:Symbol(),kiPolicyRecheck:noop,TP:noop,EP:noop,
@@ -49,13 +44,10 @@ async function check(page) {
       return {result:{value:await page.evaluate(expression)}};
     }
   });
-  vm.runInContext([
-    part("function kiDialogError(","function g(e){return u.get(e)}"),
-    part("function kiTabIssue(","function kP("),
-    part("function kP(","function AP("),part("function BP(","function VP("),
-    part("var Pr={maxChars:","async function Rr("),
-    part("var zr=class","async readPdfFrame")+"}",
-  ].join("\n"),sandbox);
+  Object.assign(sandbox,require("../../../background/browser/dialogs.mjs"),require("../../../background/browser/reading.mjs"));
+  const source=["documents","browser","tools"].map(file=>
+    fs.readFileSync(path.resolve(__dirname,"../../../src/worker/"+file+".js"),"utf8")).join("\n");
+  vm.runInContext(source,sandbox);
   // Use the reader's default document scroller on this one-screen page.
   sandbox.kr = function(){return document.documentElement;};
   mP.read_page=new sandbox.zr();

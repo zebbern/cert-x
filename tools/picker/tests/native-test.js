@@ -8,6 +8,7 @@ const http = require("node:http");
 const { execFileSync } = require("node:child_process");
 const { chromium } = require("../../playwright-module.cjs");
 const root = path.resolve(__dirname, "../../..");
+const extension = require("./extension-root.cjs");
 const registry = "HKCU\\Software\\Chromium\\NativeMessagingHosts\\com.cert_x.host";
 const screenshot = process.env.NATIVE_SCREENSHOT || path.join(os.tmpdir(), "cert-x-native-settings.png");
 const temp = fs.mkdtempSync(path.join(os.tmpdir(), "cert-x-native-e2e-"));
@@ -92,7 +93,7 @@ async function main() {
   ctx = await chromium.launchPersistentContext(path.join(temp, "profile"), {
     executablePath: require("../../chromium-path.cjs"),
     headless: true, viewport: { width: 720, height: 900 }, downloadsPath: path.join(temp, "downloads"),
-    args: [`--disable-extensions-except=${root}`, `--load-extension=${root}`],
+    args: [`--disable-extensions-except=${extension}`, `--load-extension=${extension}`],
   });
   let [sw] = ctx.serviceWorkers(); if (!sw) sw = await ctx.waitForEvent("serviceworker");
   const id = new URL(sw.url()).host;

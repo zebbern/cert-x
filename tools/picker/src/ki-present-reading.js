@@ -1,12 +1,3 @@
-// These are model-supplied references. Rendering a citation never visits it.
-function kiReadingUrl(raw) {
-  try {
-    const url = new URL(raw);
-    if (url.username || url.password || !["https:", "http:"].includes(url.protocol)) return null;
-    return url;
-  } catch { return null; }
-}
-
 function KiReadingSources({ data, lang, selections = [] }) {
   const zh = lang === "zh-CN";
   return A.jsxs("div", { className: "ki-reading-sources", children: [

@@ -95,30 +95,20 @@ test("model inheritance uses app default instead of stale per-chat automatic pin
   assert.equal((await scope.KiResolveChatModel("chat", models)).model, models[0], "An unset preference can use the first model");
 });
 test("workspace chats survive history retention without evicting unrelated user history", async () => {
-  const source = fs.readFileSync(path.join(__dirname, "../../../background/background.js"), "utf8");
-  const start = source.indexOf("async function Vk(e,t){"), end = source.indexOf("async function Hk(e,t){", start);
-  assert.ok(start > 0 && end > start);
-  const records = Array.from({ length: 15 }, (_, i) => ({ chatId: "project-" + i, user: "me", lastActiveAt: i }));
-  const chats = Object.fromEntries(records.map(record => [record.chatId, { workspaceId: "project" }]));
-  records.push(...Array.from({ length: 12 }, (_, i) => ({ chatId: "ordinary-" + i, user: "me", lastActiveAt: i + 20 })), { chatId: "other-account", user: "other", lastActiveAt: 1 });
-  const deleted = [], scope = vm.createContext({ kiContextLoad: async () => ({ chats }), kiPendingHistory: async () => ({}), kiDocumentIndex: async () => new Map(), Ek: async () => records, Pk: record => record.user, xk: async id => deleted.push(id) });
-  vm.runInContext(source.slice(start, end), scope);
-  await scope.Vk("me", new Set(["ordinary-0"]));
-  assert.deepEqual(deleted, ["ordinary-1", "ordinary-2"]);
+  const { retentionCandidates } = await import("../../../background/chat/history.mjs");
+  const records = Array.from({length:15},(_,i)=>({chatId:"project-"+i,userId:"me",lastActiveAt:i}));
+  const chats = Object.fromEntries(records.map(record=>[record.chatId,{workspaceId:"project"}]));
+  records.push(...Array.from({length:12},(_,i)=>({chatId:"ordinary-"+i,userId:"me",lastActiveAt:i+20})),
+    {chatId:"other-account",userId:"other",lastActiveAt:1});
+  const policy = {userId:"me",active:new Set(["ordinary-0"]),chats,pending:{},writing:new Map()};
+  assert.deepEqual(retentionCandidates(records,policy),["ordinary-1","ordinary-2"]);
 });
+
 test("former workspace chats, restored backups and pending Undo stay outside the ordinary history limit", async () => {
-  const source = fs.readFileSync(path.join(__dirname, "../../../background/background.js"), "utf8");
-  const script = source.slice(source.indexOf("async function Vk(e,t){"), source.indexOf("async function Hk(e,t){"));
-  const records = ["kept", "backup", "undo", "writing", ...Array.from({length:11}, (_,i) => "other"+i)]
-    .map((chatId,i)=>({chatId,lastActiveAt:i,user:"me",archived:chatId==="backup"}));
-  const deleted = [];
-  const scope = vm.createContext({
-    kiContextLoad: async () => ({ chats: { kept: {workspaceId:null,kept:true} } }),
-    kiPendingHistory: async () => ({undo:Date.now()+5000}),
-    kiDocumentIndex: async () => new Map([["writing",["writing:first"]]]),
-    Ek: async () => records, Pk: item => item.user, xk: async id => deleted.push(id),
-  });
-  vm.runInContext(script,scope);
-  await scope.Vk("me",new Set());
-  assert.deepEqual(deleted,["other0"]);
+  const { retentionCandidates } = await import("../../../background/chat/history.mjs");
+  const records = ["kept","backup","undo","writing",...Array.from({length:11},(_,i)=>"other"+i)]
+    .map((chatId,i)=>({chatId,lastActiveAt:i,userId:"me",archived:chatId==="backup"}));
+  const policy = {userId:"me",active:new Set(),chats:{kept:{workspaceId:null,kept:true}},
+    pending:{undo:Date.now()+5000},writing:new Map([["writing",["writing:first"]]])};
+  assert.deepEqual(retentionCandidates(records,policy),["other0"]);
 });

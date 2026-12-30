@@ -9,7 +9,8 @@ test("the inventory identifies built resources and excludes local state, project
   assert.ok(names.includes("manifest.json"));
   assert.ok(names.includes("pages/startup.js"));
   assert.ok(names.includes("providers/settings-directory.js"));
-  assert.ok(names.some(name => name.startsWith("chunks/sidepanel-")));
+  assert.ok(!names.some(name=>name.startsWith("src/chat/")));
+  assert.ok(names.includes(require("../outputs.cjs").panel));
   assert.ok(!names.some(name => /^(tools\/|providers\/ptk-connection|pages\/build\.json)|\.test\.[cm]?js$/.test(name)));
   assert.deepEqual(build, JSON.parse(fs.readFileSync(path.resolve(__dirname, "../../../pages/build.json"), "utf8")));
   assert.equal(bytes, files.reduce((n, file) => n + file.bytes, 0));
@@ -23,7 +24,7 @@ test("changing a panel output changes its build ID without changing the manifest
   const original = inventory().build;
   t.mock.method(fs, "readFileSync", (file, ...args) => {
     const bytes = read(file, ...args);
-    return /^sidepanel-.*\.js$/.test(path.basename(file)) ? Buffer.concat([bytes, Buffer.from(" ")]) : bytes;
+    return path.basename(file) === "sidepanel.js" ? Buffer.concat([bytes, Buffer.from(" ")]) : bytes;
   });
   const changed = inventory().build;
   assert.notEqual(changed.id, original.id);

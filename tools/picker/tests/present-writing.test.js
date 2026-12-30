@@ -1,8 +1,14 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict"), fs = require("node:fs"), vm = require("node:vm"), path = require("node:path");
-const source = ["ki-writing-store.js", "ki-present-writing.js"].map(file => fs.readFileSync(path.join(__dirname, "../src", file), "utf8")).join("\n");
+const store = require("../../../background/documents/store.mjs");
+const revisions = require("../../../background/documents/revisions.mjs");
+const source = fs.readFileSync(path.join(__dirname, "../src/ki-present-writing.js"), "utf8");
 function fixture(extra = {}) {
-  const ui = vm.createContext(extra);
+  const ui = vm.createContext({
+    ...extra, ...store, ...revisions,
+    kiWritingRead:id=>store.kiWritingRead(id,extra.chrome.storage.local),
+    kiWritingCommit:(id,edit)=>store.kiWritingCommit(id,edit,extra.chrome.storage.local,extra.navigator.locks),
+  });
   vm.runInContext(source, ui);
   return ui;
 }

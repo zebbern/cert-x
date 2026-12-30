@@ -422,7 +422,7 @@ var kiBrowseDecide = (config, goal, state, space, signal) => config.backend === 
 // (otherwise the model sees "no change" and repeats the click). Requests still
 // open after 5 s (long-poll, streams) are left running so the loop advances.
 var KI_BROWSE_NET_MS = 5000, kiBrowseNav = new Map(), kiBrowseNet = null;
-if (typeof chrome === "object" && chrome.debugger?.onEvent) chrome.debugger.onEvent.addListener((source, method, params) => {
+if (typeof chrome === "object" && (globalThis.certXBrowserChrome || chrome).debugger?.onEvent) (globalThis.certXBrowserChrome || chrome).debugger.onEvent.addListener((source, method, params) => {
   const nav = kiBrowseNav.get(source?.tabId);
   if (!nav || params?.frameId !== nav.frame) return;
   if (method === "Page.frameStartedLoading" || method === "Page.frameRequestedNavigation" && (params.disposition ?? "currentTab") === "currentTab") nav.pending = true;

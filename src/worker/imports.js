@@ -75,22 +75,22 @@ import {
 import { Transcript, resumeMarker, isResumeMarker } from "./chat/transcript.mjs";
 import { transcripts } from "./chat/store.mjs";
 import { createJournal, browserSession } from "./chat/journal.mjs";
+import { rateSnapshot } from "./models/usage.mjs";
+import { formatTabReference, menuReference, referenceText, withoutMentions } from "../pages/panel/mentions.mjs";
 import { createHistory } from "./chat/history.mjs";
 import { kiDocumentIndex } from "./documents/store.mjs";
 import {
-  readConnections as fu,
-  readConnections as jc,
-  connectionHost as Dc,
-  connectionHost as Ec,
-  discoverModels as uu,
+  readConnections,
+  connectionHost,
+  discoverModels,
   createModelDiscovery,
   removeObsoleteProvider,
 } from "../providers/model-directory.mjs";
-import { presetById } from "../providers/providers-catalog.js";
+import { presetById } from "../providers/providers-catalog.mjs";
 import {
   createModelSettings,
-  modelSelection as cu,
-  modelEffort as ou,
+  defaultModelKey,
+  modelSelection,
 } from "../providers/model-settings.mjs";
-import { updateStorage, sameValue } from "../providers/storage.mjs";
-import { recordProviderFailure } from "../providers/diagnostics.mjs";
+import { createChatTabs, createChatId, chatFromGroupTitle } from "./chat/tabs.mjs";
+import { updateStorage } from "../providers/storage.mjs";

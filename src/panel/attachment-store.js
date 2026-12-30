@@ -26,28 +26,6 @@ async function deleteAttachment(e, t) {
     console.warn("[storage] attachment bytes delete failed", e, t, n);
   }
 }
-[
-  "button",
-  "a[href]",
-  "input",
-  "textarea",
-  "select",
-  "summary",
-  "label",
-  '[role="button"]',
-  '[role="link"]',
-  '[role="menuitem"]',
-  '[role="menuitemradio"]',
-  '[role="menuitemcheckbox"]',
-  '[role="option"]',
-  '[role="tab"]',
-  '[role="treeitem"]',
-  '[role="radio"]',
-  '[role="checkbox"]',
-  '[role="switch"]',
-  '[role="combobox"]',
-  '[contenteditable="true"]',
-].join(", ");
 var recordingSessionKey = "recording_session";
 async function readRecording() {
   try {

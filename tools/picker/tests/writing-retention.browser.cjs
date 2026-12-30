@@ -63,11 +63,13 @@ async function check(ctx) {
   for (let i=2; i<=11; i++) {
     // Delay the first fresh chat's empty view read. The old chat may also
     // read its existing view to persist a final snapshot during the switch.
-    if (i===2) await page.evaluate(()=>{
+    if (i===2) await page.evaluate(async()=>{
+      const {ki_contexts} = await chrome.storage.local.get("ki_contexts");
+      const existing = new Set(Object.keys(ki_contexts.chats));
       const get = chrome.storage.session.get.bind(chrome.storage.session);
       chrome.storage.session.get = async (key,...args)=>{
         const result = await get(key,...args);
-        if (typeof key==="string" && key.startsWith("vs:") && !result[key]) {
+        if (typeof key==="string" && key.startsWith("vs:") && !existing.has(key.slice(3)) && !result[key]) {
           chrome.storage.session.get = get;
           await new Promise(resolve=>{ window.resumeViewLoad=resolve; });
         }

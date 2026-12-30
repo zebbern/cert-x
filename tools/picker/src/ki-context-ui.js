@@ -21,14 +21,14 @@ function KiUseContextState(session) {
 async function KiInitializeChat(session, previous) {
   await KiContextRequest("initialize_chat", { session, previousSession: previous || null });
 }
-async function KiRememberModel(session, model) {
-  return KiContextRequest("assign_chat", { session, modelExplicit: { connectionId: model.connectionId, modelId: model.modelId } });
+async function KiRememberModel(session, {connectionId, modelId}, {makeDefault = false} = {}) {
+  return KiContextRequest("assign_chat", { session, modelExplicit: {connectionId, modelId}, makeDefault });
 }
 function kiRefreshingModels(previous,connections) {
   // A removed account must stop being selectable before another host
   // answers. Keep the still-valid choices while their refresh is pending.
   const old=new Map(previous.connections.map(row=>[row.id,row]));
-  const retained=new Set(connections.filter(c=>kiSameConnection(old.get(c.id),c)).map(c=>c.id));
+  const retained=new Set(connections.filter(c=>sameConnection(old.get(c.id),c)).map(c=>c.id));
   const models=previous.models.filter(row=>retained.has(row.connectionId));
   return {connections,models,done:false,firstKnown:false};
 }
@@ -38,10 +38,10 @@ function kiUseModelCatalog(){
   const refresh=_.useCallback(async()=>{
     const generation=++sequence.current;
     try {
-      const connections=await Ij();
+      const connections=await readConnections();
       if(generation!==sequence.current)return;
       set(previous=>kiRefreshingModels(previous,connections));
-      await kiPanelModels(connections,{progress:catalog=>{
+      await panelCatalog(connections,{progress:catalog=>{
         if(generation===sequence.current)set({...catalog,connections});
       }});
     }catch{
@@ -50,20 +50,16 @@ function kiUseModelCatalog(){
   },[]);
   _.useEffect(()=>{
     void refresh();
-    const unsubscribe=CE(()=>void refresh());
+    const unsubscribe=onConnectionsChange(()=>void refresh());
     return ()=>{sequence.current++;unsubscribe();};
   },[refresh]);
   return [view,refresh];
 }
 async function KiResolveChatModel(session, models, firstKnown = true) {
   const context = await KiContextRequest("effective", { session });
-  const preference = context.model || await AA();
-  // The same model ID can exist at several providers. Only the first run
-  // without any preference can safely take the first catalog entry.
-  const model = preference ? models.find(item => item.connectionId === preference.connectionId && item.modelId === preference.modelId)
-    : firstKnown ? models[0] : null;
-  if (!model) return { model: null, missing: preference || null };
-  return { model: await Mj(model, Aj(model, await VA())), missing: null };
+  const preference = context.model || await modelSettings.preferred();
+  const model = await modelSettings.resolve(models, preference, firstKnown);
+  return { model, missing: model ? null : preference || null };
 }
 function KiProfileSelector({ session, state, busy, onOpen }) {
   const [error, setError] = (0, _.useState)(""), [saving, setSaving] = (0, _.useState)(false);

@@ -68,7 +68,7 @@ function IF(e) {
         ),
         r = [...e.imageParts],
         i = MF(e.blocks);
-      ((i += rk(n.text)),
+      ((i += withoutMentions(n.text)),
         (i.trim().length > 0 || r.length === 0) &&
           r.push({
             type: `text`,

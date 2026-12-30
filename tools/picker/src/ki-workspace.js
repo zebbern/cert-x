@@ -103,7 +103,7 @@ async function kiWorkspaceHealth(query = "", profile = "main", session, summary 
   const security = { available: securityAvailable, selected: securitySelected,
     ...(securityAvailable ? { discoveryTool: "security_capabilities" } : { reason: !securitySelected ? "Security tools are not selected by this profile or workspace." : selectedSecurityTool?.reasons.join(" ") || "Security tools are disabled in Tools & permissions." }) };
   return { ...(ptk ? { ptk } : {}), ...(security ? { security } : {}), ...(typeof kiTelemetrySummary === "function" ? { telemetry: kiTelemetrySummary() } : {}), ...(taskContext ? { task: { profile: { id: taskContext.profile.id, name: taskContext.profile.name }, workspace: taskContext.workspace ? { id: taskContext.workspace.id, name: taskContext.workspace.name } : null, folder: taskContext.folder, selectedMcp: taskContext.mcp, connections: configuredMcp, missingMcp: (taskContext.mcp || []).filter(id => !configuredMcp.some(server => server.id === id)), modelSource: taskContext.modelSource } } : {}), checkedAt: Date.now(), extensionVersion: chrome.runtime.getManifest().version,
-    modelProviders: { configured: (data.sidepanel_connections || []).length, scope: "Custom providers only; built-in account models are not counted." },
+    modelProviders: { configured: (data.sidepanel_connections || []).length, scope: "Saved provider connections." },
     local: { enabled: data.ki_native_settings?.enabled === true, host },
     browserControl: { ...await XB.snapshot(), optional:true, scope:"External controller only. Built-in tab tools work independently." },
     mcp: { remoteConfigured: (data.ki_mcp_servers || []).length, localConfigured: (data.ki_native_settings?.servers || []).length,

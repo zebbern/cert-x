@@ -141,6 +141,6 @@ async function pP(e) {
       origin: "recording",
     });
   } catch (e) {
-    console.warn("[webbridge] agent-skill mirror of the saved recording failed:", e);
+    console.warn("[cert-x] agent-skill mirror of the saved recording failed:", e);
   }
 }

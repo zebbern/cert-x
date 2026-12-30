@@ -39,7 +39,24 @@ fixture.withProfile(async open => {
     await editor(page).fill("This newer local edit takes priority");
     await page.getByText("Earlier draft kept").waitFor();
     await page.waitForFunction(()=>window.draftPersisted);
+    await page.addInitScript(()=>{
+      const read=chrome.storage.session.get.bind(chrome.storage.session);
+      chrome.storage.session.get=async(key,...args)=>{
+        const data=await read(key,...args);
+        if(typeof key==="string" && key.startsWith("vs:") && data[key]?.draft){
+          chrome.storage.session.get=read;
+          await new Promise(release=>{window.releaseSavedView=release;});
+        }
+        return data;
+      };
+    });
     await page.reload();
+    await page.waitForFunction(()=>Boolean(window.releaseSavedView));
+    // Hold a valid saved draft past the former 400 ms startup fallback.
+    await page.waitForTimeout(600);
+    assert.ok(!await editor(page).isVisible() || !await editor(page).isEditable(),
+      "startup must not expose an editable empty draft while its saved value is pending");
+    await page.evaluate(()=>window.releaseSavedView());
     await page.getByText("Earlier draft kept").waitFor();
     assert.equal(await editor(page).innerText(),"This newer local edit takes priority");
     assert.equal(await page.locator(".wb-file-card").count(),1);

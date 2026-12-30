@@ -1,12 +1,12 @@
-import assert from "node:assert/strict";
-import {
+const assert = require("node:assert/strict");
+const {
   baseHost,
   hostForStorage,
   modelsUrl,
   normalizeDiscoveredModels,
   parseModelIds,
   validateDraft,
-} from "./providers-catalog.js";
+} = require("./providers-catalog.mjs");
 
 const claude = { id: "anthropic", route: "messages", discovery: "anthropic-models", defaultHost: "https://api.anthropic.com", keyOptional: false };
 const openai = { id: "openai", route: "chat-completions", discovery: "openai-models", defaultHost: "https://api.openai.com/v1", keyOptional: false };

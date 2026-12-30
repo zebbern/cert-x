@@ -16,10 +16,11 @@ function fixture() {
   const chrome = { runtime: { id: "test", getURL: file => "chrome-extension://test/" + file, getManifest: () => ({ version: "1" }), onMessage: { addListener: fn => listeners.push(fn) } },
     storage: { local: { get: async () => structuredClone(data), set: async update => { await beforeWrite?.(update); Object.assign(data, structuredClone(update)); for (const fn of changes) fn(Object.fromEntries(Object.entries(update).map(([key, value]) => [key, { newValue: value }])), "local"); } }, onChanged: { addListener: fn => changes.push(fn) } } };
   const context = vm.createContext({ chrome, console, crypto: webcrypto, URL, TextEncoder, AbortController, setTimeout, clearTimeout,
+    defaultModelKey:require("../../../providers/model-settings.mjs").defaultModelKey,
     pP: { snapshot: { permissionAction: "read_page" }, evaluate: { permissionAction: "execute_js" }, agent: {} }, Ra: new Map(),
     kiWorkspaceOwner: session => parents.get(session) || session || "browser-control", kiWorkspaceCapture: async () => {}, kiWorkspaceHostLost: async () => {},
     KN: { request: async request => { approvals.push(request); await beforeApproval?.(); return decision; } },
-    pu: async () => ({ models: [{ connectionId: "provider", modelId: "fixture", label: "Fixture", apiKey: "DO-NOT-EXPOSE" }] }),
+    chatModelCatalog: async () => ({ models: [{ connectionId: "provider", modelId: "fixture", label: "Fixture", apiKey: "DO-NOT-EXPOSE" }] }),
     XB: { snapshot: async () => ({ state: "disconnected" }) },
   });
   Object.assign(context, require("../../../background/mcp/protocol.mjs"), {
@@ -160,6 +161,25 @@ test("concurrent chat initialization cannot erase explicit model choices or move
   f.data.sidepanel_session_models = { legacy: { connectionId: "old", modelId: "preserved" } };
   await initialize("legacy"); resolved = await f.context.kiContextResolve("legacy");
   assert.equal(resolved.model.modelId, "preserved"); assert.equal(resolved.workspace, null);
+});
+
+test("a picker change persists the chat and default together, while a retry stays local",async()=>{
+  const f=fixture();
+  const one={connectionId:"one",modelId:"same"},two={...one,connectionId:"two"};
+  f.data.sidepanel_last_model_v2=one;
+  f.data.sidepanel_session_models={legacy:one};
+  const writes=[];
+  f.beforeWrite(patch=>writes.push(plain(patch)));
+  await f.assign("main",{modelExplicit:two,makeDefault:true});
+  assert.equal(writes.length,1);
+  assert.deepEqual(writes[0].sidepanel_last_model_v2,two);
+  assert.deepEqual(writes[0].ki_contexts.chats.main.modelExplicit,two);
+  await Promise.all([f.assign("other",{modelExplicit:one}),f.assign("third",{modelExplicit:two})]);
+  assert.deepEqual(f.data.ki_contexts.chats.other.modelExplicit,one);
+  assert.deepEqual(f.data.ki_contexts.chats.third.modelExplicit,two);
+  await f.assign("main",{modelExplicit:one});
+  assert.deepEqual(f.data.sidepanel_last_model_v2,two);
+  assert.deepEqual(f.data.sidepanel_session_models,{legacy:one});
 });
 
 test("state and effective reads wait for earlier queued model writes", async () => {

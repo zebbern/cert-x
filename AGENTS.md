@@ -173,8 +173,9 @@ Run `npm run build` before tests or loading a fresh checkout. It rebuilds the de
 | `background/chat/`, `background/models/`, `background/browser/`, `background/documents/`, `background/mcp/`, `background/local/`, `pages/documents/`, `pages/i18n/`, `pages/panel/` | Installed ES modules | Edit and test these directly. See `docs/extension-migration.md` for the module boundaries and compatibility checks. |
 | `background/background.js`, `chunks/sidepanel.js`, `chunks/sidepanel-*`, `content-scripts/`, `assets/sidepanel.css`, `pages/build.json` | Generated | Written by `node tools/picker/apply-picker.js`. The small hashed alias supports lazy syntax modules. Rebuild after source edits and reload the extension. Never hand-edit or commit these files. |
 | `.github/workflows/`, `package.json`, `tools/picker/distribution.cjs` | Build and releases | Run `npm run package` for the ZIP. Register new runtime resources with Git. Run `npm run test:build` and `npm run test:dist` to check clean rebuilds and the packaged extension. |
-| `background/libraries/`, `pages/libraries/`, `src/content/libraries/`, `chunks/`, `assets/`, `icon/`, `media/`, `checkbox/` | Third-party libraries and assets | Includes local SDKs, renderers, syntax modules, fonts and other static files. Keep third-party distributions separate from application logic. Never edit or read minified libraries. |
+| `background/libraries/`, `pages/libraries/`, `src/content/libraries/`, `chunks/`, `assets/`, `icon/`, `media/` | Third-party libraries and assets | Includes local SDKs, renderers, syntax modules, fonts and other static files. Keep third-party distributions separate from application logic. Never edit or read minified libraries. |
 | `security/ptk/` | Upstream-derived fork | PTK 10.0.0, edited directly. `security/provenance.json` holds the original hashes. |
+| `checkbox/` | Reference documents | Keep the source documents in the checkout. The extension uses the derived data. |
 | `tools/`, `docs/` | Development files | `tools/picker/` builds and tests the extension. `tools/host/` is the native host, with Windows as its primary platform. `tools/security/` and `tools/ptk/` hold import scripts, evidence and tests. |
 
 - Unit tests: `node --test tools/host/tests/*.test.js tools/host/tests/*.test.cjs tools/picker/tests/*.test.js providers/*.test.js tools/ptk/*.test.cjs tools/ptk/*.test.mjs tools/security/tests/*.test.mjs`
@@ -263,10 +264,10 @@ when updating an existing worker adapter.
 | `pP` | the tool schema table: name to `description` and `parameters` | `ki-permissions.js`, `src/worker/tools.js`, `ki-upload.js` |
 | `mP` | the tool executors: name to the instance whose `execute` runs it | `ki-browse.js`, `ki-dast.js` |
 | `ae` | the ARIA roles that count as interactive | `ki-background.js`, `ki-browse.js` |
-| `GL` | `GL()` returns the chats with a live run or an open panel, whose history is kept | `ki-archive-worker.js`, `ki-history-worker.js` |
+| `activeHistoryChats` | `activeHistoryChats()` returns the chats with a live run or an open panel, whose history is kept | `ki-archive-worker.js`, `ki-history-worker.js` |
 | `XB` | the browser-controller client (`connect`, `disconnect`, `snapshot`) | `ki-browser-control.js`, `ki-workspace.js` |
-| `jc`, `fu` | both read saved connections from `providers/model-directory.mjs` | `ki-browse.js`, `ki-conversation-worker.js`, `ki-prompt-store.js`, `ki-selection-model.js` |
-| `uu`, `cu`, `Vl` | the model picker: `uu(connection)` discovers its models, `cu(model, thinkingLevel?)` builds the selection record, `Vl()` reads the saved one | `ki-context.js`, `ki-prompt-store.js`, `ki-selection-model.js` |
+| `readConnections`, `connectionHost` | configured providers and their effective endpoints in `providers/model-directory.mjs` | model picker, worker, scheduled writing, selection toolbar |
+| `modelSettings.resolve` | match a provider and model, then apply supported reasoning preferences | `ki-context.js`, `ki-context-ui.js` |
 
 ## Operator mindset
 

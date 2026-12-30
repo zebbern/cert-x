@@ -32,7 +32,7 @@ function kiHistoryWrite(fn) {
 }
 async function kiFinishRemoval(chatId, pending) {
   try {
-    if ((await GL()).has(chatId)) return { error: "active" };
+    if ((await activeHistoryChats()).has(chatId)) return { error: "active" };
     await XL(chatId);
     return { success: true };
   } catch { return { error: "delete" }; }
@@ -68,7 +68,7 @@ function kiSweepHistory() {
       const expiresAt = deadline.expiresAt ?? deadline + kiHistoryRecoveryMs;
       if (expiresAt > Date.now()) {
         if (!Number.isFinite(deadline)) continue;
-        if ((await GL()).has(chatId)) {
+        if ((await activeHistoryChats()).has(chatId)) {
           delete pending[chatId];
           chrome.runtime.sendMessage({ type: "KI_HISTORY_REMOVE_FAILED", error: "active" }).catch(() => {});
         } else pending[chatId] = { expiresAt };

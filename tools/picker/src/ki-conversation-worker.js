@@ -1,11 +1,11 @@
 async function kiCaptureLimits(url,response) {
   if (!response?.headers?.get) return;
-  const snapshot = kiRateSnapshot(response.headers,response.status);
+  const snapshot = rateSnapshot(response.headers,response.status);
   if (!snapshot && !response.ok) return;
   const endpoint = new URL(url);
-  const connections = (await fu()).filter(conn=>{
+  const connections = (await readConnections()).filter(conn=>{
     try {
-      const host = new URL(Ec(conn));
+      const host = new URL(connectionHost(conn));
       return host.origin === endpoint.origin &&
         endpoint.pathname.startsWith(host.pathname.replace(/\/+$/,"") + "/");
     } catch { return false; }

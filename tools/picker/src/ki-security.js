@@ -233,7 +233,6 @@ async function kiSecurityHealth(session) {
   try { return await kiSecurityOperate('capabilities', {}, session); }
   catch (error) { return { ready: false, error: error.message }; }
 }
-var kiSecurityCapabilities = kiSecurityHealth;
 async function kiSecurityLocalAvailability() {
   const settings = await kiNativeSettings(), configured = await kiSecurityIntegrations(), connection = await kiSecurityConnection(false);
   return { enabled: settings.enabled, readiness: 'not_checked', reason: settings.enabled ? 'Use Security testing → Local runtime & connections to check or set up components.' : 'Enable Local computer access before using managed browser, raw transport, callback or ZAP operations.', browserBackend: configured.browserBackend, zapSelected: configured.zapEnabled, callbackConnection: connection ? { id: connection.id, label: connection.label || connection.command, selectedForSecurity: true } : null, ...(configured.oastConnectionId && !connection ? { callbackUnavailable: 'Selected callback connection is no longer saved.' } : {}) };

@@ -255,8 +255,11 @@ async function sD(e, t, n) {
     c
   );
 }
+// Keep recording review responsive even if a provider stalls. Both summary
+// paths fall back to the editable draft after the existing 45-second wait.
+const recordingSummaryTimeoutMs = 45_000;
 async function cD(e, t = {}) {
-  let n = await fD(e.sessionName, ud);
+  let n = await recordingModel(e.sessionName, ud);
   if (!n)
     return {
       draft: null,
@@ -268,7 +271,7 @@ async function cD(e, t = {}) {
     a = await sD(e, await eD(e), i),
     o = a.some((e) => e.type === `image_url`),
     s = new AbortController(),
-    c = setTimeout(() => s.abort(), GE);
+    c = setTimeout(() => s.abort(), recordingSummaryTimeoutMs);
   try {
     let e = await n.chat({
         messages: [
@@ -283,31 +286,9 @@ async function cD(e, t = {}) {
       }),
       t = e.toolCalls.find((e) => e.name === `emit_skill`) ?? e.toolCalls[0],
       r = t ? md(t.arguments) : null;
-    return r
-      ? {
-          draft: r,
-          failure: null,
-          usedImages: o,
-        }
-      : {
-          draft: null,
-          failure: `analysis-failed`,
-          usedImages: o,
-          failureCls: `empty-response`,
-        };
-  } catch (e) {
-    let t = classifyFailure(e);
-    return {
-      draft: null,
-      failure: `analysis-failed`,
-      usedImages: o,
-      failureCls: t.cls,
-      ...(t.status === void 0
-        ? {}
-        : {
-            failureStatus: t.status,
-          }),
-    };
+    return {draft: r, failure: r ? null : "analysis-failed", usedImages: o};
+  } catch {
+    return {draft: null, failure: "analysis-failed", usedImages: o};
   } finally {
     clearTimeout(c);
   }

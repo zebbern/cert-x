@@ -97,7 +97,7 @@ function recordPrompt({ chatId, turnId, text, attachments, mentionedTabs, origin
       const preview = text.trim()
         ? text
         : (attachments?.find((file) => file.kind === "selection")?.text ?? "");
-      await chatHistory.recordPrompt(chatId, preview, await WL(), Date.now());
+      await chatHistory.recordPrompt(chatId, preview, await historyOwner(), Date.now());
     }
   });
 }

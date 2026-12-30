@@ -9,24 +9,6 @@ function UP(e) {
 function WP(e) {
   return e.replaceAll(`⟦`, ``).replaceAll(`⟧`, ``);
 }
-[
-  `nav`,
-  `aside`,
-  `header`,
-  `footer`,
-  `[role="navigation"]`,
-  `[role="banner"]`,
-  `[role="contentinfo"]`,
-  `[role="complementary"]`,
-  `[aria-hidden="true"]`,
-  `.infobox`,
-  `.hatnote`,
-  `.ambox`,
-  `.metadata`,
-  `.noprint`,
-  `.navbox`,
-  `.mw-editsection`,
-].join(`, `);
 function isTextOnlyProfile(e) {
   return e === `quick-explain` || e === `quick-translate`;
 }

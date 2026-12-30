@@ -71,7 +71,7 @@ function kP(e, t, n, kiChatReader, kiView) {
             };
           let c = o ? a.tab : void 0;
           if (c != null) {
-            let t = new Set(await Lt(s.sessionName));
+            let t = new Set(await groupedTabs(s.sessionName));
             s.primaryTabId != null && t.add(s.primaryTabId);
             for (let e of gP.get(n) ?? []) t.add(e);
             for (let e of _P.get(n) ?? []) t.add(e);
@@ -148,7 +148,7 @@ function kP(e, t, n, kiChatReader, kiView) {
                 isError: !0,
               };
             try {
-              (SP(n, u) || (await zt(u, s.sessionName)), await T(u));
+              (SP(n, u) || (await ensureTabGroup(u, s.sessionName)), await T(u));
             } catch (t) {
               return {
                 output: `Tool ${e} setup failed: ${t instanceof Error ? t.message : String(t)}`,
@@ -170,7 +170,7 @@ function kP(e, t, n, kiChatReader, kiView) {
               e === `navigate` && u == null && (o.newTab = !0),
               e === `list_tabs` || e === `close_session` || e === `find_tab` || e === `close_tab`)
             ) {
-              let t = await Lt(s.sessionName);
+              let t = await groupedTabs(s.sessionName);
               if (i.signal.aborted)
                 return {
                   output: `Tool "${e}" was aborted`,
@@ -226,7 +226,7 @@ function kP(e, t, n, kiChatReader, kiView) {
               try {
                 let e = await chrome.tabs.get(u);
                 (await chrome.windows.get(e.windowId)).type === `normal` &&
-                  (await zt(u, s.sessionName)) != null &&
+                  (await ensureTabGroup(u, s.sessionName)) != null &&
                   _P.get(n)?.delete(u);
               } catch {}
             }
@@ -602,10 +602,10 @@ async function RP(e, t, n) {
     try {
       let r = await chrome.tabs.get(t);
       (await chrome.windows.get(r.windowId)).type === `normal` &&
-        (await zt(t, n)) != null &&
+        (await ensureTabGroup(t, n)) != null &&
         _P.get(e)?.delete(t);
     } catch {}
-  } else await zt(t, n);
+  } else await ensureTabGroup(t, n);
   await Da(e, t);
 }
 function zP(e) {

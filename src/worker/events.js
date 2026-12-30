@@ -1,7 +1,6 @@
 var openPageDialogs = new Map(),
   d = new Map(),
-  f = new Map(),
-  p = !1;
+  f = new Map();
 function m(e) {
   let t = f.get(e);
   if (t) {
@@ -9,34 +8,32 @@ function m(e) {
     for (let e of t) e();
   }
 }
-function h() {
-  p ||
-    ((p = !0),
-    kiBrowserChrome.debugger.onEvent.addListener((e, t, n) => {
-      if (e.tabId)
-        if (t === `Page.javascriptDialogOpening`) {
-          let t = n ?? {},
-            r = {
-              type: t.type ?? `alert`,
-              message: t.message ?? ``,
-              ...(t.defaultPrompt
-                ? {
-                    defaultPrompt: t.defaultPrompt,
-                  }
-                : {}),
-            };
-          openPageDialogs.set(e.tabId, r);
-          kiDialogChanged();
-          let i = d.get(e.tabId);
-          if (i) for (let e of [...i]) e(r);
-        } else t === `Page.javascriptDialogClosed` && (kiForgetDialog(e.tabId), m(e.tabId));
-    }),
-    chrome.tabs.onRemoved.addListener((e) => {
-      (kiForgetDialog(e), m(e));
-    }),
-    kiBrowserChrome.debugger.onDetach.addListener((e) => {
-      e.tabId && (kiForgetDialog(e.tabId), m(e.tabId));
-    }));
+function listenForPageDialogs() {
+  kiBrowserChrome.debugger.onEvent.addListener((e, t, n) => {
+    if (e.tabId)
+      if (t === `Page.javascriptDialogOpening`) {
+        let t = n ?? {},
+          r = {
+            type: t.type ?? `alert`,
+            message: t.message ?? ``,
+            ...(t.defaultPrompt
+              ? {
+                  defaultPrompt: t.defaultPrompt,
+                }
+              : {}),
+          };
+        openPageDialogs.set(e.tabId, r);
+        kiDialogChanged();
+        let i = d.get(e.tabId);
+        if (i) for (let e of [...i]) e(r);
+      } else t === `Page.javascriptDialogClosed` && (kiForgetDialog(e.tabId), m(e.tabId));
+  });
+  chrome.tabs.onRemoved.addListener((e) => {
+    (kiForgetDialog(e), m(e));
+  });
+  kiBrowserChrome.debugger.onDetach.addListener((e) => {
+    e.tabId && (kiForgetDialog(e.tabId), m(e.tabId));
+  });
 }
 function kiDialogChanged() {
   void chrome.runtime

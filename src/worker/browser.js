@@ -1611,7 +1611,7 @@ var vi = class {
       };
     }
   },
-  Ci = `upload needs Chrome's per-extension file access, which is off by default. Ask the user to open chrome://extensions, find zebbern, open Details, and turn on "Allow access to file URLs", then retry. The extension cannot turn this on for them.`;
+  Ci = `upload needs Chrome's per-extension file access, which is off by default. Ask the user to open chrome://extensions, find cert-x, open Details, and turn on "Allow access to file URLs", then retry. The extension cannot turn this on for them.`;
 async function wi() {
   try {
     if (await chrome.extension.isAllowedFileSchemeAccess()) return null;

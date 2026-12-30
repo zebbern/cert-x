@@ -47,28 +47,6 @@ async function removeLegacyChatCache() {
     console.warn(`[storage] legacy local conversation purge failed`, e);
   }
 }
-[
-  `button`,
-  `a[href]`,
-  `input`,
-  `textarea`,
-  `select`,
-  `summary`,
-  `label`,
-  `[role="button"]`,
-  `[role="link"]`,
-  `[role="menuitem"]`,
-  `[role="menuitemradio"]`,
-  `[role="menuitemcheckbox"]`,
-  `[role="option"]`,
-  `[role="tab"]`,
-  `[role="treeitem"]`,
-  `[role="radio"]`,
-  `[role="checkbox"]`,
-  `[role="switch"]`,
-  `[role="combobox"]`,
-  `[contenteditable="true"]`,
-].join(`, `);
 function Oo(e) {
   return e
     ? !(

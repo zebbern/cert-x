@@ -109,16 +109,15 @@ function kiContextResolveState(state, session) {
 }
 async function kiContextResolve(session) { await kiContextWrites; return kiContextResolveState(await kiContextLoad(), session); }
 async function kiSelectTurnModel(session) {
-  const context = await kiContextPrepare(session);
-  const preference = context.model || await Vl();
-  const { models, failures } = await pu({ connectionId: preference?.connectionId, firstOnly: true });
-  if (!models.length) return { choice:null, failures };
-  // The resolver has already considered legacy pins. Re-reading one here
-  // could undo "Use default model" after the picker showed the first model.
-  const model = preference ? models.find(row=>row.connectionId===preference.connectionId && row.modelId===preference.modelId)
-    : models[0];
-  if (!model) throw Error("Preferred model unavailable. Choose an available model to continue.");
-  return { choice:{selection:await cu(model,ou(model,await iu()))}, failures };
+  return kiModelForContext(await kiContextPrepare(session));
+}
+
+async function kiModelForContext(context) {
+  const preference = context.model || await modelSettings.preferred();
+  const { models, failures } = await chatModelCatalog({ connectionId: preference?.connectionId, firstOnly: true });
+  const selection = await modelSettings.resolve(models, preference);
+  if (models.length && !selection) throw Error("Preferred model unavailable. Choose an available model to continue.");
+  return { selection, failures };
 }
 async function kiContextPrepare(session) { const owner = kiContextOwner(session); if (owner !== session && kiContextTurns.has(owner)) return kiContextTurns.get(owner); const value = await kiContextResolve(session); kiContextTurns.set(owner, value); return value; }
 function kiContextFor(session) { return kiContextTurns.get(kiContextOwner(session)) || kiContextResolveState({ profiles: kiContextBuiltins(), workspaces: {}, chats: {} }, session); }
@@ -173,6 +172,7 @@ async function kiContextServerSelected(server, transport, session) {
 }
 async function kiContextMutation(message) {
   const state = await kiContextLoad();
+  const update = {};
   if (message.op === "save_profile") {
     const id = message.profile?.id || crypto.randomUUID(); const value = kiContextProfile(message.profile, id); state.profiles[id] = value;
   } else if (message.op === "reset_profile") {
@@ -208,10 +208,17 @@ async function kiContextMutation(message) {
     for (const [field, records] of [["workspaceId", state.workspaces], ["profileId", state.profiles]]) if (Object.hasOwn(message, field)) {
       if (message[field] != null && !Object.hasOwn(records, message[field])) throw Error(field === "workspaceId" ? "Workspace not found." : "Profile not found."); value[field] = message[field] || null;
     }
-    if (Object.hasOwn(message, "modelExplicit")) value.modelExplicit = kiContextModel(message.modelExplicit);
+    if (Object.hasOwn(message, "modelExplicit")) {
+      value.modelExplicit = kiContextModel(message.modelExplicit);
+      // A panel can close as soon as the picker confirms the change. Save
+      // both choices together. A one-chat retry leaves the default alone.
+      if (message.makeDefault === true && value.modelExplicit) update[defaultModelKey] = value.modelExplicit;
+    }
     state.chats[message.session] = value;
   } else throw Error("Unknown profile/workspace operation.");
-  const { legacyModels, ...persisted } = state; await chrome.storage.local.set({ [KI_CONTEXT_KEY]: persisted }); return state;
+  const { legacyModels, ...persisted } = state;
+  await chrome.storage.local.set({ ...update, [KI_CONTEXT_KEY]: persisted });
+  return state;
 }
 function kiContextPublicState(state) { return { version: 1, profiles: Object.values(state.profiles), workspaces: Object.values(state.workspaces), chats: state.chats }; }
 chrome.runtime.onMessage.addListener((message, sender, reply) => {
@@ -225,7 +232,7 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
       // even if Chrome's storage write or a preceding queued update is pending.
       if (["state", "effective", "models"].includes(message.op)) await kiContextWrites;
       if (message.op === "state") result = kiContextPublicState(await kiContextLoad());
-      else if (message.op === "models") { const catalog = await pu(); result = catalog.models.map(model => ({ connectionId: model.connectionId, modelId: model.modelId, label: model.label || model.name || model.modelId })); }
+      else if (message.op === "models") { const catalog = await chatModelCatalog(); result = catalog.models.map(model => ({ connectionId: model.connectionId, modelId: model.modelId, label: model.label || model.name || model.modelId })); }
       else if (message.op === "effective") result = await kiContextResolve(message.session);
       else { const task = kiContextWrites.then(() => kiContextMutation(message)); kiContextWrites = task.catch(() => {}); result = kiContextPublicState(await task); }
       reply({ ok: true, result });

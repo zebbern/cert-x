@@ -81,11 +81,7 @@ var yF = class extends Error {
 };
 var bF = {
   ".pdf": kiExtractPdf,
-  ".docx": (e) =>
-    preloadModules(
-      () => import("./docx-C_snaDnT.js").then((t) => t.extractDocx(e)),
-      __vite__mapDeps([10, 11, 9])
-    ),
+  ".docx": async file => (await import("./docx-C_snaDnT.js")).extractDocx(file),
 };
 var xF = {
   ".pdf": uF,
@@ -208,7 +204,6 @@ function useChatPort(e, t, n) {
   a.current = e;
   const o = React.useRef(t);
   o.current = t;
-  const s = React.useRef(0);
   const c = React.useRef(false);
   const l = React.useRef(null);
   const u = () => {
@@ -223,7 +218,6 @@ function useChatPort(e, t, n) {
       const t = e;
       switch (((t.kind === "snapshot" || t.kind === "running") && (c.current = t.running), t.kind)) {
         case "snapshot":
-          s.current = t.version;
           i.current.onSnapshot(
             t.session,
             t.timeline,
@@ -238,7 +232,6 @@ function useChatPort(e, t, n) {
           );
           return;
         case "action":
-          s.current = t.version;
           i.current.onAction(t.action);
           return;
         case "running":
@@ -318,7 +311,6 @@ function useChatPort(e, t, n) {
   }
   React.useEffect(() => {
     if (e != null) {
-      s.current = 0;
       c.current = false;
       d.current.teardown();
       d.current.ensureConnected();

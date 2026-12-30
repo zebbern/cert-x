@@ -1,18 +1,30 @@
 let streamIdleTimeoutMs;
-function createChatModel(options) {
+async function connectChatModel(selection, systemPrompt) {
+  const connection = (await readConnections()).find((item) => item.id === selection.connectionId);
+  // A provider can be edited while discovery is still waiting. Its ID
+  // survives the edit, but a pending message belongs to the old endpoint.
+  if (!connection || connection.catalogRevision !== selection.catalogRevision ||
+      presetById(connection.presetId).route !== selection.route) {
+    throw new TurnSetupError("The selected model connection changed or was removed.");
+  }
   return createModel({
-    ...options,
+    route: selection.route,
+    baseUrl: connectionHost(connection),
+    apiKey: connection.apiKey || "local",
+    model: selection.modelId,
+    systemPrompt,
+    thinkingLevel: selection.thinkingLevel,
+    maxContextTokens: selection.maxContextTokens,
+    omitOutputCap: selection.route === "chat-completions",
     configure: kiProviderToolOptions,
     canRetry: kiRetryable,
     streamIdleTimeoutMs,
   });
 }
+
 async function prepareChat(selection, chatId, profile = "agent", translateFormat) {
-  const connection = (await fu()).find((item) => item.id === selection.connectionId);
-  if (!connection) throw new TurnSetupError("connection-not-found");
-  if (!connection.apiKey && !presetById(connection.presetId)?.keyOptional)
-    throw new TurnSetupError("no-api-key");
-  const skills = createSkillRegistry(isTextOnlyProfile(profile) ? [] : await readSavedSkills());
+  const textOnly = profile === "scheduled-writing" || isTextOnlyProfile(profile);
+  const skills = createSkillRegistry(textOnly ? [] : await readSavedSkills());
   let systemPrompt;
   if (profile === "scheduled-writing") {
     systemPrompt = "Write the requested standalone text. You have no access to pages, files or tools.";
@@ -28,21 +40,10 @@ async function prepareChat(selection, chatId, profile = "agent", translateFormat
     await kiBrowseLoad();
     if (kiBrowseReady()) systemPrompt += KI_BROWSE_PROMPT;
   }
-  const model = createChatModel({
-    route: selection.route,
-    baseUrl: Dc(connection, selection.route),
-    apiKey: connection.apiKey || "local",
-    model: selection.modelId,
-    systemPrompt,
-    thinkingLevel: selection.thinkingLevel,
-    maxContextTokens: selection.maxContextTokens,
-    omitOutputCap: selection.route === "chat-completions",
-  });
-  return {
-    ...model,
-    skills,
-  };
+  const model = await connectChatModel(selection, systemPrompt);
+  return {...model, skills};
 }
+
 async function runChat(request) {
   const { llm, provider, skills } = await prepareChat(
     request.selection,
@@ -60,10 +61,7 @@ async function runChat(request) {
     skills,
     chatProvider: provider,
     onCompaction: request.onCompaction,
-    injectors: (context) =>
-      isTextOnlyProfile(request.profile)
-        ? []
-        : [new PageContext(context, () => getBrowserContext(request.conversationId))],
+    includeBrowserContext: !isTextOnlyProfile(request.profile),
     onContextMessage: request.onContextMessage,
     onChildEvent: request.onChildEvent,
   });
@@ -78,8 +76,7 @@ async function compactCurrentChat(request) {
     systemPrompt: t.systemPrompt,
     capability: t.capability,
     loopTools:
-      (await kiContextPrepare(request.conversationId),
-      await kiMcpRefresh(request.conversationId),
+      (await kiMcpRefresh(request.conversationId),
       await kiPtkLoad(),
       await kiDastLoad(),
       await kiAuthzLoad(),

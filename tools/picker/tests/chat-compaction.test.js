@@ -46,6 +46,25 @@ test("a live exchange stays ordered when a second user message arrives during a 
   assert.ok(chat.tokenCountWithPending>37);
 });
 
+test("reopening a chat pairs delayed receipts and keeps an unfinished tool pending until strict replay",async()=>{
+  const {Transcript}=await import("../../../background/chat/transcript.mjs");
+  const call=id=>({...textMessage("assistant",""),toolCalls:[{id,type:"function",name:"library",arguments:"{}"}]});
+  const receipt=id=>({...textMessage("tool","The book is ready."),toolCallId:id});
+  const followup=textMessage("user","And tomorrow?");
+  const rows=[initial[0],call("first"),followup,receipt("first"),receipt("unknown"),call("last")];
+  const transcript=new Transcript(structuredClone(rows));
+  const messages=transcript.messages;
+  assert.deepEqual(messages.map(m=>[m.role,m.toolCallId ?? m.toolCalls[0]?.id ?? m.content[0].text]),[
+    ["user","What are we reading?"],["assistant","first"],["tool","first"],
+    ["user","And tomorrow?"],["assistant","last"],
+  ]);
+  assert.equal(messages[2].content[0].text,"The book is ready.");
+  const strict=transcript.strictMessages;
+  assert.equal(strict.at(-1).toolCallId,"last");
+  assert.match(strict.at(-1).content[0].text,/not available/);
+  assert.deepEqual(transcript.history,rows);
+});
+
 test("manual compaction keeps the user question, persists the summary, and replays without a new request", async()=>{
   const {Transcript}=await import("../../../background/chat/transcript.mjs");
   const {compactChat}=await import("../../../background/chat/compaction.mjs");

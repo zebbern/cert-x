@@ -20,14 +20,18 @@ module.exports = function checkExtension(root) {
       else if (!fs.globSync(file, { cwd:root }).length) throw Error("No files match " + file);
     }
   }
-  // Visiting HTML adds its local script, stylesheet and preload references.
+  // Follow local references through the installed entry points, including
+  // literal dynamic imports in lazy document readers. A Set handles cycles.
+  const htmlLinks = /<(?:script|link)\b[^>]*?\s(?:src|href)=["']([^"']+)["']/gi;
+  const moduleLinks = /\b(?:from|import\s*\(?)\s*["'`]((?:\.{1,2}\/|\/)[\w./-]+\.m?js)["'`]/g;
   for (const name of refs) {
     const file = path.resolve(root, name);
     if (!file.startsWith(root + path.sep) || !fs.statSync(file, {throwIfNoEntry:false})?.isFile())
       throw Error("Missing extension resource: " + name);
-    if (!name.endsWith(".html")) continue;
-    const html = fs.readFileSync(file, "utf8");
-    for (const [,url] of html.matchAll(/<(?:script|link)\b[^>]*?\s(?:src|href)=["']([^"']+)["']/gi)) {
+    const links = name.endsWith(".html") ? htmlLinks : /\.m?js$/.test(name) ? moduleLinks : null;
+    if (!links) continue;
+    const contents = fs.readFileSync(file, "utf8");
+    for (const [,url] of contents.matchAll(links)) {
       refs.add(path.posix.resolve("/", path.posix.dirname(name), url).slice(1));
     }
   }

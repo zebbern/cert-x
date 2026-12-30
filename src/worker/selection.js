@@ -125,7 +125,7 @@ function registerSelectionMenu() {
       if (t?.id == null || t.windowId == null) return;
       if (e.menuItemId === "ki-ask-here") {
         vc(t.windowId);
-        const text = kiMenuReference(e);
+        const text = menuReference(e);
         if (text)
           void notifyPanelSelection({
             kind: "selection",
@@ -170,8 +170,8 @@ function registerSelectionMenu() {
         vc(r);
         i();
       };
-      if (e.menuItemId === "zebbern-selection-translate" || e.menuItemId === "zebbern-selection-explain") {
-        const r = e.menuItemId === "zebbern-selection-translate" ? "translate" : "explain";
+      if (e.menuItemId === translateMenuId || e.menuItemId === explainMenuId) {
+        const r = e.menuItemId === translateMenuId ? "translate" : "explain";
         const i = e.pageUrl ?? t.url ?? "";
         if (
           !(i.startsWith("http://") || i.startsWith("https://")) ||
@@ -225,7 +225,7 @@ function registerSelectionMenu() {
         })();
         return;
       }
-      if (!(e.menuItemId !== "zebbern-selection-ask" && e.menuItemId !== "zebbern-selection-pin")) {
+      if (e.menuItemId === askMenuId || e.menuItemId === pinMenuId) {
         a();
       }
     });

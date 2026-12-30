@@ -9,7 +9,11 @@ test("the inventory identifies built resources and excludes local state, project
   assert.ok(names.includes("manifest.json"));
   assert.ok(names.includes("pages/startup.js"));
   assert.ok(names.includes("providers/settings-directory.js"));
-  assert.ok(!names.some(name=>name.startsWith("src/chat/")));
+  assert.ok(names.includes("security/skills/security-testing.md"));
+  assert.deepEqual(names.filter(name=>/^security\/[^/]+\.md$/.test(name)), [],
+    "top-level project documentation stays out of the extension");
+  assert.deepEqual(names.filter(name => /^(?:src|checkbox|docs)\//.test(name)), [],
+    "source declarations and the playbook reference documents stay in the checkout");
   assert.ok(names.includes(require("../outputs.cjs").panel));
   assert.ok(!names.some(name => /^(tools\/|providers\/ptk-connection|pages\/build\.json)|\.test\.[cm]?js$/.test(name)));
   assert.deepEqual(build, JSON.parse(fs.readFileSync(path.resolve(__dirname, "../../../pages/build.json"), "utf8")));

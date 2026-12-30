@@ -8,11 +8,11 @@ const inventory = require("../build-inventory.cjs");
 const check = require("../check-extension.cjs");
 const { buildDist } = require("../distribution.cjs");
 const modules = [
-  "pages/panel/appearance.mjs","pages/panel/mentions.mjs",
+  "pages/panel/appearance.mjs","pages/panel/mentions.mjs","pages/panel/highlighting.mjs",
   "pages/i18n/en.mjs","pages/i18n/zh-CN.mjs","pages/i18n/language.mjs",
-  "providers/providers-catalog.js","providers/diagnostics.mjs","providers/storage.mjs",
+  "providers/providers-catalog.mjs","providers/storage.mjs",
   "providers/model-directory.mjs","providers/model-settings.mjs",
-  "background/chat/store.mjs","background/chat/history.mjs","background/chat/journal.mjs","background/chat/errors.mjs",
+  "background/chat/store.mjs","background/chat/history.mjs","background/chat/title.mjs","background/chat/tabs.mjs","background/chat/journal.mjs","background/chat/errors.mjs",
   "background/chat/context.mjs","background/chat/transcript.mjs","background/chat/compaction.mjs",
   "background/libraries/openai.mjs","background/libraries/anthropic.mjs",
   "background/models/client.mjs","background/models/chat-completions.mjs","background/models/messages.mjs",
@@ -48,10 +48,21 @@ test("a clean package includes only installed resources and the generated build 
   const names = fs.readdirSync(dest,{recursive:true}).map(n => n.replaceAll("\\","/"));
   for (const name of [...outputs,...modules,"pages/libraries/markup.mjs","pages/options.js","pages/install-welcome.js","providers/settings-page.js"])
     assert.ok(names.includes(name),name);
-  assert.deepEqual(names.filter(n => /^(\.|tools|docs|src\b)|\/ptk-connection|\.test\.|^chunks\/options-|^assets\/install-welcome-/.test(n)),[]);
+  assert.deepEqual(names.filter(n => /^(\.|tools|docs|checkbox|src\b)|\/ptk-connection|\.test\.|^chunks\/options-|^assets\/install-welcome-/.test(n)),[]);
+  assert.deepEqual(names.filter(name=>/^security\/[^/]+\.md$/.test(name)),[]);
+  assert.ok(names.includes("security/skills/security-testing.md"));
   const id = () => JSON.parse(fs.readFileSync(path.join(dest,"pages/build.json"),"utf8"));
   const first = id();
   assert.deepEqual(first,inventory(dest).build);
+  // The document readers import this lazily. Loading the side panel alone
+  // cannot prove that a packaged PDF or DOCX will open.
+  const helper = names.find(name=>name.startsWith("chunks/preload-helper-"));
+  assert.ok(helper);
+  const location = path.join(dest,helper);
+  const bytes = fs.readFileSync(location);
+  fs.unlinkSync(location);
+  assert.throws(()=>check(dest),/preload-helper/);
+  fs.writeFileSync(location,bytes);
   fs.writeFileSync(path.join(dest,"pages/stale.js"),"// obsolete");
   fs.unlinkSync(path.join(dest,"pages/options.js"));
   assert.throws(() => check(dest),/options\.js/);

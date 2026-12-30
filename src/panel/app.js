@@ -191,6 +191,7 @@ function SidePanel() {
   const pendingAction = React.useRef(null);
   const runningRef = React.useRef(false);
   const [chatId, setChatId] = React.useState(null);
+  const hasChat = chatId !== null && activeTabId != null;
   const [openToolId, setOpenToolId] = React.useState(null);
   const kiTaskContext = KiUseContextState(chatId);
   React.useEffect(() => setOpenToolId(null), [chatId]);
@@ -215,8 +216,8 @@ function SidePanel() {
     setQuotaReached(false);
   }, [chatId, showComposerNotice]);
   const timelineRef = React.useRef(timeline);
-  const openChats = React.useRef(new Set());
-  const restorePending = React.useRef(false);
+  const groupedChats = React.useRef(new Set());
+  const restoreStarted = React.useRef(false);
   const readyRef = React.useRef(false);
   const [ready, setReady] = React.useState(false);
   const panelState = React.useRef({
@@ -228,7 +229,17 @@ function SidePanel() {
     slashChip: null,
     mentionedTabs: [],
   });
-  const flushDraft = React.useRef(() => Promise.resolve());
+  const loadSavedView = React.useRef(() => Promise.resolve());
+  const pendingRestore = React.useRef(null);
+  const finishRestore = React.useRef(() => {});
+  const restoreChat = React.useCallback(async () => {
+    if (restoreStarted.current) return;
+    restoreStarted.current = true;
+    const id = chatIdRef.current;
+    await loadSavedView.current();
+    await pendingRestore.current?.catch(() => undefined);
+    if (chatIdRef.current === id) finishRestore.current();
+  }, []);
   const storedAttachments = React.useRef(new Set());
   const previewUrls = React.useRef(new Map());
   const releasePreview = React.useCallback((e) => {
@@ -261,20 +272,17 @@ function SidePanel() {
       setQueuedMessages(i);
       setContextUsage(a);
       setQuotaReached(o);
-      if (!restorePending.current) {
-        restorePending.current = true;
-        (async () => {
-          await flushDraft.current();
-          await pendingRestore.current?.catch(() => undefined);
-          finishRestore.current();
-        })();
-      }
+      void restoreChat();
     },
     onAction: dispatchTimeline,
-    onRunning: (e) => {
-      runningRef.current = e;
-      setRunning(e);
-      if (!e) {
+    onRunning: (active) => {
+      runningRef.current = active;
+      if (active) {
+        // A local model can finish before React paints its first update.
+        // Commit the start so Stop and the live region see both transitions.
+        flushSync(() => setRunning(true));
+      } else {
+        setRunning(false);
         setStopping(false);
       }
     },
@@ -331,8 +339,6 @@ function SidePanel() {
     };
   }, [manualRoute, approvalMenuOpen, attachments, slashChip, mentionedTabs]);
   const restoreVersion = React.useRef(0);
-  const pendingRestore = React.useRef(null);
-  const finishRestore = React.useRef(() => {});
   const restoreAttachments = React.useCallback(async (e) => {
     const t = chatIdRef.current;
     if (!t) return;
@@ -490,10 +496,12 @@ function SidePanel() {
     }
   };
   const restoreView = (e, t = false) => {
+    const restoringChat = chatIdRef.current;
     if (e) {
       restoreDraft(e);
     }
     const n = () => {
+      if (chatIdRef.current !== restoringChat) return;
       try {
         const t = transcriptPane.current;
         if (t) {
@@ -541,7 +549,7 @@ function SidePanel() {
       }, 150);
     }
   }, []);
-  flushDraft.current = () => {
+  loadSavedView.current = () => {
     const e = chatIdRef.current;
     return e
       ? readPanelView(e).then((view) => {
@@ -560,7 +568,7 @@ function SidePanel() {
       if (!r || !r.newValue) return;
       const i = FM(r.newValue);
       activeView.current = i;
-      if (restorePending.current && document.visibilityState === "hidden") {
+      if (restoreStarted.current && document.visibilityState === "hidden") {
         restoreDraft(i);
       }
     };
@@ -569,7 +577,7 @@ function SidePanel() {
   }, []);
   React.useEffect(() => {
     const e = () => {
-      if (!restorePending.current || document.visibilityState !== "visible") return;
+      if (!restoreStarted.current || document.visibilityState !== "visible") return;
       if (activeView.current) {
         restoreView(activeView.current, true);
       }
@@ -582,7 +590,7 @@ function SidePanel() {
         });
       } else {
         if (!activeView.current) {
-          flushDraft.current();
+          loadSavedView.current();
         }
       }
     };
@@ -618,9 +626,9 @@ function SidePanel() {
     return () => clearTimeout(e);
   }, [recorderPending]);
   React.useEffect(() => {
-    const e = setTimeout(() => setReady(true), 400);
-    return () => clearTimeout(e);
-  }, []);
+    // Without a tab the chat port cannot subscribe or deliver a snapshot.
+    if (chatId && activeTabId == null) void restoreChat();
+  }, [activeTabId, chatId, restoreChat]);
   const selectionForChat = React.useRef(null);
   React.useEffect(() => {
     selectionForChat.current = modelSelection;
@@ -661,19 +669,12 @@ function SidePanel() {
     const e = chatId;
     let t = false;
     async function n() {
-      const n = modelForNewChat.current;
-      if (
-        n &&
-        n.from !== e &&
-        ((modelForNewChat.current = null),
-        await KiRememberModel(e, n.model),
-        await saveChatModel(e, {
-          connectionId: n.model.connectionId,
-          modelId: n.model.modelId,
-        }),
-        t)
-      )
-        return;
+      const pending = modelForNewChat.current;
+      if (pending && pending.from !== e) {
+        modelForNewChat.current = null;
+        await KiRememberModel(e, pending.model, { makeDefault: true });
+        if (t) return;
+      }
       const r = await KiResolveChatModel(e, models, kiFirstKnown);
       if (!t) {
         setModelSelection(r.model);
@@ -693,14 +694,14 @@ function SidePanel() {
   }, [chatId, models, modelRevision, kiTaskContext.revision, kiFirstKnown]);
   React.useEffect(() => {
     let changed = false;
-    VA().then((saved) => {
+    modelSettings.thinking().then((saved) => {
       if (!changed) setSavedEfforts(saved);
     });
-    const stopThinking = onThinkingChange((saved) => {
+    const stopThinking = modelSettings.onThinkingChange((saved) => {
       changed = true;
       setSavedEfforts(saved);
     });
-    const stopDefault = onDefaultModelChange(() => setModelRevision((revision) => revision + 1));
+    const stopDefault = modelSettings.onDefaultChange(() => setModelRevision((revision) => revision + 1));
     return () => {
       changed = true;
       stopThinking();
@@ -744,95 +745,38 @@ function SidePanel() {
     };
   }, [approvalMenuOpen]);
   const activationVersion = React.useRef(0);
-  const changingChat = React.useRef(false);
-  const activateChat = React.useCallback(
-    async (e, { adopt: n, forceNew: r = false, force: i = false, targetSession: a }) => {
-      const o = ++activationVersion.current;
-      const s = n || r;
-      if (s) {
-        changingChat.current = true;
-      }
-      let c;
-      try {
-        if (e != null)
-          try {
-            c = await chrome.tabs.get(e);
-          } catch {
-            c = undefined;
-          }
-        let i = null;
-        let s;
-        if (e != null && !r) {
-          const t = await findChatForTab(e);
-          if (t) {
-            i = t.sessionName;
-            s = t.groupId;
-          }
-        }
-        if ((!i && n) || r) {
-          i = (r ? a : undefined) ?? createChatId();
-          if (e != null) {
-            if (!(await canAdoptTab(e, i))) {
-              console.warn(
-                "[sidepanel] tab anchor write failed; conversation falls back to mint-fresh on rebuild",
-                e
-              );
-            }
-          }
-        }
-        if (r && e != null && (await readTabSession(e))) {
-          await chrome.tabs.ungroup(e).catch(() => {});
-        }
-        if (o !== activationVersion.current) return false;
-        const l = chatIdRef.current;
-        if (!i)
-          return o === activationVersion.current
-            ? (dispatchTimeline({
-                type: "hydrate",
-                items: [],
-              }),
-              setChatId(null),
-              true)
-            : false;
-        if (l === i) {
-          if (s != null) {
-            rememberTabGroup(i, s);
-          }
-          if (e != null && isWebPage(c?.url)) {
-            rememberTab(i, e);
-            rememberActiveTab(e);
-          }
-          return true;
-        }
-        if (l && readyRef.current) {
-          savePanelView(l, captureView(l));
-        }
-        await KiInitializeChat(i, r && !a ? l : null);
-        const u = (await loadTimeline(i)).items;
-        return o === activationVersion.current
-          ? (clearTimeout(saveTimer.current),
-            (activeView.current = null),
-            (restorePending.current = false),
-            (readyRef.current = false),
-            setReady(false),
-            registerChat(i, s),
-            openChats.current.add(i),
-            e != null && isWebPage(c?.url) && (rememberTab(i, e), rememberActiveTab(e)),
-            dispatchTimeline({
-              type: "hydrate",
-              items: u,
-            }),
-            setChatId(i),
-            true)
-          : false;
-      } finally {
-        if (s && o === activationVersion.current) {
-          changingChat.current = false;
-        }
-      }
-    },
-    []
-  );
+  const activateChat = React.useCallback(async (tabId, { forceNew = false, targetSession } = {}) => {
+    const version = ++activationVersion.current;
+    const tab = tabId == null ? null : await chrome.tabs.get(tabId).catch(() => null);
+    const binding = tab && !forceNew ? await findChatForTab(tabId) : null;
+    if (version !== activationVersion.current) return false;
+
+    const id = binding?.sessionName ?? targetSession ?? createChatId();
+    if (!binding && tabId != null && !(await bindTab(tabId, id))) {
+      console.warn("[sidepanel] Could not save the chat for tab", tabId);
+    }
+    if (forceNew && tab && (await readTabSession(tabId))) {
+      await chrome.tabs.ungroup(tabId).catch(() => {});
+    }
+    if (version !== activationVersion.current) return false;
+
+    const previous = chatIdRef.current;
+    if (binding?.groupId != null) groupedChats.current.add(id);
+    if (isWebPage(tab?.url)) rememberActiveTab(tabId);
+    if (previous === id) return true;
+    if (previous && readyRef.current) savePanelView(previous, captureView(previous));
+    await KiInitializeChat(id, forceNew && !targetSession ? previous : null);
+    const { items } = await loadTimeline(id);
+    if (version !== activationVersion.current) return false;
+    clearTimeout(saveTimer.current);
+    activeView.current = null;
+    restoreStarted.current = false;
+    readyRef.current = false;
+    setReady(false);
+    dispatchTimeline({ type: "hydrate", items });
+    setChatId(id);
+    return true;
+  }, []);
   const showComposer = React.useCallback(() => {
     setSettingsOpen(false);
     setHistoryOpen(false);
@@ -851,7 +795,6 @@ function SidePanel() {
     async (e, t) => {
       if (!(!t || t === chatIdRef.current)) {
         await activateChat(e, {
-          adopt: true,
           forceNew: true,
           targetSession: t,
         });
@@ -864,11 +807,7 @@ function SidePanel() {
   const switchTab = React.useCallback(
     async (e) => {
       activeTabRef.current = e;
-      if (
-        await activateChat(e, {
-          adopt: true,
-        })
-      ) {
+      if (await activateChat(e)) {
         setActiveTabId(e);
       }
     },
@@ -916,17 +855,12 @@ function SidePanel() {
       e = true;
       tabInitialized.current = false;
       chrome.tabs.onActivated.removeListener(t);
-      for (let e of openChats.current) releaseChat(e);
-      openChats.current.clear();
     };
   }, [switchTab]);
   React.useEffect(() => {
     const e = (e, t) => {
       if (e === activeTabRef.current && t.groupId !== undefined) {
-        activateChat(activeTabRef.current, {
-          adopt: true,
-          force: true,
-        });
+        activateChat(activeTabRef.current);
       }
     };
     chrome.tabs.onUpdated.addListener(e);
@@ -1104,7 +1038,7 @@ function SidePanel() {
     };
   }, [attachImage, adoptChat, showComposer]);
   React.useEffect(() => {
-    if (activeTabId != null && restorePending.current) {
+    if (activeTabId != null && restoreStarted.current) {
       finishRestore.current();
     }
   }, [activeTabId]);
@@ -1201,33 +1135,17 @@ function SidePanel() {
       t?.();
     };
   }, [showSettings]);
-  const applyModel = React.useCallback(
-    async (e) => {
-      if (!chatId) return;
-      try {
-        await KiRememberModel(chatId, e);
-        setModelSelection({
-          connectionId: e.connectionId,
-          modelId: e.modelId,
-          route: e.route,
-          ...(e.maxContextTokens === undefined
-            ? {}
-            : {
-                maxContextTokens: e.maxContextTokens,
-              }),
-        });
-        setModelMenuOpen(false);
-        await saveChatModel(chatId, {
-          connectionId: e.connectionId,
-          modelId: e.modelId,
-        });
-        setModelRevision((e) => e + 1);
-      } catch (e) {
-        showComposerNotice(e.message);
-      }
-    },
-    [chatId]
-  );
+  const applyModel = React.useCallback(async (model) => {
+    if (!chatId) return;
+    try {
+      await KiRememberModel(chatId, model, { makeDefault: true });
+      if (chatIdRef.current !== chatId) return;
+      setModelMenuOpen(false);
+      setModelRevision(revision => revision + 1);
+    } catch (error) {
+      showComposerNotice(error.message);
+    }
+  }, [chatId, showComposerNotice]);
   const startNewChat = React.useCallback(
     (e) => {
       setNewTaskDialog(null);
@@ -1245,14 +1163,12 @@ function SidePanel() {
         })
         .then(([t]) =>
           activateChat(t?.id, {
-            adopt: true,
             forceNew: true,
             targetSession: e,
           })
         )
         .catch(() =>
           activateChat(undefined, {
-            adopt: true,
             forceNew: true,
             targetSession: e,
           })
@@ -1405,7 +1321,7 @@ function SidePanel() {
   const groupForMessage = React.useCallback(async (e) => {
     const t = chatIdRef.current;
     const n = activeTabRef.current;
-    if (!t || n == null || lookupChat(t)?.groupId != null) return;
+    if (!t || n == null || groupedChats.current.has(t)) return;
     let r;
     try {
       r = await chrome.tabs.get(n);
@@ -1415,7 +1331,7 @@ function SidePanel() {
     if (!isGroupablePage(r?.url)) return;
     const i = await ensureTabGroup(n, t);
     if (i == null) return;
-    rememberTabGroup(t, i);
+    groupedChats.current.add(t);
     const a = (await historyTitle(t)) ?? titleFromMessage(e);
     if (a) {
       updateGroupTitle(t, a);
@@ -1549,6 +1465,7 @@ function SidePanel() {
   const kiQuestion = running && kiPendingQuestion(timeline);
   const submitDraft = React.useCallback(
     (skipFailed = false, explicitQueue = false) => {
+      if (!hasChat) return;
       if (kiQuestion && !explicitQueue && !skipFailed && draft.trim()) {
         document.querySelector(".ki-question-options button:enabled")?.focus();
         return;
@@ -1668,6 +1585,7 @@ function SidePanel() {
       sendMessage(e, o, t);
     },
     [
+      hasChat,
       kiQuestion,
       draft,
       attachments,
@@ -2052,7 +1970,6 @@ function SidePanel() {
   const approvalOptions = approvalModes(language);
   const suggestions = suggestedPrompts(language);
   const activeApproval = approvalOptions.find((e) => e.mode === approvalMode) ?? approvalOptions[0];
-  const hasChat = chatId !== null;
   const canExport = !running && canExportTimeline(timeline);
   const recordingControl = recorderAvailability(supportedPage, discoveryReady, models.length);
   const { pinState, dismissPin } = usePinHint(chatId);
@@ -2478,7 +2395,7 @@ function SidePanel() {
   const chooseThinking = (e) => {
     if (selectedModel) {
       closeModelMenu();
-      saveThinking(selectedModel.modelId, e.effort);
+      modelSettings.setThinking(selectedModel.modelId, e.effort);
     }
   };
   const kiSetupLabel =
@@ -2543,7 +2460,7 @@ function SidePanel() {
           lang: language,
           effortFor: kiEffortFor,
           onEffort: (e, t) => {
-            saveThinking(e.modelId, t.effort);
+            modelSettings.setThinking(e.modelId, t.effort);
           },
           footer: jsxs(Fragment, {
             children: [

@@ -1,166 +1,47 @@
+const {
+  activeSessionIds, readTabSession, findChatForTab, replaceSessionTab, clearChatTabs,
+  bindTab, removeTabBinding, tabChat, boundTabs, removeClosedTabGroupBindings,
+  groupForChat, groupChat, forgetGroup, ensureTabGroup, updateGroupTitle, groupedTabs,
+} = createChatTabs(chrome, Be);
+
+const activeSessions = new Map();
+function registerChat(chatId, groupId) {
+  const session = activeSessions.get(chatId);
+  if (session && (groupId == null || groupId === session.groupId)) return session;
+  const sessionName = chatId.startsWith("chat-") ? chatId : "chat-" + chatId;
+  const next = { ...session, conversationId: chatId, sessionName, groupId };
+  activeSessions.set(chatId, next);
+  return next;
+}
 function Tt(e) {
-  return Xe.get(e);
+  return activeSessions.get(e);
 }
 function Et(e, t) {
-  let n = Xe.get(e);
+  let n = activeSessions.get(e);
   n &&
-    Xe.set(e, {
+    activeSessions.set(e, {
       ...n,
       primaryTabId: t,
     });
 }
 function Dt(e) {
-  let t = Xe.get(e);
+  let t = activeSessions.get(e);
   if (!t || t.primaryTabId == null) return;
   let { primaryTabId: n, ...r } = t;
-  Xe.set(e, r);
+  activeSessions.set(e, r);
 }
 function Ot(e, t) {
   kiWorkspaceParents.set(e, kiWorkspaceOwner(t));
-  let n = Xe.get(t);
+  let n = activeSessions.get(t);
   if (!n) throw Error(`bindConversationToParent: parent conversation ${t} has no binding`);
   let r = {
     conversationId: e,
     sessionName: n.sessionName,
   };
-  return (Xe.set(e, r), r);
+  return (activeSessions.set(e, r), r);
 }
 function kt(e) {
-  (Xe.delete(e), kiWorkspaceParents.delete(e), kiContextTurns.delete(e));
-}
-var At = {
-    twitter: `blue`,
-    xhs: `red`,
-    zhihu: `blue`,
-    worldquant: `purple`,
-  },
-  jt = [`green`, `yellow`, `cyan`, `orange`, `pink`, `grey`],
-  Mt = new Map(),
-  Nt = new Map(),
-  Pt = 0,
-  Ft = !1;
-function It() {
-  Ft ||
-    ((Ft = !0),
-    chrome.tabGroups.onRemoved.addListener((e) => {
-      for (let [t, n] of Mt)
-        if (n === e.id) {
-          Mt.delete(t);
-          break;
-        }
-      rt(e.id);
-    }));
-}
-async function Lt(e) {
-  try {
-    let t = await Rt(e);
-    return t == null
-      ? []
-      : (
-          await chrome.tabs.query({
-            groupId: t,
-          })
-        )
-          .map((e) => e.id)
-          .filter((e) => e != null);
-  } catch {
-    return [];
-  }
-}
-async function Rt(e) {
-  let t = Mt.get(e);
-  if (t != null)
-    try {
-      return (await chrome.tabGroups.get(t), nt(t, e), t);
-    } catch {
-      Mt.delete(e);
-    }
-  let n = await at(e);
-  if (n != null)
-    try {
-      let t = await chrome.tabGroups.get(n);
-      return (t.title && Nt.set(e, t.title), Mt.set(e, n), n);
-    } catch {
-      await rt(n);
-    }
-  let r = await chrome.tabGroups.query({
-      title: vt(e),
-    }),
-    i = r[0]?.id;
-  return i == null ? null : (Mt.set(e, i), nt(i, e, r[0]?.title), i);
-}
-async function zt(e, t, n) {
-  for (let r = 0; r < 3; r += 1) {
-    try {
-      let r = await Ut(e, t, n);
-      if ((await chrome.tabs.get(e)).groupId === r) return r;
-    } catch {}
-    await new Promise((e) => setTimeout(e, 60));
-  }
-  return (console.warn(`[tab-group] tab ${e} could not be grouped into session "${t}" after retries`), null);
-}
-function Bt(e) {
-  return e?.trim() || void 0;
-}
-async function Vt(e, t, n) {
-  let r = Bt(n);
-  if (!r) {
-    await nt(e, t);
-    return;
-  }
-  (Nt.set(t, r),
-    await chrome.tabGroups.update(e, {
-      title: r,
-    }),
-    await nt(e, t, r));
-}
-async function Ht(e, t) {
-  let n = Bt(t);
-  if (!n) return !1;
-  Nt.set(e, n);
-  let r = await Rt(e);
-  if (r == null) return !1;
-  try {
-    return (
-      await chrome.tabGroups.update(r, {
-        title: n,
-      }),
-      await nt(r, e, n),
-      !0
-    );
-  } catch {
-    return !1;
-  }
-}
-async function Ut(e, t, n) {
-  let r = await Rt(t);
-  if (r != null)
-    return (
-      await chrome.tabs.group({
-        tabIds: e,
-        groupId: r,
-      }),
-      await Vt(r, t, n),
-      r
-    );
-  let i = vt(t),
-    a = Bt(n);
-  a && Nt.set(t, a);
-  let o = a ?? Nt.get(t) ?? i,
-    s = await chrome.tabs.group({
-      tabIds: e,
-    }),
-    c = At[t] ?? jt[Pt++ % jt.length];
-  return (
-    await chrome.tabGroups.update(s, {
-      title: o,
-      color: c,
-      collapsed: !1,
-    }),
-    Mt.set(t, s),
-    await nt(s, t, o),
-    s
-  );
+  (activeSessions.delete(e), kiWorkspaceParents.delete(e), kiContextTurns.delete(e));
 }
 function Wt(e) {
   return /no current window/i.test(String(e));
@@ -230,14 +111,14 @@ var Kt = class {
     if (!o) {
       n = await Gt(t, !1);
       je(n.id);
-      i && (await zt(n.id, i, a));
+      i && (await ensureTabGroup(n.id, i, a));
       await T(n.id);
       return fresh(n.id);
     }
     if (((n = o), n.url?.startsWith(`chrome://`) || n.url?.startsWith(`edge://`))) {
       n = await Gt(t, !1);
       je(n.id);
-      i && (await zt(n.id, i, a));
+      i && (await ensureTabGroup(n.id, i, a));
       await T(n.id);
       return fresh(n.id);
     }

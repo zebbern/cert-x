@@ -149,7 +149,7 @@ var mC = {
   code: ({ className: e, children: t }) =>
     e
       ? typeof t == "string"
-        ? jsx(Fh, {
+        ? jsx(HighlightedCode, {
             className: e,
             text: t,
           })

@@ -1,8 +1,7 @@
 // Keyboard checks with two synthetic catalogs and no model calls.
 const assert = require("node:assert/strict");
-const path = require("node:path");
 const { chromium } = require("../../playwright-module.cjs");
-const root = path.resolve(__dirname, "../../..");
+const root = require("./extension-root.cjs");
 
 async function check(context) {
   const worker = context.serviceWorkers()[0] || await context.waitForEvent("serviceworker");
@@ -127,6 +126,8 @@ async function check(context) {
   assert.match(await list.locator(".is-hi").getAttribute("aria-label"), /Birch/);
   await duplicates.last().click();
   await search.waitFor({ state: "hidden" });
+  // A click is committed as soon as the picker closes, even on an immediate reload.
+  assert.deepEqual(await current(), { ...saved, connectionId: "two" });
   await page.reload();
   await open();
   assert.equal(await duplicates.last().getAttribute("aria-checked"), "true");

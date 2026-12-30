@@ -47,7 +47,7 @@ function KiRetryModel({ items, session, lang, models, current, connections, retr
   const [pending,setPending]=_.useState(false), [issue,report]=_.useState("");
   const notice=items.at(-1);
   if (!enabled || busy || !session || notice?.kind!=="notice" || notice.level!=="error" || notice.action!=="retry") return null;
-  const target=kiFallbackModel(models,current);
+  const target=fallbackModel(models,current);
   if (!target) return null;
   const zh=lang==="zh-CN", provider=connections.find(c=>c.id===target.connectionId)?.label;
   const label=[provider,target.modelId].filter(Boolean).join(" · ");

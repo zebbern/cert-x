@@ -1,7 +1,7 @@
 // The archive reads the same store and replays the same records as the live panel.
 const kiDocumentArchive = createChatArchive({
-  userId: () => WL(),
-  active: () => GL(),
+  userId: () => historyOwner(),
+  active: () => activeHistoryChats(),
   list: (userId, active) => chatHistory.list(userId, active),
   context: () => kiContextLoad(),
   pending: () => kiPendingHistory(),

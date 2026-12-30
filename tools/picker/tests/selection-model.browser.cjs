@@ -5,12 +5,16 @@ const { chromium } = require("../../playwright-module.cjs");
 const root = require("./extension-root.cjs");
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), "cert-x-selection-"));
 const calls = [];
+const resume=Promise.withResolvers();
 const server = http.createServer(async (req, res) => {
   if (req.url === "/page") {
     res.setHeader("Content-Type", "text/html");
     return res.end("<p>Text for the selection menu</p>");
   }
   if (req.url.endsWith("/models")) {
+    if (req.url === "/blocked/v1/models") {
+      await resume.promise;
+    }
     res.setHeader("Content-Type", "application/json");
     return res.end(JSON.stringify({ data: [{ id: req.url.startsWith("/legacy/") ? "k2d8" : "reader" }] }));
   }
@@ -60,6 +64,8 @@ async function main() {
       assert.equal(call.url, "/" + provider + "/v1/chat/completions");
       assert.equal(call.model, model);
       assert.ok(JSON.stringify(call.messages).includes(text));
+      assert.doesNotMatch(JSON.stringify(call.messages),/<browser_environment>/);
+      assert.equal(call.tools?.length ?? 0,0);
       if (provider==="preferred" && mode==="explain") {
         const result=await worker.evaluate(async tabId=>{
           const [frame]=await chrome.scripting.executeScript({target:{tabId},func:async()=>{
@@ -80,16 +86,7 @@ async function main() {
       }
     }
     assert.equal(calls.length, 3);
-    // Run a second page with no provider. Read this extension's isolated
-    // selection UI, then click its visible action via the normal page.
-    await worker.evaluate(() => chrome.storage.local.set({
-      sidepanel_language:"en", sidepanel_connections:[], sidepanel_catalog_cache:{},
-    }));
-    await page.reload();
-    await worker.evaluate(tabId=>chrome.tabs.sendMessage(tabId, {
-      type:"SELECTION_MENU_OPEN_CARD", mode:"explain",text:"Stay on this page.",
-    }),tabId);
-    const button=await worker.evaluate(async tabId=>{
+    const setupAction=()=> worker.evaluate(async tabId=>{
       const [frame]=await chrome.scripting.executeScript({target:{tabId},func:async()=>{
         const until=Date.now()+5000;
         while(Date.now()<until) {
@@ -106,16 +103,53 @@ async function main() {
       }});
       return frame.result;
     },tabId);
-    assert.equal(calls.length,3,"a missing model must not submit the selection");
+    // Reusing an ID when editing a connection must not redirect an in-flight selection.
+    const setProvider = revision => worker.evaluate(([origin,revision]) => chrome.storage.local.set({
+      sidepanel_language:"en",
+      sidepanel_last_model_v2:{connectionId:"preferred",modelId:"reader"},
+      sidepanel_connections:[{id:"preferred",label:"Reader",apiKey:"",presetId:"local",
+        catalogRevision:revision,host:origin+"/"+revision+"/v1"}],
+    }), [origin,revision]);
+    await setProvider("blocked");
+    await page.reload();
+    const requested=browser.waitForEvent("request", req=>req.url()===origin+"/blocked/v1/models");
+    await worker.evaluate(tabId=>chrome.tabs.sendMessage(tabId, {
+      type:"SELECTION_MENU_OPEN_CARD",mode:"explain",text:"Never redirect this selection",
+    }),tabId);
+    await requested;
+    await setProvider("replacement");
+    resume.resolve();
+    const changed=await setupAction();
+    assert.equal(calls.length,3,"no selected text may go to the replacement connection");
+    assert.equal(changed?.label,"Set up models");
+    const retry=browser.waitForEvent("request",req=>req.url()===origin+"/replacement/v1/chat/completions");
+    await worker.evaluate(tabId=>chrome.tabs.sendMessage(tabId, {
+      type:"SELECTION_MENU_OPEN_CARD",mode:"explain",text:"New request for the replacement",
+    }),tabId);
+    await (await retry).response();
+    assert.equal(calls.length,4);
+    assert.match(JSON.stringify(calls.at(-1).messages),/New request for the replacement/);
+    assert.doesNotMatch(JSON.stringify(calls.at(-1).messages),/Never redirect/);
+    // Run a second page with no provider. Read this extension's isolated
+    // selection UI, then click its visible action via the normal page.
+    await worker.evaluate(() => chrome.storage.local.set({
+      sidepanel_language:"en", sidepanel_connections:[], sidepanel_catalog_cache:{},
+    }));
+    await page.reload();
+    await worker.evaluate(tabId=>chrome.tabs.sendMessage(tabId, {
+      type:"SELECTION_MENU_OPEN_CARD", mode:"explain",text:"Stay on this page.",
+    }),tabId);
+    const button=await setupAction();
+    assert.equal(calls.length,4,"a missing model must not submit the selection");
     assert.equal(button?.label,"Set up models");
     const settings=browser.waitForEvent("page",{timeout:10000});
     await page.mouse.click(button.x,button.y);
     const next=await settings;
     await next.waitForURL(/\/providers\/providers\.html\?section=models/);
     await next.locator("#models-panel").waitFor();
-    assert.equal(calls.length,3);
-    console.log("Selection model passed: Explain, Translate, explicit K2 choice and local setup when missing.");
-  } finally { await browser.close(); }
+    assert.equal(calls.length,4);
+    console.log("Selection model passed: Explain, Translate, explicit K2 choice, provider edits during discovery and local setup when missing.");
+  } finally { resume.resolve(); await browser.close(); }
 }
 main().catch(error => { console.error(error); process.exitCode = 1; }).finally(async () => {
   await new Promise(resolve => server.close(resolve));

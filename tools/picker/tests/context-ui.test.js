@@ -1,3 +1,4 @@
+const {createModelSettings} = require("../../../providers/model-settings.mjs");
 const test = require("node:test"), assert = require("node:assert/strict"), fs = require("node:fs"), path = require("node:path"), vm = require("node:vm");
 function settingsScope() {
   const scope = vm.createContext({});
@@ -59,11 +60,14 @@ test("a missing selection default never falls through to another provider or mod
   let preferred = { connectionId: "gone", modelId: "reader" };
   const other = { connectionId: "other", modelId: "reader" };
   const scope = vm.createContext({
-    Vl: async () => preferred, fu: async () => [{ id: "other" }, { id: "chosen" }],
-    mu: async () => [other], cu: model => model,
-    vl: async () => ({ models: [{ modelId: "old" }] }),
-    uu: async connection => { assert.equal(connection.id, "chosen"); return [{ modelId: "different" }]; },
-    yl: async () => {},
+    modelSettings: {
+      preferred:async()=>preferred,
+      cached:async()=>({models:[{modelId:"old"}]}),
+      store:async()=>{},
+    },
+    readConnections: async () => [{ id: "other" }, { id: "chosen" }],
+    chatModelCatalog: async () => ({models:[other]}), modelSelection: model => model,
+    discoverModels: async connection => { assert.equal(connection.id, "chosen"); return [{ modelId: "different" }]; },
   });
   vm.runInContext(fs.readFileSync(path.join(__dirname, "../src/ki-selection-model.js"), "utf8"), scope);
   assert.equal(await scope.kiSelectionModel(), null);
@@ -75,10 +79,12 @@ test("a missing selection default never falls through to another provider or mod
 test("model inheritance uses app default instead of stale per-chat automatic pins", async () => {
   let preference = null;
   const scope = vm.createContext({ chrome: { runtime: { sendMessage: async () => ({ ok: true, result: { model: preference } }) } },
-    AA: async () => ({ connectionId: "mock", modelId: "current-default" }), VA: async () => ({}), Aj: () => undefined, Mj: async model => model,
-    Hj: () => { throw Error("Must not consult stale session pins when inheriting."); } });
+    modelSettings:createModelSettings({local:{get:async key=>{
+      assert.notEqual(key,"sidepanel_session_models","stale automatic pins cannot override the default");
+      return {sidepanel_last_model_v2:{connectionId:"mock",modelId:"current-default"}};
+    }}}) });
   vm.runInContext(fs.readFileSync(path.join(__dirname, "../src/ki-context-ui.js"), "utf8"), scope);
-  const models = [{ connectionId: "mock", modelId: "old-chat-model" }, { connectionId: "mock", modelId: "current-default" }];
+  const models = [{ connectionId: "mock", modelId: "old-chat-model", route:"messages" }, { connectionId: "mock", modelId: "current-default", route:"messages" }];
   assert.equal((await scope.KiResolveChatModel("chat", models)).model.modelId, "current-default");
   preference = { connectionId: "mock", modelId: "old-chat-model" };
   assert.equal((await scope.KiResolveChatModel("chat", models)).model.modelId, "old-chat-model");
@@ -87,12 +93,12 @@ test("model inheritance uses app default instead of stale per-chat automatic pin
   assert.equal(missing.model, null, "Missing explicit/preferred models must not silently fall back");
   assert.equal(missing.missing, preference);
   preference = null;
-  scope.AA = async () => ({ connectionId: "removed", modelId: "current-default" });
+  scope.modelSettings.preferred = async () => ({ connectionId: "removed", modelId: "current-default" });
   const otherProvider = await scope.KiResolveChatModel("chat", models);
   assert.equal(otherProvider.model, null, "A model ID alone cannot identify the saved default");
   assert.equal(otherProvider.missing.connectionId, "removed");
-  scope.AA = async () => null;
-  assert.equal((await scope.KiResolveChatModel("chat", models)).model, models[0], "An unset preference can use the first model");
+  scope.modelSettings.preferred = async () => null;
+  assert.deepEqual((await scope.KiResolveChatModel("chat", models)).model, models[0], "An unset preference can use the first model");
 });
 test("workspace chats survive history retention without evicting unrelated user history", async () => {
   const { retentionCandidates } = await import("../../../background/chat/history.mjs");

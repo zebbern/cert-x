@@ -1,10 +1,11 @@
+const {createModelSettings}=require("../../../providers/model-settings.mjs");
 const test=require("node:test"), assert=require("node:assert/strict");
 const fs=require("node:fs"), path=require("node:path"), vm=require("node:vm");
 const {createModelDiscovery, sameConnection, removeObsoleteProvider, discoverModels, readConnections} = require("../../../providers/model-directory.mjs");
 function fixture(overrides={}) {
   return createModelDiscovery({
     read: async c=>[{modelId:c.id}], store:async()=>{}, cached:async()=>null,
-    classify:e=>e, report:async()=>{}, ...overrides
+    classify:e=>e, ...overrides
   });
 }
 const tick=()=>new Promise(r=>setImmediate(r));
@@ -29,7 +30,7 @@ test("install cleanup cannot overwrite a newly saved first provider with an obso
   assert.equal(writes,1);
 });
 test("a pending refresh immediately drops removed and reconfigured connections",()=>{
-  const env=vm.createContext({kiSameConnection:sameConnection});
+  const env=vm.createContext({sameConnection});
   vm.runInContext(fs.readFileSync(path.resolve(__dirname,"../src/ki-context-ui.js"),"utf8"),env);
   const previous={connections:[a,b,{id:"third"}],models:[{connectionId:"first"},{connectionId:"second"},{connectionId:"third"}]};
   const pending=env.kiRefreshingModels(previous,[{...b},{...a,host:"changed"}]);
@@ -40,7 +41,7 @@ test("a pending refresh immediately drops removed and reconfigured connections",
 test("a slower previous configuration cannot overwrite the current model catalog",async()=>{
   const gate=Promise.withResolvers(),saved=[];
   const catalog=fixture({read:c=>c.host==="before"?gate.promise:[{modelId:"current"}],
-    store:async(id,models)=>{saved.push(models[0].modelId);}});
+    store:async(connection,models)=>{saved.push(models[0].modelId);}});
   const first=catalog([{...a,host:"before"}]);
   await catalog([{...a,host:"after"}]);
   gate.resolve([{modelId:"previous"}]);await first;
@@ -73,7 +74,7 @@ test("duplicate lookups share in-flight discovery but a changed connection or a 
 test("one failed provider cannot suppress another and cache fallback stays limited to transient errors",async()=>{
   const cached=[];
   const catalog=fixture({read:async c=>{if(c!==b)throw {kind:c.kind,status:401};return [{modelId:"ok"}];},
-    cached:async id=>{cached.push(id);return {models:[{modelId:"cache"}]};}});
+    cached:async connection=>{cached.push(connection.id);return {models:[{modelId:"cache"}]};}});
   const result=await catalog([{...a,kind:"auth"},{id:"down",kind:"network"},b]);
   assert.deepEqual(cached,["down"]);
   assert.deepEqual(Array.from(result.models,m=>m.modelId),["cache","ok"]);
@@ -93,22 +94,21 @@ test("an explicit provider skips unrelated discovery and an unset preference can
 });
 
 test("the turn uses the picker's preference, including after an explicit choice was cleared",async()=>{
-  const first={modelId:"book",connectionId:"one"},second={modelId:"book",connectionId:"two"};
+  const first={modelId:"book",connectionId:"one",route:"messages"},second={...first,connectionId:"two"};
   let preference=null, fallback=null;
   const reads=[];
   const env=vm.createContext({URL,chrome:{runtime:{onMessage:{addListener(){}}}},
-    pu:async options=>{reads.push(options);return {models:[first,second],failures:[]};},
-    Vl:async()=>fallback,cu:model=>model,ou:()=>null,iu:async()=>({}),
-    gu:async()=>({selection:second}) // legacy pin after choosing Use default model
+    chatModelCatalog:async options=>{reads.push(options);return {models:[first,second],failures:[]};},
+    modelSettings:createModelSettings({local:{get:async()=>({sidepanel_last_model_v2:fallback})}}),
   });
   vm.runInContext(fs.readFileSync(path.resolve(__dirname,"../src/ki-context.js"),"utf8"),env);
   env.kiContextPrepare=async()=>({model:preference});
-  const choose=async()=> (await env.kiSelectTurnModel("club")).choice.selection;
-  assert.equal(await choose(),first);
+  const choose=async()=> (await env.kiSelectTurnModel("club")).selection;
+  assert.deepEqual(await choose(),first);
   fallback=second;
-  assert.equal(await choose(),second);
+  assert.deepEqual(await choose(),second);
   preference=first;
-  assert.equal(await choose(),first);
+  assert.deepEqual(await choose(),first);
   preference={connectionId:"one",modelId:"missing"};
   await assert.rejects(choose,/unavailable/);
   assert.deepEqual(reads.map(r=>r.connectionId),[undefined,"two","one","one"]);

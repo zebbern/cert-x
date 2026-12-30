@@ -66,6 +66,7 @@ async function main() {
     await send('MODEL-404 say hi');
     await panel.getByText('HELLO-OK').first().waitFor({ timeout: 60000 });
     await idle();
+    await live.filter({hasText:'Response complete'}).waitFor({state:'attached'});
     assert.equal(await live.textContent(), 'Response complete');
     assert.deepEqual(await panel.evaluate(() => window.replyStates), ['Responding…', 'Response complete']);
     gone = true;
@@ -77,6 +78,7 @@ async function main() {
     notice = await panel.locator('.wb-notice-error .wb-notice-text').first().innerText();
     console.log('notice   ', JSON.stringify(notice));
     const afterTurn = requested.length;
+    await live.filter({hasText:'Failed'}).waitFor({state:'attached'});
     assert.equal(await live.textContent(), 'Failed');
     const retryWith = panel.getByRole('button',{name:/Retry with Mock .*mock\/other/});
     await retryWith.waitFor({timeout:10000});
@@ -112,6 +114,8 @@ async function main() {
     assert.deepEqual((await worker.evaluate(() => chrome.storage.local.get('sidepanel_last_model_v2'))).sidepanel_last_model_v2,SAVED);
     assert.equal(await panel.locator('.ki-chat-limit').count(),0, 'successful response without rate metadata clears the old limit');
     assert.deepEqual(pageErrors, [], 'no page errors');
+    const stored=await worker.evaluate(()=>chrome.storage.local.get("diag:failures"));
+    assert.equal(Object.hasOwn(stored,"diag:failures"),false,"provider failure bodies must not be retained in a diagnostics log");
     console.log('MODEL-404-PASS');
   } catch (error) {
     console.error('MODEL-404-FAIL', error.message);

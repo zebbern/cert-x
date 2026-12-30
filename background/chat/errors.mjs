@@ -3,7 +3,6 @@ import {
 } from "../models/errors.mjs";
 
 export const ErrorCode = Object.freeze({
-  AUTH_LOGIN_REQUIRED: "auth.login_required",
   CONTEXT_OVERFLOW: "context.overflow",
   LOOP_MAX_STEPS_EXCEEDED: "loop.max_steps_exceeded",
   PROVIDER_API_ERROR: "provider.api_error",
@@ -31,11 +30,7 @@ export class ChatError extends Error {
 }
 
 export class TurnSetupError extends Error {
-  constructor(failure) {
-    super(failure);
-    this.name = "TurnSetupError";
-    this.failure = failure;
-  }
+  name = "TurnSetupError";
 }
 
 export function providerMessage(body) {

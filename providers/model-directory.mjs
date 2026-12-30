@@ -1,4 +1,5 @@
-import { presetById, baseHost, modelsUrl, normalizeDiscoveredModels, parseModelIds } from "./providers-catalog.js";
+import { presetById, baseHost, modelsUrl, normalizeDiscoveredModels, parseModelIds } from "./providers-catalog.mjs";
+import { sameValue } from "./storage.mjs";
 
 const key = "sidepanel_connections";
 
@@ -32,6 +33,7 @@ export async function readConnections(local = chrome.storage.local) {
       id:row.id,
       label:typeof row.label === "string" && row.label || preset.label,
       presetId:preset.id,
+      ...(typeof row.catalogRevision==="string" ? {catalogRevision:row.catalogRevision} : {}),
       ...(host && typeof host === "string" && host !== preset.defaultHost ? {hostOverride:host} : {}),
       apiKey:row.apiKey,
       ...(ids.length ? {modelIds:ids} : {}),
@@ -85,12 +87,12 @@ export async function discoverModels(connection, request = fetch) {
 }
 
 export function sameConnection(left, right) {
-  return left?.id===right.id && JSON.stringify(left)===JSON.stringify(right);
+  return sameValue(left, right);
 }
 
 // Shared by the model picker and worker. A request is reusable only while
 // running and only for the exact same connection configuration.
-export function createModelDiscovery({read=discoverModels, store, cached, classify:describe=classify, report}) {
+export function createModelDiscovery({read=discoverModels, store, cached, classify:describe=classify}) {
   const pending=new Map();
   async function lookup(connection,entry) {
     const {id,label,presetId}=connection;
@@ -99,20 +101,18 @@ export function createModelDiscovery({read=discoverModels, store, cached, classi
       rows=await read(connection);
       // A cache write should never turn a successful response into an
       // unavailable provider. A replaced lookup must not overwrite its cache.
-      if (pending.get(id)===entry) await store(id,rows).catch(()=>{});
+      if (pending.get(id)===entry) await store(connection,rows).catch(()=>{});
     } catch (error) {
       const {kind,status,requestId}=describe(error,label);
       const failure={connectionId:id,label,presetId,kind,status,requestId};
       if (kind==="network" || kind==="server") {
-        const saved=await cached(id).catch(()=>null);
-        if (saved) {
-          rows=saved.models;
-          await report({source:"discovery",cls:"discovery",presetId,status,requestId}).catch(()=>{});
-        }
+        const saved=await cached(connection).catch(()=>null);
+        if (saved) rows=saved.models;
       }
       if (!rows) return {models:[],failures:[failure]};
     }
-    return {models:rows.map(model=>({...model,connectionId:id})),failures:[]};
+    const {catalogRevision} = connection;
+    return {models:rows.map(model=>({...model,connectionId:id,...(catalogRevision && {catalogRevision})})),failures:[]};
   }
   function fetchOne(connection) {
     const prior=pending.get(connection.id);

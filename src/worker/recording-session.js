@@ -63,17 +63,12 @@ function BD(e, t, n) {
         }
         let t = await readRecordingState();
         if (!t || t.modelDegraded) return;
-        let n = await Cu();
-        n.allow ||
-          (recordProviderFailure({
-            source: `recording`,
-            cls: n.reason === `no-key` ? `no-api-key` : `auth`,
-            bodyExcerpt: `enrichment model-gap: gate denied (${n.reason})`,
-          }),
+        if (!(await Cu()).allow) {
           await MD(async () => {
-            let e = await readRecordingState();
-            e && !e.modelDegraded && (await Mo(Vo(e)));
-          }));
+            const current = await readRecordingState();
+            if (current && !current.modelDegraded) await Mo(Vo(current));
+          });
+        }
       })
       .catch(() => {})
       .finally(() => {
@@ -153,7 +148,7 @@ async function ZD(e, t) {
     };
   let r = t;
   if (n.groupId == null || n.groupId === AD) {
-    ((r ||= xt()), await zt(e, r));
+    ((r ||= createChatId()), await ensureTabGroup(e, r));
     try {
       n = await chrome.tabs.get(e);
     } catch {
@@ -162,8 +157,8 @@ async function ZD(e, t) {
       };
     }
   } else {
-    let t = await readTabBinding(e);
-    t ? (r = t.sessionName) : (r ||= xt());
+    let t = await readTabSession(e);
+    t ? (r = t.sessionName) : (r ||= createChatId());
   }
   return n.groupId == null || n.groupId === AD
     ? {
@@ -234,7 +229,7 @@ function rO(e) {
   MD(async () => {
     let n = await readRecordingState();
     if (!n || n.status !== `recording` || e.windowId !== n.scope.windowId || Io(n, t) !== void 0) return;
-    (await ut(t, n.sessionName), await zt(t, n.sessionName));
+    (await bindTab(t, n.sessionName), await ensureTabGroup(t, n.sessionName));
     let { session: r } = Ro(n, t, e.openerTabId);
     await Mo(r);
   });

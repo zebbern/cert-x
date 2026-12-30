@@ -2,7 +2,7 @@
 const assert = require("node:assert/strict");
 const fs = require("node:fs"), path = require("node:path");
 const { chromium } = require("../../playwright-module.cjs");
-const root = path.resolve(__dirname, "../../..");
+const root = require("./extension-root.cjs");
 const read = name => fs.readFileSync(path.join(root, name), "utf8");
 
 async function checkPanel(ctx) {
@@ -129,6 +129,21 @@ async function checkPanel(ctx) {
       return box && box.left >= 0 && box.right <= innerWidth && box.top >= 0 && box.bottom <= innerHeight && box.height > 0;
     }));
   }
+  // Chrome can report no active tab while a window is opening. In that
+  // state the worker cannot subscribe to a chat, but settings still work.
+  await page.addInitScript(() => {
+    const query = chrome.tabs.query.bind(chrome.tabs);
+    chrome.tabs.query = (options, ...args) => options.active && options.currentWindow
+      ? Promise.resolve([]) : query(options, ...args);
+  });
+  await page.reload();
+  const settings = page.locator(".wb-topnav-settings > button");
+  await settings.click({ timeout: 5000 });
+  await copy.waitFor();
+  await page.locator(".wb-settings-back").click();
+  assert.equal(await composer.getAttribute("aria-disabled"), "true");
+  assert.equal(await composer.evaluate(el => el.isContentEditable), false);
+  assert.ok(await page.locator(".wb-send").isDisabled());
   assert.deepEqual(errors, []);
   console.log("Panel setup, media, build ID, provider recovery and keyboard search passed at four widths/zoom levels.");
 }

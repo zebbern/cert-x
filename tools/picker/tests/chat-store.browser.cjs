@@ -44,9 +44,15 @@ test("a v1 chat can be resumed, renamed, backed up and deleted without damaging 
     const {createHistory}=await import("/background/chat/history.mjs");
     const removed=[];
     const history=createHistory({
-      removeWriting:id=>removed.push(id),titleFor:text=>text,
+      removeWriting:id=>removed.push(id),
       retentionState:async()=>({chats:{},pending:{},writing:new Set()}),
     });
+    for(const [id,text] of [["book","Find the book club on Reddit"],["summary","请帮我做这个页面的摘要"],["link","https://example.org/"]]) {
+      await transcripts.begin(id,"new");
+      await history.recordPrompt(id,text,"reader",11);
+      await history.recordPrompt(id,"A follow-up","reader",12);
+    }
+    const titles=(await history.list("reader",new Set())).filter(row=>["book","summary","link"].includes(row.chatId));
     const old=await transcripts.read("first");
     const data=await transcripts.readAttachment("first","doc");
     const resumed=await transcripts.begin("first","new");
@@ -63,10 +69,13 @@ test("a v1 chat can be resumed, renamed, backed up and deleted without damaging 
     await history.recover("reader",new Set());
     await history.archive("other-owner","reader",new Set());
     const otherData=await transcripts.readAttachment("other-owner","doc");
-    return {otherData,old,data,resumed,updated,more,removed,removedBlob,copy,
+    return {titles,otherData,old,data,resumed,updated,more,removed,removedBlob,copy,
       missing:await transcripts.read("first"),gone:await transcripts.readAttachment("first","doc"),
       sibling:await transcripts.read("next"),siblingData:await transcripts.readAttachment("next","doc"),
       otherUser:await history.list("other",new Set())};
+  });
+  assert.deepEqual(Object.fromEntries(result.titles.map(row=>[row.chatId,row.title])),{
+    book:"Book Club",summary:"页面总结",link:"https://example.org/",
   });
   assert.deepEqual(result.old,[{type:"turn.prompt",text:"Book club",time:10}]);
   assert.equal(result.data,"old content");

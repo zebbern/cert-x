@@ -41,8 +41,8 @@ async function Su(e, t = bu) {
 function Cu(e = bu) {
   return Su(
     {
-      loadConnections: fu,
-      discover: pu,
+      loadConnections: readConnections,
+      discover: chatModelCatalog,
     },
     e
   );

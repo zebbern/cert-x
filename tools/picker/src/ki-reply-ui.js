@@ -37,7 +37,7 @@ function KiCodeBlock({ children }) {
   const { className, children: source } = children?.props || {};
   const [highlight, setHighlight] = (0, _.useState)(false);
   const dense = (0, _.useMemo)(() =>
-    typeof source === "string" && Ch(/language-(\S+)/.exec(className)?.[1]) && kiDenseCode(source), [className, source]);
+    typeof source === "string" && syntaxLanguage(/language-(\S+)/.exec(className)?.[1]) && kiDenseCode(source), [className, source]);
   const block = (0, A.jsxs)("div", { className: "wb-rt-codewrap", children: [
     (0, A.jsx)(KiOverflow, { code: true, lang, children: dense && !highlight
       ? (0, A.jsx)("code", { children: source.replace(/\n$/, "") }) : children }),

@@ -8,7 +8,27 @@ const { chromium } = require("../../playwright-module.cjs");
 const root = require("./extension-root.cjs"), temp = fs.mkdtempSync(path.join(os.tmpdir(), 'cert-x-record-arm-'));
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
-const server = http.createServer((req, res) => {
+const summaries = [];
+const server = http.createServer(async (req, res) => {
+  if (req.url.endsWith('/chat/completions')) {
+    let raw = '';
+    for await (const chunk of req) raw += chunk;
+    if (!raw) return res.writeHead(400).end();
+    const {model,tools}=JSON.parse(raw);
+    const summary=tools?.some(tool=>tool.function.name==='emit_skill');
+    if(summary) summaries.push({path:req.url,model});
+    const delta = summary ? {tool_calls:[{
+      type:'function',index:0,id:'description',function:{
+        name:'emit_skill',arguments:JSON.stringify({
+          name:'Library button',description:'Open the library view',prompt:'Open the library view',
+          inputs:[],steps:[{description:'Select go'}],notes:'',
+        })
+      }
+    }]} : {content:'<description>Select go</description>'};
+    const event=JSON.stringify({model,choices:[{index:0,delta,finish_reason:summary?'tool_calls':'stop'}]});
+    res.writeHead(200,{'content-type':'text/event-stream'});
+    return res.end('data: '+event+'\n\ndata: [DONE]\n\n');
+  }
   if (req.url.endsWith('/models')) { res.setHeader('Content-Type', 'application/json'); return res.end(JSON.stringify({ data: [{ id: 'mock/record', name: 'Record', context_length: 128000 }] })); }
   res.setHeader('Content-Type', 'text/html'); res.end('<title>record</title><button>go</button>');
 });
@@ -32,6 +52,18 @@ async function main() {
     const ext = await browser.newPage(); await ext.goto('chrome-extension://' + new URL(worker.url()).host + '/pages/sidepanel.html?tabId=' + tabId);
     let started; for (let i = 0; i < 10 && !started?.ok; i++) { started = await ext.evaluate(id => chrome.runtime.sendMessage({ type: 'START_RECORDING', tabId: id }), tabId); if (!started?.ok) await sleep(500); }
     assert.equal(started?.ok, true, 'recording starts: ' + JSON.stringify(started));
+    async function waitForStored(key, ready) {
+      // A screenshot, provider response and committed review can arrive in
+      // separate events. Allow 15s for the local fixture, never a fixed sleep.
+      const deadline = Date.now()+15000;
+      while(Date.now()<deadline){
+        const value=await worker.evaluate(async name=>(await chrome.storage.session.get(name))[name],key);
+        if(ready(value)) return value;
+        await sleep(50);
+      }
+      throw Error("Timed out waiting for "+key);
+    }
+    const waitForClick = () => waitForStored("recording_session",s=>s?.steps.some(step=>step.type==="click"));
     const status = () => worker.evaluate(() => chrome.storage.session.get('recording_session').then(v => v.recording_session?.status));
     // What record.js asks when a page in the tab loads, from that tab's isolated world.
     const query = id => worker.evaluate(t => chrome.scripting.executeScript({ target: { tabId: t }, world: 'ISOLATED', func: () => Promise.race([chrome.runtime.sendMessage({ type: 'RECORD_QUERY' }), new Promise(r => setTimeout(() => r('no answer in 3 s'), 3000))]) }).then(([r]) => r.result), id);
@@ -40,14 +72,7 @@ async function main() {
     assert.deepEqual(await query(tabId), { armed: true }, 'a recorded tab is armed when it asks');
     await recorded.bringToFront();
     await recorded.getByRole("button",{name:"go"}).click();
-    await ext.waitForFunction(async()=>{
-      const {recording_session:session}=await chrome.storage.session.get("recording_session");
-      return session?.steps.some(step=>step.type==="click");
-    },null,{timeout:10000});
-    const clicks=await worker.evaluate(async()=>{
-      const {recording_session:session}=await chrome.storage.session.get("recording_session");
-      return session.steps.filter(step=>step.type==="click");
-    });
+    const clicks=(await waitForClick()).steps.filter(step=>step.type==="click");
     assert.equal(clicks.length,1,"one click must reach the worker exactly once");
     assert.match(JSON.stringify(clicks[0]),/\bgo\b/,"the recorded click identifies the visible button");
     // A tab opened next to the recorded one joins its tab group, so the recording adopts it.
@@ -67,7 +92,32 @@ async function main() {
     assert.equal(await status(), 'recording', 'coming back to the recorded tab resumes it');
     assert.deepEqual(await query(tabId), { armed: true }, 'and arms it again');
     await ext.evaluate(() => chrome.runtime.sendMessage({ type: 'CANCEL_RECORDING' }));
-    console.log(JSON.stringify({ recordArm: 'pass', failures: [] }));
+    assert.equal(await status(),undefined);
+    // A local provider can be configured without an API key. The recording
+    // review must use the same profile preference as a regular message.
+    const gate=await ext.evaluate(async ({origin,id})=>{
+      const {sidepanel_connections,ki_contexts:state} =
+        await chrome.storage.local.get(['sidepanel_connections','ki_contexts']);
+      const modelId='mock/record';
+      await chrome.storage.local.set({
+        sidepanel_connections:[...sidepanel_connections,{id:'local',label:'Text',apiKey:'',presetId:'local',host:origin+'/local/v1'}],
+        sidepanel_last_model_v2:{connectionId:'mock',modelId},
+        ki_contexts:{...state,profiles:{...state?.profiles,default:{
+          ...state?.profiles?.default,name:'Default',model:{connectionId:'local',modelId}
+        }}}
+      });
+      return chrome.runtime.sendMessage({type:'START_RECORDING',tabId:id});
+    },{origin,id:tabId});
+    assert.equal(gate.ok,true,JSON.stringify(gate));
+    await recorded.bringToFront();
+    await recorded.getByRole('button',{name:'go'}).click();
+    await waitForClick();
+    const stopped=await ext.evaluate(()=>chrome.runtime.sendMessage({type:'STOP_RECORDING'}));
+    assert.equal(stopped.ok,true);
+    const review=await waitForStored('recording_review',draft=>draft?.status==='ready');
+    assert.deepEqual(summaries,[{path:'/local/v1/chat/completions',model:'mock/record'}]);
+    assert.equal(review.prompt,'Open the library view');
+    console.log('Recording, cancellation, tab changes and profile-selected keyless review passed.');
   } catch (error) {
     const state = await browser?.serviceWorkers()[0]?.evaluate(async () => ({ session: (await chrome.storage.session.get('recording_session')).recording_session, tabs: (await chrome.tabs.query({})).map(t => ({ id: t.id, url: t.url, active: t.active, windowId: t.windowId, groupId: t.groupId })) })).catch(e => e.message);
     console.log(JSON.stringify({ recordArm: 'fail', failures: [error.message], state: { status: state?.session?.status, scope: state?.session?.scope, tabs: state?.session?.tabs, all: state?.tabs } }));

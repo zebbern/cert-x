@@ -3,8 +3,8 @@ const fs = require("node:fs"), http = require("node:http"), os = require("node:o
 const { chromium } = require("../../playwright-module.cjs");
 const root = require("./extension-root.cjs");
 const errors = [];
-const requests = [];
-let responseText, answers = 0;
+const requests = [], endpoints = [];
+let response, answers = 0;
 
 // Only the local synthetic text catalog and its canned replies are used.
 const server = http.createServer(async (req, res) => {
@@ -12,21 +12,25 @@ const server = http.createServer(async (req, res) => {
   res.setHeader("Access-Control-Allow-Headers", "*");
   if (req.method === "OPTIONS") return res.end();
   res.setHeader("Content-Type", "application/json");
-  if (req.url.endsWith("/models")) return res.end(JSON.stringify({ data: [{ id: "example/text", name: "Text" }] }));
+  if (req.url.endsWith("/models")) {
+    const name = req.url.startsWith("/reader/") ? "Preferred Text" : "Text";
+    return res.end(JSON.stringify({data: [{id: "example/text", name}]}));
+  }
   if (!req.url.endsWith("/chat/completions")) return res.writeHead(404).end();
   const chunks = [];
   for await (const part of req) chunks.push(part);
   const body = JSON.parse(Buffer.concat(chunks).toString());
   requests.push(body);
+  endpoints.push(req.url);
   const { model, stream } = body;
-  const message = { role: "assistant", content: responseText };
+  const message = typeof response === "function" ? await response(body,requests.length) : { role: "assistant", content: response };
   answers++;
   if (!stream) return res.end(JSON.stringify({ id: "demo", model, choices: [{ index: 0, message, finish_reason: "stop" }] }));
   const event = (delta, finish_reason) => "data: " + JSON.stringify({
     id: "demo", model, object: "chat.completion.chunk", choices: [{ index: 0, delta, finish_reason }],
   }) + "\n\n";
   res.writeHead(200, { "Content-Type": "text/event-stream" });
-  res.end(event(message, null) + event({}, "stop") + "data: [DONE]\n\n");
+  res.end(event(message, null) + event({}, message.tool_calls ? "tool_calls" : "stop") + "data: [DONE]\n\n");
 });
 
 async function openPanel(profile, restart, use) {
@@ -47,7 +51,7 @@ async function openPanel(profile, restart, use) {
     await page.goto(origin + "/pages/sidepanel.html");
     await page.locator(".wb-model-name").filter({ hasText: "Text" }).waitFor();
     await page.locator(".ki-profile-control select:enabled").waitFor();
-    await use(page, answer => { responseText = answer; }, requests);
+    await use(page, answer => { response = answer; }, requests, endpoints);
   } finally { await context.close(); }
 }
 

@@ -274,9 +274,6 @@ function KP(e, t) {
   ].join(`
 `);
 }
-new Intl.Segmenter(undefined, {
-  granularity: "grapheme",
-});
 function skillContent(e) {
   const t = e.recipe
     ? [

@@ -46,7 +46,7 @@ function startExtension() {
   chrome.tabs.onReplaced.addListener((added, removed) => void replaceSessionTab(removed, added));
   chrome.tabs.onUpdated.addListener(async (tabId, change) => {
     if (change.groupId == null) return;
-    const session = await readTabBinding(tabId);
+    const session = await readTabSession(tabId);
     if (session?.bindingPersisted) await removeTabBinding(tabId);
   });
 

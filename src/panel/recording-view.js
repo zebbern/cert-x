@@ -419,7 +419,7 @@ function RecordingDialog({
         }
         await pP(t);
       } catch (e) {
-        console.warn("[webbridge] agent-skill mirror sync on detail edit failed:", e);
+        console.warn("[cert-x] agent-skill mirror sync on detail edit failed:", e);
       }
       s?.();
     },

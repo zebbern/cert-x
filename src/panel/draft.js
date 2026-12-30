@@ -114,7 +114,7 @@ async function readPanelView(e) {
 }
 async function savePanelView(e, t) {
   try {
-    await ne("session", RM(e), {
+    await updateStorage("session", RM(e), {
       merge: () => t,
       confirm: () => true,
     });

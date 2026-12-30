@@ -70,7 +70,7 @@ Once a subagent is running, leave that scope to it: do not redo its searches or 
         properties: {
           url: {
             type: `string`,
-            description: `Absolute URL to load, e.g. "https://zebbern.com".`,
+            description: `Absolute URL to load, e.g. "https://example.org".`,
           },
           newTab: {
             type: `boolean`,
@@ -765,4 +765,3 @@ for (let e of [
       description: `Optional. When true, wait briefly for the page to react, then append a fresh accessibility snapshot (page_snapshot) to the result — saves a separate snapshot call after the action. The new @refs replace all earlier ones. Defaults to false.`,
     });
 }
-(It(), h());

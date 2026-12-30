@@ -2,13 +2,11 @@ const test = require("node:test"), assert=require("node:assert/strict");
 const fs=require("node:fs"), path=require("node:path"), vm=require("node:vm");
 function load(extra={}) {
   const env=vm.createContext({URL,Date,Headers, ...extra});
-  for(const name of ["ki-chat-helpers","ki-prompt-store"]) {
-    vm.runInContext(fs.readFileSync(path.join(__dirname,"../src/"+name+".js"),"utf8"),env);
-  }
+  vm.runInContext(fs.readFileSync(path.join(__dirname,"../src/ki-prompt-store.js"),"utf8"),env);
   return env;
 }
 test("reported provider windows preserve reset time without guessing missing limits",()=>{
-  const {kiRateSnapshot:read}=load(), now=Date.parse("2026-01-01T00:00Z");
+  const {rateSnapshot:read}=require("../../../background/models/usage.mjs"), now=Date.parse("2026-01-01T00:00Z");
   const window=read(new Headers({"x-ratelimit-remaining-requests":"0","x-ratelimit-limit-requests":"200","x-ratelimit-reset-requests":"1m10s"}),200,now);
   assert.equal(window.rows[0].remaining,0);
   assert.equal(window.rows[0].limit,200);
@@ -30,16 +28,17 @@ test("scheduled writing follows the next local occurrence with no catch-up loop"
   assert.throws(()=>next({frequency:"weekly",time:"11:00",weekday:7},now));
 });
 test("model retry preferences and contact-free shortcuts stay separate",()=>{
-  const {kiFallbackModel,kiMenuReference}=load();
+  const {fallbackModel}=require("../../../providers/model-settings.mjs");
+  const {menuReference}=require("../../../pages/panel/mentions.mjs");
   const current={modelId:"a",connectionId:"p"};
   const same={modelId:"b",connectionId:"p"},other={modelId:"a",connectionId:"q"};
-  assert.equal(kiFallbackModel([other,current,same],current),same);
-  assert.equal(kiFallbackModel([other,current],current),other);
-  assert.equal(kiFallbackModel([current],current),undefined);
-  assert.equal(kiMenuReference({linkUrl:"https://example.org/a",selectionText:"Read now"}),"Read now\nhttps://example.org/a");
-  assert.equal(kiMenuReference({linkUrl:"javascript:example()"}),"");
-  assert.equal(kiMenuReference({selectionText:"a passage"}),"a passage");
-  assert.equal(kiMenuReference({editable:true}),"");
+  assert.equal(fallbackModel([other,current,same],current),same);
+  assert.equal(fallbackModel([other,current],current),other);
+  assert.equal(fallbackModel([current],current),undefined);
+  assert.equal(menuReference({linkUrl:"https://example.org/a",selectionText:"Read now"}),"Read now\nhttps://example.org/a");
+  assert.equal(menuReference({linkUrl:"javascript:example()"}),"");
+  assert.equal(menuReference({selectionText:"a passage"}),"a passage");
+  assert.equal(menuReference({editable:true}),"");
 });
 
 test("a late scheduled reply cannot overwrite a newer prompt or revive a deleted one", async()=>{

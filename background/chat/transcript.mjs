@@ -80,232 +80,137 @@ function isEmptyOutput(content) {
   return content.every((e) => e.type === "text" && e.text.trim().length === 0);
 }
 function projectMessages(messages, options) {
-  let n = normalizeMessages(messages, options?.onAnomaly);
-  if (options?.dedupeDuplicateToolCalls === true) {
-    n = removeDuplicates(n, options.onAnomaly);
+  let result = normalizeMessages(messages);
+  if (options?.dedupeDuplicateToolCalls) result = removeDuplicates(result);
+  result = pairToolResults(result, options?.synthesizeMissing);
+  if (options?.mergeConsecutiveAssistants) result = mergeAssistants(result);
+  if (options?.dropOrphanResults) result = removeOrphans(result);
+  if (options?.dropLeadingNonUser) {
+    const first = result.findIndex(message => message.role === "user");
+    return first < 0 ? [] : result.slice(first);
   }
-  n = pairToolResults(n, options);
-  if (options?.mergeConsecutiveAssistants === true) {
-    n = mergeAssistants(n, options.onAnomaly);
-  }
-  if (options?.dropOrphanResults === true) {
-    n = removeOrphans(n, options.onAnomaly);
-  }
-  if (options?.dropLeadingNonUser === true) {
-    n = dropBeforeUser(n, options.onAnomaly);
-  }
-  return n;
+  return result;
 }
-const missingResult =
-  "Tool result is not available in the current context. Do not assume the tool completed successfully.";
-function pairToolResults(messages, options) {
-  let n = messages.length - 1;
-  for (; n >= 0 && messages[n]?.role === "tool";) --n;
-  let r = [];
-  let i = new Set();
-  for (let a = 0; a < messages.length; a++) {
-    if (i.has(a)) continue;
-    let o = messages[a];
-    if (o.role !== "assistant" || o.toolCalls.length === 0) {
-      r.push(o);
+
+function pairToolResults(messages, synthesizeMissing) {
+  const lastTurn = messages.findLastIndex(message => message.role !== "tool");
+  const paired = new Set();
+  const result = [];
+  for (const [index,message] of messages.entries()) {
+    if (paired.has(index)) continue;
+    result.push(message);
+    if (message.role !== "assistant" || !message.toolCalls.length) continue;
+
+    // A restored transcript may contain a user message between a call and
+    // its receipt. Keep each batch together, preserving arrival order.
+    const pending = new Set(message.toolCalls.map(call => call.id));
+    for (let i = index + 1; i < messages.length && pending.size; i++) {
+      const receipt = messages[i];
+      if (paired.has(i) || receipt.role !== "tool" || receipt.toolCallId === undefined) continue;
+      if (pending.delete(receipt.toolCallId)) {
+        result.push(receipt);
+        paired.add(i);
+      }
+    }
+    // An unfinished last turn may still receive results. Strict replay
+    // and compaction require a complete exchange even at that boundary.
+    if (index < lastTurn || synthesizeMissing) {
+      for (const id of pending) result.push(missingToolResult(id));
+    }
+  }
+  return result;
+}
+
+function removeDuplicates(messages) {
+  const calls = new Set(), receipts = new Set(), result = [];
+  for (const message of messages) {
+    if (message.role === "assistant" && message.toolCalls.length) {
+      const toolCalls = message.toolCalls.filter(call => {
+        if (calls.has(call.id)) return false;
+        calls.add(call.id);
+        return true;
+      });
+      if (toolCalls.length || message.content.length) result.push({...message,toolCalls});
       continue;
     }
-    r.push(o);
-    let s = new Set(o.toolCalls.map((e) => e.id));
-    let c = false;
-    for (let n = a + 1; n < messages.length && s.size > 0; n++) {
-      if (i.has(n)) continue;
-      let a = messages[n];
-      let o = a.toolCallId;
-      if (a.role === "tool" && o !== undefined && s.has(o)) {
-        {
-          r.push(a);
-          i.add(n);
-          s.delete(o);
-          if (c) {
-            options?.onAnomaly?.({
-              kind: "tool_result_reordered",
-              toolCallId: o,
-            });
-          }
-        }
-      } else {
-        c = true;
-      }
+    if (message.role === "tool" && message.toolCallId !== undefined) {
+      if (receipts.has(message.toolCallId)) continue;
+      receipts.add(message.toolCallId);
     }
-    let l = a < n;
-    if (options?.synthesizeMissing === true || l)
-      for (let e of s) {
-        r.push(missingToolResult(e));
-        options?.onAnomaly?.({
-          kind: "tool_result_synthesized",
-          toolCallId: e,
-          trailing: !l,
-        });
-      }
+    result.push(message);
   }
-  return r;
+  return result;
 }
-function removeDuplicates(messages, onAnomaly) {
-  let n = new Set();
-  let r = new Set();
-  let i = [];
-  for (let a of messages) {
-    if (a.role === "assistant" && a.toolCalls.length > 0) {
-      let e = a.toolCalls.filter((e) =>
-        n.has(e.id)
-          ? (onAnomaly?.({
-              kind: "duplicate_tool_call_dropped",
-              toolCallId: e.id,
-            }),
-            false)
-          : (n.add(e.id), true)
-      );
-      if (e.length === a.toolCalls.length) {
-        i.push(a);
-      } else {
-        if (e.length > 0 || a.content.length > 0) {
-          i.push({
-            ...a,
-            toolCalls: e,
-          });
-        }
-      }
-      continue;
-    }
-    if (a.role === "tool" && a.toolCallId !== undefined) {
-      if (r.has(a.toolCallId)) {
-        onAnomaly?.({
-          kind: "duplicate_tool_result_dropped",
-          toolCallId: a.toolCallId,
-        });
-        continue;
-      }
-      r.add(a.toolCallId);
-    }
-    i.push(a);
+
+function removeOrphans(messages) {
+  const calls = new Set();
+  for (const message of messages) {
+    if (message.role === "assistant") for (const call of message.toolCalls) calls.add(call.id);
   }
-  return i;
-}
-function removeOrphans(messages, onAnomaly) {
-  let n = new Set();
-  for (let t of messages) if (t.role === "assistant") for (let e of t.toolCalls) n.add(e.id);
-  return messages.filter((e) =>
-    e.role !== "tool" || e.toolCallId === undefined || n.has(e.toolCallId)
-      ? true
-      : (onAnomaly?.({
-          kind: "orphan_tool_result_dropped",
-          toolCallId: e.toolCallId,
-        }),
-        false)
+  return messages.filter(message =>
+    message.role !== "tool" || message.toolCallId === undefined || calls.has(message.toolCallId)
   );
 }
-function mergeAssistants(messages, onAnomaly) {
-  let n = [];
-  for (let r of messages) {
-    let e = n.at(-1);
-    if (e !== undefined && e.role === "assistant" && r.role === "assistant") {
-      n[n.length - 1] = {
-        ...e,
-        content: [...e.content, ...r.content],
-        toolCalls: [...e.toolCalls, ...r.toolCalls],
+
+function mergeAssistants(messages) {
+  const result = [];
+  for (const message of messages) {
+    const previous = result.at(-1);
+    if (previous?.role === "assistant" && message.role === "assistant") {
+      result[result.length - 1] = {
+        ...previous,
+        content: [...previous.content, ...message.content],
+        toolCalls: [...previous.toolCalls, ...message.toolCalls],
       };
-      onAnomaly?.({
-        kind: "consecutive_assistants_merged",
-      });
-      continue;
+    } else {
+      result.push(message);
     }
-    n.push(r);
   }
-  return n;
+  return result;
 }
-function dropBeforeUser(messages, onAnomaly) {
-  let n = 0;
-  for (; n < messages.length && messages[n].role !== "user";) {
-    onAnomaly?.({
-      kind: "leading_non_user_dropped",
-      role: messages[n].role,
-    });
-    n += 1;
-  }
-  return n === 0 ? [...messages] : messages.slice(n);
-}
+
 function missingToolResult(toolCallId) {
   return {
     role: "tool",
-    content: [
-      {
-        type: "text",
-        text: missingResult,
-      },
-    ],
+    content: [{
+      type: "text",
+      text: "Tool result is not available in the current context. Do not assume the tool completed successfully.",
+    }],
     toolCalls: [],
-    toolCallId: toolCallId,
+    toolCallId,
   };
 }
-function normalizeMessages(messages, onAnomaly) {
-  let n = [];
-  for (let r of messages) {
-    let e = normalizeMessage(r, onAnomaly);
-    if (e === null) continue;
-    let i = n.at(-1);
-    if (isUserInput(e) && i !== undefined && isUserInput(i)) {
-      n[n.length - 1] = mergeUserMessages(i, e);
-      continue;
+
+function normalizeMessages(messages) {
+  const result = [];
+  for (const row of messages) {
+    const message = normalizeMessage(row);
+    if (!message) continue;
+    const previous = result.at(-1);
+    if (previous && isUserInput(previous) && isUserInput(message)) {
+      result[result.length - 1] = mergeUserMessages(previous, message);
+    } else {
+      result.push(message);
     }
-    n.push(e);
   }
-  return n.map(copyMessage);
+  return result.map(copyMessage);
 }
-function normalizeMessage(message, onAnomaly) {
+
+function normalizeMessage(message) {
   if (message.partial === true) return null;
-  let n =
-    message.role === "tool"
-      ? {
-          ...message,
-          content: toolResultWithNote({
-            output: message.content,
-            note: message.note,
-            isError: message.isError,
-          }),
-        }
-      : message;
-  let r;
-  for (let [e, i] of n.content.entries()) {
-    if (i.type === "text" && i.text.trim().length === 0) {
-      r ??= n.content.slice(0, e);
-      if (i.text.length > 0) {
-        onAnomaly?.({
-          kind: "whitespace_text_dropped",
-          role: n.role,
-        });
-      }
-      continue;
-    }
-    r?.push(i);
-  }
-  let i =
-    r === undefined
-      ? n
-      : {
-          ...n,
-          content: r,
-        };
-  if (i.role === "tool" && i.content.length === 0)
+  const parts = message.role === "tool"
+    ? toolResultWithNote({ output: message.content, note: message.note, isError: message.isError })
+    : message.content;
+  const content = parts.filter(part => part.type !== "text" || part.text.trim().length > 0);
+  if (message.role === "tool" && !content.length) {
     throw new ChatError(
       ErrorCode.REQUEST_INVALID,
       "Tool result message content cannot be empty after removing empty text blocks.",
-      {
-        details: {
-          toolCallId: i.toolCallId,
-        },
-      }
+      { details: { toolCallId: message.toolCallId } }
     );
-  return i.tools !== undefined && i.tools.length > 0
-    ? i
-    : i.content.length === 0 && i.toolCalls.length === 0
-      ? null
-      : i;
+  }
+  if (!message.tools?.length && !content.length && !message.toolCalls.length) return null;
+  return {...message,content};
 }
 function isUserInput(message) {
   return message.role === "user" && message.origin?.kind === "user";
@@ -403,9 +308,6 @@ class Transcript {
   }
   get history() {
     return this._history;
-  }
-  get tokenCount() {
-    return this._tokenCount;
   }
   get tokenCountWithPending() {
     let e = this._history.slice(this.tokenCountCoveredMessageCount);
@@ -633,12 +535,9 @@ class Transcript {
     });
   }
   flushDeferredMessagesIfToolExchangeClosed() {
-    if (!(this.pendingToolResultIds.size > 0 || this.deferredMessages.length === 0)) {
-      {
-        this.pushHistory(...this.deferredMessages);
-        this.deferredMessages = [];
-      }
-    }
+    if (this.hasOpenToolExchange() || !this.deferredMessages.length) return;
+    this.pushHistory(...this.deferredMessages);
+    this.deferredMessages = [];
   }
   hasOpenToolExchange() {
     return this.pendingToolResultIds.size > 0;

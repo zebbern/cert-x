@@ -1,8 +1,8 @@
 async function getOrCreateChatForTab(tabId) {
-  const t = await Ct(tabId).catch(() => null);
+  const t = await findChatForTab(tabId).catch(() => null);
   if (t) return t.sessionName;
-  const n = xt();
-  await ut(tabId, n);
+  const n = createChatId();
+  await bindTab(tabId, n);
   return n;
 }
 async function prepareSelectionChat(tabId) {
@@ -19,9 +19,9 @@ async function prepareSelectionChat(tabId) {
       session: t,
       fresh: true,
     };
-  const r = xt();
-  await ut(tabId, r);
-  if (await readTabBinding(tabId)) {
+  const r = createChatId();
+  await bindTab(tabId, r);
+  if (await readTabSession(tabId)) {
     await chrome.tabs.ungroup(tabId).catch(() => {});
   }
   return {
@@ -217,17 +217,15 @@ function chatForPort(port) {
   return null;
 }
 async function onTabGroupRemoved(group) {
-  const t = (await ot(group.id)) ?? yt(group.title);
-  if (t) {
-    await discardLiveChat(t);
-    await rt(group.id);
-  }
+  const chatId = (await groupChat(group.id)) ?? chatFromGroupTitle(group.title);
+  await forgetGroup(group.id);
+  if (chatId) await discardLiveChat(chatId);
 }
 async function onTabRemoved(tabId) {
-  const t = await ft(tabId);
+  const t = await tabChat(tabId);
   if (t) {
     await removeTabBinding(tabId);
-    (await at(t)) ?? (await discardLiveChat(t), await sweepOrphanChats());
+    (await groupForChat(t)) ?? (await discardLiveChat(t), await sweepOrphanChats());
   }
 }
 async function discardLiveChat(chatId, { archive: t = true } = {}) {
@@ -267,8 +265,8 @@ async function discardLiveChat(chatId, { archive: t = true } = {}) {
   await CO(chatId);
   await TO(chatId);
   await gO(chatId);
-  await forgetChatModel(chatId);
-  await mt(chatId);
+  await modelSettings.forget(chatId);
+  await clearChatTabs(chatId);
   kt(chatId);
   if (t) {
     archiveClosedChat(chatId);

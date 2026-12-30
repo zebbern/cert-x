@@ -9,7 +9,7 @@ async function runConversationLoop(e) {
   const kiView = (e.profile ?? "main") === "main" ? new Map() : null;
   let t = e.skills ?? createSkillRegistry(await readSavedSkills()),
     n = new Transcript(e.initialMessages),
-    r = (e) => wN(TN(e)),
+    r = (e) => omitOlderScreenshots(omitOlderSnapshots(e)),
     i = () => r(n.messages),
     a = AM({
       appendTranscriptRecord: async (e) => {
@@ -32,24 +32,6 @@ async function runConversationLoop(e) {
       let t = o;
       ((o = null), !isContentFilterFailure(e) && a(t));
     },
-    l =
-      e.injectors === void 0
-        ? null
-        : new bN(
-            e.injectors({
-              context: {
-                get history() {
-                  return n.history;
-                },
-                appendSystemReminder: (t, r) => {
-                  let i = n.history.length;
-                  n.appendSystemReminder(t, r);
-                  let a = n.history[i];
-                  a !== void 0 && e.onContextMessage?.(a);
-                },
-              },
-            })
-          ),
     u = (n) =>
       isTextOnlyProfile(e.turnProfile)
         ? []
@@ -86,9 +68,9 @@ async function runConversationLoop(e) {
       onCompaction: e.onCompaction,
     });
   try {
-    await l?.inject();
+    if (e.includeBrowserContext) await appendBrowserContext(e.conversationId, n, e.onContextMessage);
   } catch (e) {
-    console.warn(`[agent-loop] turn-start injection failed`, e);
+    console.warn(`[cert-x] Could not add browser context`, e);
   }
   const m = crypto.randomUUID();
   for (;;)

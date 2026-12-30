@@ -1,6 +1,5 @@
 function initializeBrowserEvents() {
-  (It(),
-    h(),
+  (listenForPageDialogs(),
     O(new Kt()),
     O(new Xt()),
     O(new cn()),

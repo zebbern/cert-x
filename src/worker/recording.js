@@ -1,15 +1,3 @@
-function lD(e, t) {
-  recordProviderFailure({
-    source: `recording`,
-    cls: e.failureCls ?? `unexpected`,
-    ...(e.failureStatus === void 0
-      ? {}
-      : {
-          status: e.failureStatus,
-        }),
-    bodyExcerpt: t,
-  });
-}
 async function uD(e, t) {
   let n = ju();
   try {
@@ -25,13 +13,10 @@ async function dD(e, t) {
       description: _d(t.prompt),
     },
     r = await cD(e);
-  if (!r.draft && r.failure === `analysis-failed` && r.usedImages) {
-    lD(r, `summary multimodal attempt failed; auto-retrying text-only`);
-    let t = await cD(e, {
-      forceTextOnly: !0,
-    });
-    (t.draft || (lD(t, `summary text-only auto-retry failed`), (t.failure = `analysis-failed`)), (r = t));
-  } else !r.draft && r.failure === `analysis-failed` && lD(r, `summary text-only attempt failed`);
+  if (!r.draft && r.failure === "analysis-failed" && r.usedImages) {
+    r = await cD(e, {forceTextOnly:true});
+    if (!r.draft) r.failure = "analysis-failed";
+  }
   let { draft: i, failure: a } = r;
   if (i) {
     let t = gd(i, YE(e.steps), qE(e.steps));
@@ -52,27 +37,20 @@ async function dD(e, t) {
   let o = $E(await readRecordingReview(), e.sessionName, n);
   o && (await saveRecordingReview(o));
 }
-async function fD(e, t) {
+async function recordingModel(chatId, prompt) {
   try {
-    let r = await chooseChatModel(e, await mu());
-    return r ? await pD(r, t) : null;
+    // A recording can be open beside a running turn. Read its preference
+    // without replacing the live turn's context.
+    const {selection} = await kiModelForContext(await kiContextResolve(chatId));
+    if (!selection) return null;
+    const {llm} = await connectChatModel(selection, prompt);
+    return llm;
   } catch {
+    // A recording can still be saved and edited without a model summary.
     return null;
   }
 }
-async function pD(e, t) {
-  let i = (await fu()).find((t) => t.id === e.connectionId);
-  if (!i) return null;
-  return i.apiKey
-    ? createChatModel({
-        route: e.route,
-        baseUrl: Dc(i, e.route),
-        apiKey: i.apiKey,
-        model: e.modelId,
-        systemPrompt: t,
-      }).llm
-    : null;
-}
+
 async function mD(e) {
   let t = await readRecordingReview();
   return !t || t.session === e.session
@@ -190,25 +168,15 @@ async function xD(e, t, n, r) {
     a = r.prompt,
     o = r.notes ?? ``,
     s = r.description ?? ``,
-    c = await fD(e, Wu);
+    c = await recordingModel(e, Wu);
   if (c) {
     let e = new AbortController(),
-      r = setTimeout(() => e.abort(), KE);
+      r = setTimeout(() => e.abort(), recordingSummaryTimeoutMs);
     try {
       let r = await Ju(t, c, e.signal, n);
       (r.name.trim() && (i = r.name), (a = r.task), (o = r.notes), (s = r.description.trim() || _d(a)));
-    } catch (e) {
-      let t = classifyFailure(e);
-      recordProviderFailure({
-        source: `recording`,
-        cls: t.cls,
-        ...(t.status === void 0
-          ? {}
-          : {
-              status: t.status,
-            }),
-        bodyExcerpt: `agent-skill distill failed`,
-      });
+    } catch {
+      // Keep the editable draft when the provider cannot enrich it.
     } finally {
       clearTimeout(r);
     }
@@ -306,7 +274,7 @@ async function kD(e, t, n) {
     try {
       await ms(e, `${t.id}:marked`, `data:image/jpeg;base64,${i}`);
     } catch {}
-    let a = await fD(e, wD);
+    let a = await recordingModel(e, wD);
     if (!a) return null;
     let o = a.capability;
     if (o && o.image_in === !1 && !Pu(o)) return null;

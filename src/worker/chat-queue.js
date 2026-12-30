@@ -86,7 +86,7 @@ async function getPanelChat(e) {
   let r = n.session ?? null;
   let i;
   if (!r) {
-    const e = await Ct(n.tabId).catch(() => null);
+    const e = await findChatForTab(n.tabId).catch(() => null);
     if (e) {
       r = e.sessionName;
       i = e.groupId;
@@ -95,7 +95,7 @@ async function getPanelChat(e) {
   if (!r) return null;
   const a = chatRun(r);
   await hydrateChat(a);
-  const o = wt(r, i);
+  const o = registerChat(r, i);
   if (!(
     o.primaryTabId != null &&
     (await chrome.tabs.get(o.primaryTabId).then(
@@ -145,38 +145,14 @@ async function submitMessage(run, text, attachments, modelText, reuse, mentioned
   }]);
 }
 
-async function selectedPresetId(chatId) {
-  try {
-    const t = await selectedChatModel(chatId);
-    return t ? (await fu()).find((e) => e.id === t.connectionId)?.presetId : undefined;
-  } catch {
-    return;
-  }
-}
 async function showNoModels(e, t, n) {
   const r = A();
-  const i = (await fu()).length > 0;
+  const i = (await readConnections()).length > 0;
   const a = {
     type: "notice",
     id: Z("n"),
     level: "error",
   };
-  for (let e of t)
-    recordProviderFailure({
-      source: "discovery",
-      cls: "discovery",
-      ...(e.status === undefined
-        ? {}
-        : {
-            status: e.status,
-          }),
-      ...(e.requestId === undefined
-        ? {}
-        : {
-            requestId: e.requestId,
-          }),
-      presetId: e.presetId,
-    });
   if (!i) {
     Q(e, {
       ...a,
@@ -235,9 +211,7 @@ async function startReply(e, t, n, r, i, a, o) {
     turnId: crypto.randomUUID(),
     sawToolResult: false,
     finish: "success",
-    failureClass: undefined,
     failure: undefined,
-    requestId: undefined,
   };
   try {
     const d = e.timeline;
@@ -264,27 +238,14 @@ async function startReply(e, t, n, r, i, a, o) {
       },
       reuse: i,
     });
-    const { choice: h, failures: m } = await kiSelectTurnModel(e.session);
-    const g = h?.selection ?? null;
-    if (!g) {
+    const {selection, failures} = await kiSelectTurnModel(e.session);
+    if (!selection) {
       u.finish = "failed";
-      u.failureClass = "no_model_selection";
-      await showNoModels(e, m, true);
+      await showNoModels(e, failures, true);
       return;
     }
-    if (h?.staleModelId !== undefined) {
-      Q(e, {
-        type: "notice",
-        id: Z("n"),
-        level: "warn",
-        text: k(A(), "bg.modelDelistedFallback", {
-          stale: h.staleModelId,
-          fallback: g.modelId,
-        }),
-      });
-    }
-    e.modelId = g.modelId;
-    updateContextTokens(e, e.contextTokens, g.maxContextTokens ?? 0);
+    e.modelId = selection.modelId;
+    updateContextTokens(e, e.contextTokens, selection.maxContextTokens ?? 0);
     const _ =
       r === undefined
         ? e.timeline
@@ -316,7 +277,7 @@ async function startReply(e, t, n, r, i, a, o) {
             signal: s.signal,
             conversationId: e.session,
             turnId: u.turnId,
-            selection: g,
+            selection,
             onEvent: (t) => {
               if (t.type === "tool.call") toolCallOwners.set(t.toolCallId, e.session);
               if (t.type === "tool.result") u.sawToolResult = true;
@@ -411,50 +372,17 @@ async function startReply(e, t, n, r, i, a, o) {
           variant: "status",
         });
       } else {
-        const n = (await fu()).find((e) => e.id === g.connectionId);
-        let r = classifyFailure(t, n?.presetId);
+        const n = (await readConnections()).find((e) => e.id === selection.connectionId);
+        let r = classifyFailure(t);
         if (r.cls === "filtered") {
           r = {
             ...r,
             hadToolResult: u.sawToolResult,
           };
         }
-        const i = failureNotice(
-          r,
-          n && {
-            label: n.label,
-            presetId: n.presetId,
-          }
-        );
-        const a = FE(t);
+        const i = failureNotice(r, n);
         u.finish = "failed";
-        u.failureClass = r.cls;
         u.failure = r;
-        u.requestId = a.requestId;
-        recordProviderFailure({
-          source: "turn",
-          cls: r.cls,
-          ...(r.status === undefined
-            ? {}
-            : {
-                status: r.status,
-              }),
-          ...(n?.presetId === undefined
-            ? {}
-            : {
-                presetId: n.presetId,
-              }),
-          ...(a.bodyExcerpt === undefined
-            ? {}
-            : {
-                bodyExcerpt: a.bodyExcerpt,
-              }),
-          ...(a.requestId === undefined
-            ? {}
-            : {
-                requestId: a.requestId,
-              }),
-        });
         Q(e, {
           type: "notice",
           id: Z("n"),
@@ -525,7 +453,7 @@ async function runRecordedWorkflow(e, t) {
       id: Z("n"),
       level: "error",
       text: k(A(), "bg.flowFailedReason", {
-        reason: failureReason(t, await selectedPresetId(e.session)),
+        reason: failureReason(t),
       }),
     });
     e.abort = null;

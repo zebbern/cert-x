@@ -32,7 +32,7 @@ async function retryChat(run) {
       run,
       "",
       [],
-      t.mentionedTabs?.length ? ik(rk(t.text), t.mentionedTabs) : undefined,
+      t.mentionedTabs?.length ? referenceText(withoutMentions(t.text), t.mentionedTabs) : undefined,
       true
     );
   }
@@ -86,13 +86,12 @@ async function requestCompaction(run, instruction) {
   run.abort = a;
   setChatRunning(run, true, "compact");
   try {
-    const { models: r, failures: o } = await pu();
-    const s = await chooseChatModel(run.session, r);
-    if (!s) {
-      await showNoModels(run, o, false);
+    const {selection, failures} = await kiSelectTurnModel(run.session);
+    if (!selection) {
+      await showNoModels(run, failures, false);
       return;
     }
-    run.modelId = s.modelId;
+    run.modelId = selection.modelId;
     Q(run, {
       type: "notice",
       id: Z("n"),
@@ -102,7 +101,7 @@ async function requestCompaction(run, instruction) {
     const l = await compactCurrentChat({
       messages: i,
       conversationId: run.session,
-      selection: s,
+      selection,
       instruction,
       signal: a.signal,
     });
@@ -132,35 +131,8 @@ async function requestCompaction(run, instruction) {
     let r;
     if (n) r = k(A(), "bg.compactCancelled");
     else {
-      const n = await selectedPresetId(run.session);
-      const i = classifyFailure(t, n);
-      const a = FE(t);
-      recordProviderFailure({
-        source: "compact",
-        cls: i.cls,
-        ...(i.status === undefined
-          ? {}
-          : {
-              status: i.status,
-            }),
-        ...(n === undefined
-          ? {}
-          : {
-              presetId: n,
-            }),
-        ...(a.bodyExcerpt === undefined
-          ? {}
-          : {
-              bodyExcerpt: a.bodyExcerpt,
-            }),
-        ...(a.requestId === undefined
-          ? {}
-          : {
-              requestId: a.requestId,
-            }),
-      });
       r = k(A(), "bg.compactFailed", {
-        message: failureReason(t, n),
+        message: failureReason(t),
       });
     }
     Q(run, {

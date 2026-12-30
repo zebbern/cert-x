@@ -38,7 +38,6 @@ import * as kiDocuments from "../pages/documents/attachments.mjs";
 import * as kiPdfReader from "../pages/documents/pdf.mjs";
 import { kiSettingsDirectory } from "../providers/settings-directory.js";
 import { o as interopDefault } from "./chunk-vqPEJQhX.js";
-import "./virtual-wxt-html-plugins-BIj0fXWt.js";
 import {
   a as loadPortals,
   i as loadReactDOM,
@@ -46,7 +45,7 @@ import {
   o as loadReact,
   t as loadJSX,
 } from "./globals-Ckd05O8u.js";
-import { t as preloadModules } from "./preload-helper-BQFdpyiu.js";
+import { syntaxLanguage, cachedTokens, highlightTokens } from "../pages/panel/highlighting.mjs";
 import {
   initializeLanguage,
   onLanguageChange,
@@ -67,6 +66,7 @@ import {
   saveZoom,
   observeAppearance,
 } from "../pages/panel/appearance.mjs";
+import { titleFromMessage } from "../background/chat/title.mjs";
 import {
   withoutMentions,
   mentionCount,
@@ -92,16 +92,15 @@ import {
   renderMath,
 } from "../pages/libraries/markup.mjs";
 import {
-  readConnections as Ij,
-  onConnectionsChange as CE,
+  readConnections,
+  onConnectionsChange,
   createModelDiscovery,
-  sameConnection as kiSameConnection,
+  sameConnection,
 } from "../providers/model-directory.mjs";
 import {
   createModelSettings,
-  modelSelection as Mj,
-  modelEffort as Aj,
   chooseEffort,
+  fallbackModel,
 } from "../providers/model-settings.mjs";
-import { updateStorage as ne, sameValue as O } from "../providers/storage.mjs";
-import { recordProviderFailure } from "../providers/diagnostics.mjs";
+import { createChatTabs, createChatId } from "../background/chat/tabs.mjs";
+import { updateStorage } from "../providers/storage.mjs";

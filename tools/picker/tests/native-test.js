@@ -383,13 +383,8 @@ async function main() {
   await localPage.waitForFunction(() => document.getElementById("native-access-status").textContent.startsWith("Off ·"));
   assert.equal((await sw.evaluate(() => chrome.storage.local.get("ki_native_settings"))).ki_native_settings.enabled, false);
   assert.deepEqual(errors, []);
-  // Existing modulepreload tags produce cross-world mismatch warnings, followed
-  // by unused-preload warnings once a test spans multiple turns. Modules load
-  // normally; fail on any other warning and report these existing ones.
-  const knownPreloadWarning = message => /^A preload for 'chrome-extension:\/\/[^']+' is found, but is not used because it is a cross-world extension resource mismatch\.$/.test(message)
-    || /^The resource chrome-extension:\/\/[^ ]+\/chunks\/[^ ]+\.js was preloaded using link preload but not used within a few seconds from the window's load event\. Please make sure it has an appropriate `as` value and it is preloaded intentionally\.$/.test(message);
-  assert.deepEqual(warnings.filter(message => !knownPreloadWarning(message)), []);
-  console.log(JSON.stringify({ passed: true, sameConversationEnable: true, fullAccessWithoutPrompts: true, approvalRestored: true, extensionId: id, viewport: [720, 420], steps: steps.length, existingPreloadWarnings: warnings.length, screenshot }));
+  assert.deepEqual(warnings, []);
+  console.log(JSON.stringify({ passed: true, sameConversationEnable: true, fullAccessWithoutPrompts: true, approvalRestored: true, extensionId: id, viewport: [720, 420], steps: steps.length, screenshot }));
 }
 main().catch(error => { console.error(error); process.exitCode = 1; }).finally(async () => {
   if (ctx?.serviceWorkers()[0]) {

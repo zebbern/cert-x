@@ -44,7 +44,7 @@ test("search delivers the first match while replay is pending, and disconnect sk
   const waiting=Promise.withResolvers(), resume=Promise.withResolvers();
   Object.assign(scope, {
     AbortController, chrome:{runtime:{id:"sample",getURL:path=>"chrome-extension://sample/"+path}},
-    WL:async()=>"local",GL:async()=>new Set(),kiPendingHistory:async()=>({deleted:{expiresAt:1000}}),
+    historyOwner:async()=>"local",activeHistoryChats:async()=>new Set(),kiPendingHistory:async()=>({deleted:{expiresAt:1000}}),
     Lk:async()=>["deleted","first","second","third"].map(chatId=>({chatId,title:"Club"})),
     AI:async id=>{
       reads.push(id);
@@ -104,7 +104,7 @@ test("restored document line bookmarks survive export, reload, archive search an
   let list=[live], backup, pending={book:{expiresAt:1000}};
   const scope = archive({
     chrome:{storage:{local:{getKeys:async()=>Object.keys(stored),get:async()=>structuredClone(stored)}}},
-    WL:async()=>"",GL:async()=>new Set(),Lk:async()=>list,kiContextLoad:async()=>({chats:{}}),
+    historyOwner:async()=>"",activeHistoryChats:async()=>new Set(),Lk:async()=>list,kiContextLoad:async()=>({chats:{}}),
     kiPendingHistory:async()=>pending,AI:async()=>backup?[{type:"cert-x.chats",chat:backup}]:[],
     rI:async()=>({items:chat.messages.map(({role,text})=>({kind:role,text}))}),
   });

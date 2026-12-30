@@ -5,8 +5,7 @@
 /assets/** text=auto eol=lf
 /background/** text=auto eol=lf
 /checkbox/** text=auto eol=lf
-/chunks/** text=auto eol=lf linguist-generated=true -diff
-/content-scripts/*.js text=auto eol=lf linguist-generated=true -diff
+/chunks/** text=auto eol=lf linguist-vendored=true -diff
 /icon/** text=auto eol=lf
 /media/** text=auto eol=lf
 /pages/** text=auto eol=lf

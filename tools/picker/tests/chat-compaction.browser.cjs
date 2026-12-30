@@ -14,7 +14,23 @@ async function send(page, text) {
 const idle = page => page.locator(".ki-profile-control select:enabled").waitFor();
 
 withProfile(async open => {
-  await open(false, async (page, respond, requests) => {
+  await open(false, async (page, respond, requests, endpoints) => {
+    // Both providers list the same model ID. The profile overrides the
+    // application default for chat, compaction and restored conversations.
+    await page.evaluate(async () => {
+      const {sidepanel_connections:[local],ki_contexts:state} =
+        await chrome.storage.local.get(["sidepanel_connections","ki_contexts"]);
+      const modelId = "example/text";
+      const reader = {...local,id:"reader",label:"Reader",host:new URL("/reader/v1",local.host).href};
+      await chrome.storage.local.set({
+        sidepanel_connections:[local,reader],
+        sidepanel_last_model_v2:{connectionId:local.id,modelId},
+        ki_contexts:{...state,profiles:{...state.profiles,default:{
+          ...state.profiles.default,name:"Default",model:{connectionId:reader.id,modelId},
+        }}},
+      });
+    });
+    await page.locator(".wb-model-name").filter({hasText:"Preferred Text"}).waitFor();
     respond(answer);
     await send(page, original);
     await page.getByText(answer,{exact:true}).waitFor();
@@ -27,15 +43,21 @@ withProfile(async open => {
     await page.getByText(/Context compacted \(about/).first().waitFor();
     await idle(page);
     assert.equal(requests.length,2);
+    const environment=requests[0].messages.filter(m=>m.role==="user" && m.content.includes("<browser_environment>"));
+    assert.equal(environment.length,1);
+    assert.match(environment[0].content,/Current tab: tabId=\d+/);
+    assert.deepEqual(endpoints,["/reader/v1/chat/completions","/reader/v1/chat/completions"]);
     const history = JSON.stringify(requests.at(-1).messages);
     assert.ok(history.includes(original));
     assert.ok(history.includes(answer));
     assert.match(history,/You are about to run out of context/);
   });
-  await open(true, async (page, respond, requests) => {
+  await open(true, async (page, respond, requests, endpoints) => {
     await page.getByRole("button",{name:"Chat history",exact:true}).click();
     await page.locator(".wb-history-open").first().click();
-    await page.getByText(original,{exact:true}).first().waitFor();
+    await page.locator(".wb-history-page").waitFor({state:"detached"});
+    await page.locator(".wb-msg-user").filter({hasText:original}).first().waitFor();
+    await page.locator(".wb-model-name").filter({hasText:"Preferred Text"}).waitFor();
     await idle(page);
     assert.equal(requests.length,2,"replay should not send another request");
     respond("Jane Austen.");
@@ -43,6 +65,7 @@ withProfile(async open => {
     await page.getByText("Jane Austen.",{exact:true}).first().waitFor();
     await idle(page);
     assert.equal(requests.length,3);
+    assert.equal(endpoints.at(-1),"/reader/v1/chat/completions");
     const messages = requests.at(-1).messages;
     // Reopening injects a resumption reminder, and the current browser
     // environment follows the question. Check the actual user text in order.

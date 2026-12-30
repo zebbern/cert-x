@@ -213,7 +213,7 @@ test("SELECT: the dropdown and its option come from separate heads, one budget p
 });
 
 test("the Fast browse setting: one switch, one key box, a saved OpenRouter provider needs nothing", () => {
-  global.Dc = c => c.host;
+  global.connectionHost = c => c.host;
   const provider = [{ presetId: "openrouter", apiKey: "sk-or-provider", host: "https://openrouter.ai/api/v1/" }], other = [{ presetId: "custom", apiKey: "x", host: "http://localhost" }];
   assert.ok(B.kiBrowseResolve({}, []).off, "nothing to use");
   assert.ok(B.kiBrowseResolve({}, other).off, "only an OpenRouter provider can stand in for a key");

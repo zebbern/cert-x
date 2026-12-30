@@ -1,4 +1,3 @@
-var QF = "[earlier screenshot omitted to save context]";
 async function $F(e, t) {
   if (e.type !== "tool.result") return e;
   const n = e.result.output;
@@ -15,7 +14,7 @@ async function $F(e, t) {
       i === undefined
         ? {
             type: "text",
-            text: QF,
+            text: earlierScreenshot,
           }
         : {
             type: "image_url",
@@ -51,7 +50,7 @@ async function tI(e, t, n, r) {
   const a = jF(i);
   const o = [...a.imageParts];
   let s = MF(a.blocks);
-  s += ik(rk(e), n);
+  s += referenceText(withoutMentions(e), n);
   if (s.trim().length > 0 || o.length === 0) {
     o.push({
       type: "text",

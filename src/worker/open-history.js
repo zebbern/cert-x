@@ -1,11 +1,11 @@
 async function XL(chatId) {
   ensureChatStore();
-  const t = await at(chatId);
+  const t = await groupForChat(chatId);
   await discardLiveChat(chatId, {
     archive: false,
   });
   if (t != null) {
-    await rt(t);
+    await forgetGroup(t);
   }
   await flushTranscript(chatId);
   await chatHistory.remove(chatId);
@@ -16,7 +16,7 @@ async function renameSavedChat(chatId, title) {
   await flushTranscript(chatId);
   const n = await chatHistory.rename(chatId, title);
   if (n !== null) {
-    await Ht(chatId, n).catch(() => false);
+    await updateGroupTitle(chatId, n).catch(() => false);
   }
   return n;
 }
@@ -29,8 +29,8 @@ async function openSavedChat(chatId) {
       status: "missing",
     };
   ensureChatStore();
-  if ((await GL()).has(chatId)) {
-    let t = await at(chatId),
+  if ((await activeHistoryChats()).has(chatId)) {
+    let t = await groupForChat(chatId),
       n =
         (t == null
           ? void 0
@@ -38,7 +38,7 @@ async function openSavedChat(chatId) {
               await chrome.tabs.query({
                 groupId: t,
               })
-            )[0]?.id) ?? (await ht(chatId))[0];
+            )[0]?.id) ?? (await boundTabs(chatId))[0];
     if (n !== void 0) {
       const e = await chrome.tabs.update(n, {
         active: !0,

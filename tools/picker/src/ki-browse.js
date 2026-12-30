@@ -64,14 +64,14 @@ function kiBrowseResolve(saved, connections) {
   const key = typeof saved.key === "string" ? saved.key.trim() : "";
   if (key) return /^sk-or-/i.test(key) ? { backend: "openrouter", key, base: KI_BROWSE_OPENROUTER_URL, model: KI_BROWSE_OPENROUTER_MODEL, source: "key" } : { backend: "typesafe", key, model: "jev-latest", source: "key" };
   const conn = connections.find(c => c.presetId === "openrouter" && c.apiKey);
-  if (conn) return { backend: "openrouter", key: conn.apiKey, base: Dc(conn).replace(/\/+$/, ""), model: KI_BROWSE_OPENROUTER_MODEL, source: "provider" };
+  if (conn) return { backend: "openrouter", key: conn.apiKey, base: connectionHost(conn).replace(/\/+$/, ""), model: KI_BROWSE_OPENROUTER_MODEL, source: "provider" };
   return { off: "Fast browse has no key: the user can paste a TypeSafe or OpenRouter key at the Fast browse switch in the model menu." };
 }
 async function kiBrowseSaved() {
   try { return (await chrome.storage.local.get(KI_BROWSE_KEY))[KI_BROWSE_KEY] || {}; } catch { return {}; }
 }
 async function kiBrowseConnections() {
-  try { return await jc(); } catch { return []; }
+  try { return await readConnections(); } catch { return []; }
 }
 async function kiBrowseConfig() { return kiBrowseResolve(await kiBrowseSaved(), await kiBrowseConnections()); }
 async function kiBrowseLoad() {

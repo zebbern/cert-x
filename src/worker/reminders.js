@@ -1,41 +1,7 @@
-var yN = class {
-    injectedAt = null;
-    constructor(e) {
-      this.agent = e;
-    }
-    onContextClear() {
-      this.injectedAt = null;
-    }
-    onContextCompacted() {
-      this.injectedAt = null;
-    }
-    onContextMessageRemoved(e) {
-      this.injectedAt !== null &&
-        (e < this.injectedAt ? this.injectedAt-- : e === this.injectedAt && (this.injectedAt = null));
-    }
-    async inject() {
-      let e = await this.getInjection();
-      e &&
-        ((this.injectedAt = this.agent.context.history.length),
-        this.agent.context.appendSystemReminder(e, {
-          kind: `injection`,
-          variant: this.injectionVariant,
-        }));
-    }
-  },
-  bN = class {
-    injectors;
-    constructor(e) {
-      this.injectors = [...e];
-    }
-    async inject() {
-      for (let e of this.injectors) await e.inject();
-    }
-  },
-  xN = 2e4,
-  SN = `[earlier screenshot omitted to save context]`,
-  CN = `[earlier snapshot omitted to save context]`;
-function wN(e, t = 3) {
+const earlierScreenshot = "[earlier screenshot omitted to save context]";
+const earlierSnapshot = "[earlier snapshot omitted to save context]";
+// Preserve user attachments and the last three tool screenshots for visual comparisons.
+function omitOlderScreenshots(e, t = 3) {
   let n = [];
   if (
     (e.forEach((e, t) => {
@@ -58,7 +24,7 @@ function wN(e, t = 3) {
       e.type === `image_url` && r.has(`${t}:${n}`)
         ? {
             type: `text`,
-            text: SN,
+            text: earlierScreenshot,
           }
         : e
     );
@@ -68,7 +34,9 @@ function wN(e, t = 3) {
     };
   });
 }
-function TN(e, t = 1, n = xN) {
+// Retain the newest long snapshot. The existing 20,000-character threshold
+// keeps normal replies intact when the transcript contains repeated page dumps.
+function omitOlderSnapshots(e, t = 1, n = 20_000) {
   let r = (e) => e.role === `tool` && e.content.some((e) => e.type === `text` && e.text.length > n),
     i = [];
   if (
@@ -85,7 +53,7 @@ function TN(e, t = 1, n = xN) {
       e.type === `text` && e.text.length > n
         ? {
             type: `text`,
-            text: CN,
+            text: earlierSnapshot,
           }
         : e
     );

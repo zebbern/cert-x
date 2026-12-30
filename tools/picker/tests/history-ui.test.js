@@ -30,7 +30,7 @@ async function fixture(stored = {}) {
         },
       } },
     },
-    GL: async () => state.active,
+    activeHistoryChats: async () => state.active,
     XL: async id => { if (state.failDelete) throw Error("Write failed"); state.deleted.push(id); },
   });
   vm.runInContext(source, scope);

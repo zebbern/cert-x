@@ -4,6 +4,8 @@ const {withProfile} = require("./chat-ui-fixture.cjs");
 
 withProfile(async open=>{
   await open(false,async(page,respond,requests)=>{
+    // A saved preference from an older install must not bring back a retired tool.
+    await page.evaluate(()=>chrome.storage.local.set({ki_fast_browse:{on:true,key:"fixture-only"}}));
     const release = Promise.withResolvers();
     const steer = "Only show the reading list.";
     respond(async(body,number)=>{
@@ -20,7 +22,11 @@ withProfile(async open=>{
     await start;
     const panel=page.locator(".ki-steps");
     try {
-      assert.ok(requests[0].tools.some(tool=>tool.function.name==="list_tabs"));
+      const offered = requests[0].tools.map(tool=>tool.function.name);
+      assert.ok(offered.includes("list_tabs"));
+      assert.ok(offered.includes("click") && offered.includes("fill"));
+      assert.ok(!offered.includes("browse"),"the removed Fast browse tool was advertised");
+      assert.doesNotMatch(JSON.stringify(requests[0].messages),/\[Fast browse\]/i);
       await page.locator(".wb-livebar > .ki-live-row").click();
       await panel.getByRole("button",{name:"Pause",exact:true}).click();
       await panel.getByRole("button",{name:"Resume",exact:true}).waitFor();

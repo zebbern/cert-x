@@ -1012,7 +1012,7 @@ function DD(e, t, n) {
         level: e.level,
         text: e.text,
         action: e.action,
-        onAction: t,
+        onAction: t && (action => t(action, e.id)),
       });
     default:
       return null;

@@ -1,9 +1,9 @@
 import {Transcript} from "./transcript.mjs";
-import {contextSummary, keepUserMessage, messageTokens, textTokens, toolTokens, transcriptTokens} from "./context.mjs";
+import {contextSummary, keepUserMessage, messageTokens, requestBudget, requestOverhead, transcriptTokens} from "./context.mjs";
 import {ChatError, ErrorCode, chatError, isAbort} from "./errors.mjs";
 import {generateReply} from "../models/stream.mjs";
 import {completionBudget, withBudget} from "../models/budget.mjs";
-import {retryDelay, waitToRetry} from "../models/retry.mjs";
+import {providerAttempts, retryDelay, waitToRetry} from "../models/retry.mjs";
 import {
   APIContextOverflowError, APIEmptyResponseError, APIModelUnavailableError,
   APIRequestTooLargeError, APIStatusError, isRetryableError, isMediaError,
@@ -89,24 +89,25 @@ export function compactionPrompt(instruction) {
   return text ? basePrompt + "\n\n\nOptional user instruction:\n" + text : basePrompt;
 }
 
-// Leave the same headroom as existing chats for a model reply and the next
-// batch of attachments. Never reserve more than the entire context window.
-const triggerRatio = 0.85;
-const reservedTokens = 50_000;
 // Some gateways return a generic HTTP 413 for both a large file and an
 // overflowing transcript. Only infer context overflow above half the window.
 const overflowRatio = 0.5;
 // Reduce old context progressively on an oversized request. Each retry
 // retains a smaller fraction, always starting with the most recent messages.
 const keepFractions = [0.7, 0.5, 0.35];
-// Compaction must finish to resume the turn. Keep the original five attempts
-// for transient responses and limit repeated overflows to three per step.
-const maxAttempts = 5;
+// Truncated summaries are rebuilt from shorter history, not retransmitted.
+// Preserve the existing five reductions and three overflow recoveries.
+const maxReductions = 5;
 const maxOverflows = 3;
 
 function withoutToolDefinitions(messages) {
   const result = [];
-  for (const message of messages) {
+  for (const item of messages) {
+    // The original pending attachment stays in the transcript for the answer.
+    // No need to send it to the summarizer as well.
+    const message = item.content.some(part => part.currentAttachment)
+      ? {...item, content:item.content.filter(part => !part.currentAttachment)}
+      : item;
     if (message.origin?.kind === "system_trigger" && message.origin.name === "loadable-tools") continue;
     if (!message.tools?.length) {
       result.push(message);
@@ -119,13 +120,13 @@ function withoutToolDefinitions(messages) {
 }
 
 function textOnly(messages) {
-  const labels = {image_url: "[image]", audio_url: "[audio]", video_url: "[video]"};
+  const labels = {file:"[PDF]", image_url: "[image]", audio_url: "[audio]", video_url: "[video]"};
   let changed = false;
   const stripped = messages.map(message => {
     if (!message.content.some(part => labels[part.type])) return message;
     changed = true;
     const content = message.content.map(part => labels[part.type]
-      ? {type: "text", text: labels[part.type]} : part);
+      ? {type: "text", text: part.fallback || labels[part.type]} : part);
     return {...message, content};
   });
   return changed ? stripped : messages;
@@ -148,18 +149,38 @@ function shorterHistory(messages, fraction) {
 
 class TruncatedSummary extends Error {}
 
+function hasOutput(row) {
+  return row.role === "tool" ||
+    (row.role === "assistant" && (row.content.length || row.toolCalls?.length));
+}
+
 export class ChatCompactor {
   constructor(transcript, options) {
     this.transcript = transcript;
     this.options = options;
+    this.overhead = requestOverhead(options.systemPrompt,options.loopTools);
     this.window = options.capability?.max_context_tokens ?? 0;
     this.lastSize = 0;
     this.overflows = 0;
   }
 
-  estimateCurrentRequestTokens(messages = this.transcript.messages) {
-    const {systemPrompt, loopTools} = this.options;
-    return textTokens(systemPrompt) + toolTokens(loopTools.filter(tool => !tool.deferred)) + transcriptTokens(messages);
+  budget(messages) {
+    // A receipt already covers the prompt and schemas. A summary request
+    // has its own projected history and always needs a fresh estimate.
+    const inputs = !messages && this.transcript.lastReceipt
+      ? {history:this.transcript.tokenCountWithPending}
+      : {...this.overhead,history:transcriptTokens(messages ?? this.transcript.messages)};
+    return requestBudget(inputs,this.window,this.options.capability?.maxOutputTokens);
+  }
+
+  estimateCurrentRequestTokens(messages) {
+    return this.budget(messages).input;
+  }
+
+  hasEarlierWork() {
+    // An empty assistant row is also appended at the start of a failed
+    // request. Neither it nor the pending question can be summarized away.
+    return this.transcript.history.some(hasOutput);
   }
 
   shouldRecoverFromContextOverflow(error, size = this.estimateCurrentRequestTokens()) {
@@ -170,40 +191,43 @@ export class ChatCompactor {
 
   observeContextOverflow(size) {
     if (!Number.isFinite(size) || size <= 0) return;
-    const observed = Math.max(1, Math.floor(size * triggerRatio));
+    const observed = Math.max(1, size - requestBudget({},size,this.options.capability?.maxOutputTokens).reserve);
     this.window = this.window > 0 ? Math.min(this.window, observed) : observed;
   }
 
   async handleOverflowError(signal, error) {
+    if (!this.hasEarlierWork()) throw error;
     if (++this.overflows > maxOverflows) {
       throw new ChatError(ErrorCode.CONTEXT_OVERFLOW,
         "Compaction failed to bring the context under the model window after " + maxOverflows + " attempts.",
         {cause: error});
     }
-    await this.compact(signal);
+    await this.compact(signal,undefined,true);
   }
 
   async beforeStep(signal) {
-    const size = this.transcript.tokenCountWithPending;
-    if (this.window <= 0 || size <= this.lastSize) return;
-    if (size >= this.window * triggerRatio ||
-        (this.window > reservedTokens && size + reservedTokens >= this.window)) {
-      await this.compact(signal);
-    }
+    if (this.window <= 0 || !this.hasEarlierWork()) return;
+    const {input,nearLimit} = this.budget();
+    if (nearLimit && input > this.lastSize) await this.compact(signal,undefined,true);
   }
 
   afterStep() {
     this.overflows = 0;
   }
 
-  async compact(signal, instruction) {
+  async compact(signal, instruction, automatic = false) {
     signal?.throwIfAborted();
     const snapshot = [...this.transcript.history];
     if (!snapshot.length) throw new ChatError(ErrorCode.COMPACTION_UNABLE, "No messages to compact in current history.");
     const tokensBefore = transcriptTokens(snapshot);
+    // Before the first answer, the pending input belongs only in the next
+    // request. Keep it after the summary so it remains an editable turn.
+    const question = snapshot.findLastIndex(keepUserMessage);
+    const pendingQuestion = automatic && question > snapshot.findLastIndex(hasOutput);
+    const earlier = pendingQuestion ? snapshot.slice(0,question) : snapshot;
     let result;
     try {
-      result = await this.summarize(snapshot, instruction, signal);
+      result = await this.summarize(earlier, instruction, signal);
     } catch (error) {
       if (isAbort(error)) throw error;
       if (error instanceof APIStatusError && error.statusCode === 404) {
@@ -222,9 +246,10 @@ export class ChatCompactor {
     }
     const {contextSummary: savedSummary, ...record} = this.transcript.applyCompaction({
       summary: result.summary, contextSummary: contextSummary(result.summary),
-      compactedCount: snapshot.length, tokensBefore, droppedCount: result.dropped || undefined,
+      compactedCount: earlier.length, tokensBefore, droppedCount: result.dropped || undefined,
+      ...(pendingQuestion && {pendingQuestion:true}),
     });
-    this.lastSize = this.transcript.tokenCountWithPending;
+    this.lastSize = this.estimateCurrentRequestTokens();
     this.options.onCompaction?.(record);
     return record;
   }
@@ -232,10 +257,11 @@ export class ChatCompactor {
   async summarize(snapshot, instruction, signal) {
     const {provider, capability, systemPrompt, loopTools, canRetry} = this.options;
     const contextSize = capability?.max_context_tokens ?? 0;
-    // Carry forward the summary request's 128k output ceiling for large
-    // windows. Most models will stop much earlier at their own output limit.
-    const maxOutputSize = contextSize > 0 ? Math.min(contextSize, 128 * 1024) : undefined;
-    const model = withBudget({provider, capability, budget: completionBudget({maxOutputSize})});
+    // A model's output ceiling and its total context window are distinct.
+    // Keep the previous 128k summary fallback only for unknown output limits.
+    const maxOutputSize = capability?.maxOutputTokens ??
+      (contextSize > 0 ? Math.min(contextSize, 128 * 1024) : undefined);
+    const budget = completionBudget({maxOutputSize});
     const prompt = {role: "user", content: [{type: "text", text: compactionPrompt(instruction)}], toolCalls: []};
     let history = withoutToolDefinitions(snapshot);
     let dropped = 0, resized = 0, truncated = 0, attempt = 1;
@@ -244,7 +270,12 @@ export class ChatCompactor {
       const messages = this.transcript.project(history, {synthesizeMissing: true, dropOrphanResults: true});
       messages.push(prompt);
       try {
-        const reply = await generateReply(model, systemPrompt, [...loopTools], messages, undefined, {signal});
+        const usedContextTokens = this.estimateCurrentRequestTokens(messages);
+        const model = withBudget({provider, capability, budget, usedContextTokens});
+        const reply = await generateReply(model, systemPrompt, [...loopTools], messages, undefined, {
+          signal, onUnfinishedUsage:this.options.onSummaryUsage,
+        });
+        this.options.onSummaryUsage?.(reply.usage);
         if (reply.finishReason === "truncated") {
           throw new TruncatedSummary("Compaction response was truncated before producing a complete summary.");
         }
@@ -270,11 +301,11 @@ export class ChatCompactor {
           if (resized >= keepFractions.length) throw error;
           history = shorterHistory(history, keepFractions[resized++]);
         } else if ((error instanceof TruncatedSummary || error instanceof APIEmptyResponseError) && previous > 1) {
-          if (++truncated > maxAttempts) throw error;
+          if (++truncated > maxReductions) throw error;
           history = shorterHistory(history);
         } else {
-          if (!isRetryableError(error, canRetry) || attempt >= maxAttempts) throw error;
-          await waitToRetry(retryDelay(attempt++), signal);
+          if (!isRetryableError(error, canRetry) || attempt >= providerAttempts) throw error;
+          await waitToRetry(retryDelay(attempt++, error), signal);
           continue;
         }
         dropped += previous - history.length;

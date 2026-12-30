@@ -16,7 +16,9 @@ const server = http.createServer(async (req, res) => {
       await resume.promise;
     }
     res.setHeader("Content-Type", "application/json");
-    return res.end(JSON.stringify({ data: [{ id: req.url.startsWith("/legacy/") ? "k2d8" : "reader" }] }));
+    const model = req.url.startsWith("/legacy/") ? {id:"k2d8"} :
+      {id:"reader", reasoning:{mandatory:true, supported_efforts:["high","low"]}};
+    return res.end(JSON.stringify({data:[model]}));
   }
   if (!req.url.endsWith("/chat/completions")) return res.writeHead(404).end();
   let body = "";
@@ -44,6 +46,7 @@ async function main() {
       await chrome.storage.local.set({
         sidepanel_connections: providers,
         sidepanel_last_model_v2: { connectionId: "preferred", modelId: "reader" },
+        sidepanel_thinking_prefs: { [JSON.stringify(["preferred","reader"])]: "low" },
         // A partial cache must not let a different provider intercept selected text.
         sidepanel_catalog_cache: { legacy: { models: [{ modelId: "k2d8", label: "K2", route: "chat-completions" }] } },
       });
@@ -63,6 +66,8 @@ async function main() {
       const call = calls.at(-1);
       assert.equal(call.url, "/" + provider + "/v1/chat/completions");
       assert.equal(call.model, model);
+      assert.deepEqual(call.reasoning, provider === "preferred" ? {effort:"low"} : undefined);
+      assert.ok(!("thinking" in call) && !("reasoning_effort" in call));
       assert.ok(JSON.stringify(call.messages).includes(text));
       assert.doesNotMatch(JSON.stringify(call.messages),/<browser_environment>/);
       assert.equal(call.tools?.length ?? 0,0);

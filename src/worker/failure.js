@@ -1,7 +1,19 @@
+function failureNoticeId(turnId) {
+  return "failed-" + turnId;
+}
+
+function stoppedReplyNotice(turnId, partial) {
+  return {
+    id:failureNoticeId(turnId),level:"info",variant:"status",text:k(A(),"run.stopped"),
+    ...(partial && {action:"continueReply"}),
+  };
+}
+
 function classifyFailure(error) {
   let duringCompaction = false;
   let cause = error;
   for (let e = 0; e < 8 && cause != null; e += 1) {
+    if (cause instanceof AttachmentUnavailable) return {cls:"attachment-unavailable", files:cause.files};
     if (cause instanceof TurnSetupError) return {cls:"connection-gone"};
     if (cause instanceof APIContextOverflowError)
       return {
@@ -11,11 +23,6 @@ function classifyFailure(error) {
     if (cause instanceof APIRequestTooLargeError)
       return {
         cls: "request-too-large",
-        status: cause.statusCode,
-      };
-    if (cause instanceof APIRateLimitError)
-      return {
-        cls: "rate-limited",
         status: cause.statusCode,
       };
     if (cause instanceof APIModelUnavailableError)
@@ -111,6 +118,8 @@ function rejectedKeyMessage(connection, resend) {
   });
 }
 var failureLabels = {
+  "attachment-unavailable": "bg.failAttachment",
+  "partial-reply": "bg.failPartialReply",
   auth: null,
   "connection-gone": "bg.failConnectionGone",
   "rate-limited": "bg.failRateLimited",
@@ -130,6 +139,8 @@ var failureLabels = {
   unexpected: "bg.failUnexpected",
 };
 var failureActions = {
+  "attachment-unavailable": "editTurn",
+  "partial-reply": "continueReply",
   auth: "retryConfigured",
   "connection-gone": "retryConfigured",
   "rate-limited": "retry",
@@ -170,6 +181,7 @@ var failureReasons = {
 function failureNotice(failure, connection) {
   const language = A();
   const values = {};
+  if (failure.files) values.files = failure.files;
   if (failure.maxSteps !== undefined) {
     values.maxSteps = failure.maxSteps;
   }

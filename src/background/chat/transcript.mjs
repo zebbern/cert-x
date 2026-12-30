@@ -161,6 +161,7 @@ function mergeAssistants(messages) {
         ...previous,
         content: [...previous.content, ...message.content],
         toolCalls: [...previous.toolCalls, ...message.toolCalls],
+        ...(message.continuation && {continuation:message.continuation}),
       };
     } else {
       result.push(message);
@@ -252,6 +253,7 @@ function copyMessage(message) {
       ...e,
     })),
     toolCallId: message.toolCallId,
+    ...(message.continuation && {continuation:message.continuation}),
     partial: message.partial,
     tools: message.tools?.map((e) => ({
       ...e,
@@ -259,18 +261,23 @@ function copyMessage(message) {
   };
 }
 const omittedMedia = {
+  file: "[PDF omitted to fit the request]",
   image_url: "[image omitted: dropped to fit the provider request size limit; re-read the file to view it]",
   audio_url: "[audio omitted: dropped to fit the provider request size limit; re-read the file to hear it]",
   video_url: "[video omitted: dropped to fit the provider request size limit; re-read the file to view it]",
 };
 const rejectedMedia = {
+  file: "[PDF unavailable to the selected model]",
   image_url:
     "[image omitted: the provider rejected this image; re-read the file for conversion instructions]",
-  audio_url: "[audio omitted: dropped along with a rejected image; re-read the file to hear it]",
-  video_url: "[video omitted: dropped along with a rejected image; re-read the file to view it]",
+  audio_url: "[audio omitted: rejected media in the earlier request]",
+  video_url: "[video omitted: rejected media in the earlier request]",
 };
 function isMedia(part) {
   return part.type in omittedMedia;
+}
+export function omittedPart(type, fallback, labels = rejectedMedia) {
+  return {type:"text",text:fallback || labels[type]};
 }
 function limitMedia(messages, keep, labels = omittedMedia) {
   let r = messages.reduce((e, t) => e + t.content.filter(isMedia).length, 0);
@@ -280,13 +287,9 @@ function limitMedia(messages, keep, labels = omittedMedia) {
     : messages.map((e) => {
         if (i === 0 || !e.content.some(isMedia)) return e;
         let t = e.content.map((e) =>
-          i === 0 || !isMedia(e)
+          i === 0 || !isMedia(e) || e.currentAttachment
             ? e
-            : (--i,
-              {
-                type: "text",
-                text: labels[e.type],
-              })
+            : (--i, omittedPart(e.type,e.fallback,labels))
         );
         return {
           ...e,
@@ -299,12 +302,21 @@ const interruptedResult =
 class Transcript {
   _history = [];
   _tokenCount = 0;
+  lastReceipt;
   tokenCountCoveredMessageCount = 0;
   openSteps = new Map();
   pendingToolResultIds = new Set();
   deferredMessages = [];
-  constructor(messages = []) {
+  constructor(messages = [], previousReceipt) {
     this._history.push(...messages);
+    if (previousReceipt) {
+      const lastAnswer = messages.findLastIndex(message=>message.role === "assistant");
+      if (lastAnswer >= 0) {
+        this.lastReceipt = previousReceipt;
+        this._tokenCount = previousReceipt.tokens;
+        this.tokenCountCoveredMessageCount = lastAnswer + 1;
+      }
+    }
   }
   get history() {
     return this._history;
@@ -312,6 +324,12 @@ class Transcript {
   get tokenCountWithPending() {
     let e = this._history.slice(this.tokenCountCoveredMessageCount);
     return this._tokenCount + transcriptTokens(e);
+  }
+  get currentReceipt() {
+    // A browser-resume reminder is appended when history opens. It doesn't
+    // invalidate the last provider measurement, but an unanswered prompt does.
+    if (this._history.slice(this.tokenCountCoveredMessageCount).some(row=>row.origin?.kind !== "injection")) return;
+    return this.lastReceipt;
   }
   project(messages, options) {
     return projectMessages(messages, options);
@@ -337,6 +355,7 @@ class Transcript {
     return limitMedia(this.messages, 0, rejectedMedia);
   }
   undo(count) {
+    this.lastReceipt = undefined;
     if (count <= 0 || this._history.length === 0) return;
     let t = 0;
     for (let n = this._history.length - 1; n >= 0; n--) {
@@ -357,7 +376,9 @@ class Transcript {
     this.deferredMessages = [];
   }
   applyCompaction(record) {
-    let t = fitUserMessages(userMessages(this._history));
+    const users = userMessages(this._history);
+    const keepLatest = record.pendingQuestion || (record.keepLatest ?? users.at(-1)?.content.some(part => part.currentAttachment));
+    const t = fitUserMessages(users, undefined, undefined, keepLatest);
     let n = t.elided
       ? {
           role: "user",
@@ -378,7 +399,13 @@ class Transcript {
     // The journal stores the human-readable summary. Recreate the reminder
     // that a live turn saw, unless a complete context block was already saved.
     let i = record.contextSummary ?? contextSummary(record.summary);
-    let a = record.tokensAfter ?? textTokens(i) + transcriptTokens(r);
+    const pending = [];
+    if (record.pendingQuestion && users.length) {
+      pending.push(r.pop());
+      const last = this._history.findLastIndex(keepUserMessage);
+      pending.push(...this._history.slice(last+1).filter(row=>row.origin?.kind === "injection"));
+    }
+    let a = record.tokensAfter ?? textTokens(i) + transcriptTokens(r) + transcriptTokens(pending);
     let o = record.keptUserMessageCount ?? t.head.length + t.tail.length;
     let s = record.keptHeadUserMessageCount ?? (t.elided ? t.head.length : undefined);
     let c = {
@@ -390,6 +417,8 @@ class Transcript {
       keptUserMessageCount: o,
       keptHeadUserMessageCount: s,
       droppedCount: record.droppedCount,
+      ...(keepLatest && {keepLatest:true}),
+      ...(record.pendingQuestion && {pendingQuestion:true}),
     };
     let l = {
       role: "user",
@@ -404,7 +433,8 @@ class Transcript {
         kind: "compaction_summary",
       },
     };
-    this._history = [...r, l];
+    this._history = [...r, l, ...pending];
+    this.lastReceipt = undefined;
     this.openSteps.clear();
     this.pendingToolResultIds.clear();
     this.deferredMessages = [];
@@ -446,12 +476,16 @@ class Transcript {
       case "step.end": {
         let t = this.openSteps.get(event.uuid);
         this.openSteps.delete(event.uuid);
+        if (t && event.continuation) t.continuation = event.continuation;
+        this.lastReceipt = undefined;
         if (event.usage !== void 0) {
           let n = t === void 0 ? -1 : this._history.indexOf(t),
             r = n === -1 ? this._history.length : n + 1,
             i = totalTokens(event.usage);
-          if (i > 0) this._tokenCount = i;
-          else {
+          if (i > 0) {
+            this._tokenCount = i;
+            this.lastReceipt = {tokens:i,source:event.contextSource};
+          } else {
             let e = this.tokenCountCoveredMessageCount;
             this._tokenCount += transcriptTokens(this._history.slice(e, r));
           }

@@ -1,7 +1,7 @@
 function SidePanel() {
   const kiSubmittedDraft = React.useRef(null);
   const kiNoteSend = React.useRef(null);
-  const kiPlusSpace = React.useRef(null);
+  const pendingAddMenu = React.useRef(null);
   React.useLayoutEffect(() => {
     globalThis.certXStartup?.ready();
   }, []);
@@ -153,7 +153,10 @@ function SidePanel() {
     [refreshWorkflows]
   );
   React.useEffect(() => (readSkills().then(setSkills), onSkillsChange(setSkills)), []);
-  const [{ connections, models, done: discoveryReady, firstKnown: kiFirstKnown }] = kiUseModelCatalog();
+  const [{ connections, models, done: discoveryReady, firstKnown: kiFirstKnown }, refreshCatalog] = kiUseModelCatalog();
+  React.useEffect(() => {
+    if (modelMenuOpen) void refreshCatalog();
+  }, [modelMenuOpen, refreshCatalog]);
   const configuredRetryMode = discoveryReady ? (models.length ? "ready" : "notice") : "hidden";
   const [modelSelection, setModelSelection] = React.useState(null);
   const selectedModel = modelSelection
@@ -162,6 +165,8 @@ function SidePanel() {
       )
     : undefined;
   const modelMissing = !selectedModel;
+  const nativePdf = supportsInput(selectedModel?.capabilities, "file") === true;
+  const incompatibleFile = attachments.find(file => !compatibleAttachment(selectedModel, file));
   const transcriptPane = React.useRef(null);
   const panelRoot = React.useRef(null);
   const composerDock = React.useRef(null);
@@ -217,7 +222,7 @@ function SidePanel() {
   }, [chatId, showComposerNotice]);
   const timelineRef = React.useRef(timeline);
   const groupedChats = React.useRef(new Set());
-  const restoreStarted = React.useRef(false);
+  const restoreStarted = React.useRef(null);
   const readyRef = React.useRef(false);
   const [ready, setReady] = React.useState(false);
   const panelState = React.useRef({
@@ -233,9 +238,9 @@ function SidePanel() {
   const pendingRestore = React.useRef(null);
   const finishRestore = React.useRef(() => {});
   const restoreChat = React.useCallback(async () => {
-    if (restoreStarted.current) return;
-    restoreStarted.current = true;
     const id = chatIdRef.current;
+    if (restoreStarted.current === id) return;
+    restoreStarted.current = id;
     await loadSavedView.current();
     await pendingRestore.current?.catch(() => undefined);
     if (chatIdRef.current === id) finishRestore.current();
@@ -272,9 +277,26 @@ function SidePanel() {
       setQueuedMessages(i);
       setContextUsage(a);
       setQuotaReached(o);
-      void restoreChat();
+      // A tab closing sends a null snapshot. Only a live chat can
+      // claim restoration, even if the next tab is already loading.
+      if (e) void restoreChat();
     },
     onAction: dispatchTimeline,
+    onEditTurn: ({message,noticeId}) => {
+      if (runningRef.current || timelineRef.current.at(-1)?.id !== noticeId) return;
+      if (draft || editor.current?.getValue() || attachments.length || mentionedTabs.length || slashChip) {
+        showComposerNotice(translateMessage(language, "notice.keepDraft"));
+        return;
+      }
+      setDraft(message.text);
+      const tabs = message.mentionedTabs ?? [];
+      for (const tab of tabs) tabById.current.set(tab.id, tab);
+      setMentionedTabs(tabs);
+      setAttachments((message.attachments ?? [])
+        .filter(file => file.kind === "image" ? file.imageUrl != null : file.text != null)
+        .map(file => ({...file,status:"ready"})));
+      chat.editReady(noticeId,chatId);
+    },
     onRunning: (active) => {
       runningRef.current = active;
       if (active) {
@@ -359,6 +381,7 @@ function SidePanel() {
           fileName: n.fileName,
           mimeType: n.mimeType,
           fileSize: n.fileSize,
+          media: n.media,
           imageUrl: e ?? undefined,
           status: n.status,
         });
@@ -376,6 +399,7 @@ function SidePanel() {
           fileName: n.fileName,
           mimeType: n.mimeType,
           fileSize: n.fileSize,
+          media: n.media,
           text: e ?? undefined,
           status: n.status,
           kiRevision: n.kiRevision,
@@ -413,6 +437,7 @@ function SidePanel() {
               fileName: t.fileName,
               mimeType: t.mimeType,
               fileSize: t.fileSize,
+              media: t.media,
               status: t.status,
             })
           : t.kind === "file" && t.text != null
@@ -425,6 +450,7 @@ function SidePanel() {
                 fileName: t.fileName,
                 mimeType: t.mimeType,
                 fileSize: t.fileSize,
+                media: t.media,
                 status: t.status,
                 kiRevision: t.kiRevision,
               })
@@ -629,10 +655,6 @@ function SidePanel() {
     // Without a tab the chat port cannot subscribe or deliver a snapshot.
     if (chatId && activeTabId == null) void restoreChat();
   }, [activeTabId, chatId, restoreChat]);
-  const selectionForChat = React.useRef(null);
-  React.useEffect(() => {
-    selectionForChat.current = modelSelection;
-  }, [modelSelection]);
   const onboarding = useOnboarding();
   const hasUserMessage = timeline.some((e) => e.kind === "user");
   React.useEffect(() => {
@@ -770,7 +792,7 @@ function SidePanel() {
     if (version !== activationVersion.current) return false;
     clearTimeout(saveTimer.current);
     activeView.current = null;
-    restoreStarted.current = false;
+    restoreStarted.current = null;
     readyRef.current = false;
     setReady(false);
     dispatchTimeline({ type: "hydrate", items });
@@ -1358,37 +1380,15 @@ function SidePanel() {
     },
     [chatId, timeline, chat, groupForMessage, mentionedTabs]
   );
-  const editLastTurn = React.useCallback(() => {
-    let e = null;
-    for (let t = timelineRef.current.length - 1; t >= 0; --t) {
-      const n = timelineRef.current[t];
-      if (n?.kind === "compaction") return;
-      if (n?.kind === "user") {
-        e = n;
-        break;
-      }
-    }
-    if (!e) return;
-    chat.undoTurn();
-    setDraft(withoutMentions(e.text));
-    const t = (e.attachments ?? [])
-      .filter((e) => (e.kind === "image" ? e.imageUrl != null : e.text != null))
-      .map((e) => ({
-        ...e,
-        status: "ready",
-      }));
-    if (t.length > 0) {
-      setAttachments((e) => [...e, ...t]);
-    }
-  }, [chat]);
   const handleNotice = React.useCallback(
-    (e) => {
-      if (e === "compact") chat.compact();
-      else if (e === "openSettings") showSettings();
-      else if (e === "editTurn") editLastTurn();
-      else chat.retry();
+    (action, noticeId) => {
+      if (action === "openSettings") return showSettings();
+      if (action === "compact") return chat.compact();
+      if (runningRef.current || timelineRef.current.at(-1)?.id !== noticeId) return;
+      if (action === "continueReply") setFollowsLatest(true);
+      chat.recover(action, noticeId, chatId);
     },
-    [chat, showSettings, editLastTurn]
+    [chat, chatId, showSettings]
   );
   const runWorkflow = React.useCallback(
     async (e, t = []) => {
@@ -1465,14 +1465,14 @@ function SidePanel() {
   const kiQuestion = running && kiPendingQuestion(timeline);
   const submitDraft = React.useCallback(
     (skipFailed = false, explicitQueue = false) => {
-      if (!hasChat) return;
+      if (!hasChat || incompatibleFile) return;
       if (kiQuestion && !explicitQueue && !skipFailed && draft.trim()) {
         document.querySelector(".ki-question-options button:enabled")?.focus();
         return;
       }
       const e = draft.trim();
       const t = withoutMentions(draft).trim();
-      const files = kiDocuments.filesForSend(attachments, skipFailed);
+      const files = kiDocuments.filesForSend(attachments, skipFailed, nativePdf);
       if (!files) return;
       const o = files.map(({ status: e, pinnedByCard: t, kiRevision: localOnly, ...n }) => n);
       if ((!t && o.length === 0 && mentionedTabs.length === 0 && !slashChip) || modelMissing) return;
@@ -1589,6 +1589,8 @@ function SidePanel() {
       kiQuestion,
       draft,
       attachments,
+      incompatibleFile,
+      nativePdf,
       chat,
       sendMessage,
       workflows,
@@ -1713,6 +1715,7 @@ function SidePanel() {
             return;
           case "close":
             t.preventDefault();
+            dismissAddedSlash();
             dismissSlash(true);
             return;
           case "apply":
@@ -1784,6 +1787,16 @@ function SidePanel() {
     setSlashIndex(0);
     setSelectedMention(null);
   };
+  // The + button inserts a temporary command marker. Escape must not
+  // remove a slash the user typed or alter a draft edited after opening.
+  function dismissAddedSlash() {
+    const inserted = pendingAddMenu.current;
+    pendingAddMenu.current = null;
+    if (!inserted || inserted.chatId !== chatId || inserted.value !== draft) return false;
+    updateDraft(inserted.original, inserted.start);
+    requestAnimationFrame(() => editor.current?.setCaret(inserted.start));
+    return true;
+  }
   const toggleCommands = () => {
     if (slashChip) return;
     if (slashMatch) {
@@ -1795,14 +1808,9 @@ function SidePanel() {
     const t = draft.slice(0, e);
     const r = t.length > 0 && !/\s$/u.test(t) && !t.endsWith("￼") ? " /" : "/";
     const i = e + r.length;
-    kiPlusSpace.current =
-      r.length === 2
-        ? {
-            start: e,
-            original: draft,
-          }
-        : null;
-    updateDraft(`${t}${r}${draft.slice(e)}`, i);
+    const value = t + r + draft.slice(e);
+    pendingAddMenu.current = {chatId, start:e, original:draft, value};
+    updateDraft(value, i);
     requestAnimationFrame(() => {
       editor.current?.setCaret(i);
       editor.current?.focus();
@@ -1898,7 +1906,8 @@ function SidePanel() {
   kiNoteSend.current = kiDraft.submitting;
   const kiTray = attachments.filter((item) => item.status !== "error");
   const kiFailed = attachments.filter((item) => item.status === "error");
-  const kiPageImage = kiTray.length < 6 ? (file) => addAttachments([file], undefined, true) : null;
+  const kiPageImage = supportsInput(selectedModel?.capabilities, "image") !== false &&
+    (kiTray.length < 6 ? file => addAttachments([file], undefined, true) : null);
   const addAttachments = React.useCallback(
     (files, retryId, pageImage) => {
       if (!files.length) return;
@@ -1908,6 +1917,7 @@ function SidePanel() {
       }
       showComposerNotice(null);
       return kiAddFiles(files, retryId, {
+        nativePdf,
         pageImage,
         ready: panelState.current.pending,
         used: kiTray.length,
@@ -1919,7 +1929,7 @@ function SidePanel() {
         update: setAttachments,
       });
     },
-    [language, kiTray.length, slashChip, releasePreview, chat]
+    [language, kiTray.length, slashChip, releasePreview, chat, nativePdf]
   );
   const removeAttachment = React.useCallback(
     (e) => {
@@ -2066,6 +2076,7 @@ function SidePanel() {
     activeCommand === null
       ? []
       : kiAddItems({
+          model: selectedModel,
           query: activeCommand.query,
           P: translate,
           lang: language,
@@ -2126,27 +2137,24 @@ function SidePanel() {
         next: draft,
         caret,
       };
-      if (["keep", "prompts", "dictate", "wide"].includes(e.ki)) {
-        const pad = kiPlusSpace.current;
+      if (["clip", "keep", "prompts", "dictate", "wide"].includes(e.ki)) {
+        const pad = pendingAddMenu.current;
         if (
-          pad &&
+          pad?.chatId === chatId &&
           r.caret === pad.start + 1 &&
           r.next.slice(0, pad.start) + r.next.slice(r.caret) === pad.original
         ) {
           r.next = pad.original;
           r.caret--;
         }
-        kiPlusSpace.current = null;
+        pendingAddMenu.current = null;
         updateDraft(r.next, r.caret);
-        if (e.ki === "keep") {
+        if (e.ki === "clip") {
+          filePicker.current?.click();
+        } else if (e.ki === "keep") {
           void kiDraft.keep(r.next);
           editor.current?.focus();
         } else kiExtra.show(e.ki);
-        return;
-      }
-      if (e.ki === "clip") {
-        updateDraft(r.next, r.caret);
-        filePicker.current?.click();
         return;
       }
       const t = r.next.slice(0, r.caret);
@@ -2363,57 +2371,36 @@ function SidePanel() {
     current: modelSelection,
     connections,
   });
-  const { usedPercent, contextTone, contextLabel, contextTooltip } = contextIndicator(
+  const contextPreview = useContextPreview({
+    chatId,model:modelSelection,revision:kiTaskContext.revision,skills,running,
+    draft,mentionedTabs,attachments,nativePdf,
+  });
+  const { usedPercent, contextTone, contextLabel, contextTooltip, draftEstimate } = contextIndicator(
     modelSelection,
     contextUsage,
-    translate
+    translate,contextPreview,language
   );
+  const lastReply = timeline.findLast(row => row.replyUsage)?.replyUsage;
+  const usageDetails = replyDetails(lastReply, language);
+  const spendDetails = chatSpendDetails(contextUsage.spend, language);
   const panelStyle = {
     // Switching tabs hydrates a different chat. Keep the global settings
     // surface mounted and visible while that chat's view is restored.
     visibility: ready || route.kind === "settings" ? undefined : "hidden",
     "--wb-page-rgb": pageColor,
   };
-  const efforts = effortsForModel(selectedModel);
-  const currentEffort = chooseEffort(
-    efforts,
-    selectedModel ? savedEfforts[selectedModel.modelId] : undefined,
-    selectedModel?.defaultThinkingLevel
-  );
-  const thinkingLabels = {
-    off: translate("thinking.off"),
-    low: translate("thinking.low"),
-    medium: translate("thinking.medium"),
-    high: translate("thinking.high"),
-    xhigh: translate("thinking.xhigh"),
-    max: translate("thinking.max"),
-  };
-  const effortLabel = (e) => e.displayName || thinkingLabels[e.effort];
-  const closeModelMenu = () => {
-    setModelMenuOpen(false);
-  };
-  const chooseThinking = (e) => {
-    if (selectedModel) {
-      closeModelMenu();
-      modelSettings.setThinking(selectedModel.modelId, e.effort);
-    }
-  };
+  const effortFor = model => effortControl(model, savedEfforts, translate);
+  const effort = effortFor(selectedModel);
+  const expiry = modelExpiry(selectedModel, language);
+  const closeModelMenu = () => setModelMenuOpen(false);
+  const saveEffort = (model, level) =>
+    modelSettings.setThinking(model, level).catch(error => showComposerNotice(error.message));
   const kiSetupLabel =
     !models.length && discoveryReady ? (language === "zh-CN" ? "设置模型" : "Set up models") : null;
   const kiTitle = modelTitle(selectedModel);
   const kiAo = selectedModel
     ? kiSplit(selectedModel, kiTitle, connections.find((e) => e.id === selectedModel.connectionId)?.label)
     : null;
-  const kiEffortFor = (e) => {
-    const t = effortsForModel(e);
-    return t
-      ? {
-          options: t,
-          current: chooseEffort(t, savedEfforts[e.modelId], e.defaultThinkingLevel),
-          label: effortLabel,
-        }
-      : null;
-  };
   const modelPicker = jsxs("div", {
     ref: modelMenuAnchor,
     className: "wb-pop-anchor wb-composer-model",
@@ -2458,10 +2445,8 @@ function SidePanel() {
           onClose: closeModelMenu,
           titleOf: modelTitle,
           lang: language,
-          effortFor: kiEffortFor,
-          onEffort: (e, t) => {
-            modelSettings.setThinking(e.modelId, t.effort);
-          },
+          effortFor,
+          onEffort: saveEffort,
           footer: jsxs(Fragment, {
             children: [
               !discoveryReady &&
@@ -2484,9 +2469,6 @@ function SidePanel() {
               jsx(KiManageModels, {
                 lang: language,
                 onOpen: kiOpenSettings,
-              }),
-              jsx(KiFastBrowse, {
-                lang: language,
               }),
             ],
           }),
@@ -2852,6 +2834,11 @@ function SidePanel() {
                     ref: selectionAnchor,
                     className: "wb-composer",
                     children: [
+                      expiry && jsx("div", {
+                        className:"ki-model-expiry",
+                        role:"status",
+                        children:[kiAo?.name || selectedModel.modelId, expiry].join(" · "),
+                      }),
                       jsx(KiProviderWindow, {
                         model: modelSelection,
                         lang: language,
@@ -2866,7 +2853,7 @@ function SidePanel() {
                         connections,
                         busy: running,
                         enabled: !kiTaskContext.effective?.tools?.groups?.ptk,
-                        retry: () => chat.retry(),
+                        retry: () => handleNotice("retry", timeline.at(-1)?.id),
                       }),
                       jsx(KiModelNotice, {
                         missing: hasChat && !timeline.length && !models.length ? null : kiMissing,
@@ -2952,6 +2939,7 @@ function SidePanel() {
                         jsx(QueuedMessages, {
                           translate,
                           queuedMessages,
+                          running,
                           chat,
                         }),
                       jsx(
@@ -3038,12 +3026,17 @@ function SidePanel() {
                                 canAnswer: !mentionedTabs.length && !slashChip && !attachments.length,
                                 canQueue:
                                   hasChat &&
-                                  !modelMissing &&
+                                  !modelMissing && !incompatibleFile &&
                                   !!kiDocuments.filesForSend(attachments, false),
                                 queue: () => submitDraft(false, true),
                               },
                               kiQuestion.id
                             ),
+                          incompatibleFile && jsx("div", {
+                            className: "ki-media-note",
+                            role: "status",
+                            children: translate("attach.incompatible", {file:incompatibleFile.fileName || translate("attach.fileFallback")}),
+                          }),
                           jsx(KiAttachmentFailures, {
                             failed: kiFailed,
                             lang: language,
@@ -3054,7 +3047,7 @@ function SidePanel() {
                               kiFailed.length &&
                               !running &&
                               hasChat &&
-                              !modelMissing &&
+                              !modelMissing && !incompatibleFile &&
                               (draft.trim() || kiTray.length) &&
                               kiDocuments.filesForSend(attachments, true)
                                 ? () => submitDraft(true)
@@ -3071,6 +3064,7 @@ function SidePanel() {
                               setImagePreview,
                               language,
                               kiPageImage,
+                              nativePdf,
                             }),
                           jsxs("div", {
                             className: "wb-input-main",
@@ -3098,7 +3092,8 @@ function SidePanel() {
                                   ? language === "zh-CN"
                                     ? "回答问题或另行排队"
                                     : "Answer or queue a follow-up"
-                                  : translate(running ? "composer.running" : "composer.placeholder"),
+                                  : translate(running ? "composer.running" :
+                                      selectedModel?.capabilities?.tools === false ? "composer.chatOnly" : "composer.placeholder"),
                                 removeChipLabel: (e) =>
                                   translate("composer.removeTabMention", {
                                     title: e,
@@ -3119,6 +3114,10 @@ function SidePanel() {
                                     ? "wb-icon-button ki-plus is-active wb-sk-tip-anchor"
                                     : "wb-icon-button ki-plus wb-sk-tip-anchor",
                                 onClick: () => {
+                                  if (menuItems.length && dismissAddedSlash()) {
+                                    editor.current?.focus();
+                                    return;
+                                  }
                                   const r =
                                     menuItems.length > 0 && slashMatch
                                       ? replaceSlash(draft, slashMatch)
@@ -3171,8 +3170,11 @@ function SidePanel() {
                                 jsx(ContextMeter, {
                                   usedPercent,
                                   tone: contextTone,
-                                  label: contextLabel,
+                                  label: [contextLabel, draftEstimate, usageDetails, spendDetails].filter(Boolean).join(". "),
                                   details: contextTooltip,
+                                  draftEstimate,
+                                  usageDetails,
+                                  spendDetails,
                                 }),
                               jsx(KiProfileSelector, {
                                 session: chatId,
@@ -3181,15 +3183,10 @@ function SidePanel() {
                                 onOpen: kiOpenSettings,
                               }),
                               modelPicker,
-                              efforts !== undefined &&
-                                selectedModel &&
-                                jsx(KiEffortPill, {
-                                  options: efforts,
-                                  current: currentEffort,
-                                  label: effortLabel,
-                                  onPick: chooseThinking,
-                                  lang: language,
-                                }),
+                              effort && jsx(KiEffortPill, {
+                                effort,
+                                onPick: level => saveEffort(selectedModel, level),
+                              }, kiPickerKey(selectedModel)),
                               running
                                 ? jsxs("button", {
                                     type: "button",
@@ -3222,7 +3219,7 @@ function SidePanel() {
                                     "aria-label": translate("composer.send"),
                                     disabled:
                                       !hasChat ||
-                                      modelMissing ||
+                                      modelMissing || !!incompatibleFile ||
                                       !kiDocuments.filesForSend(attachments, false) ||
                                       (draft.trim().length === 0 && attachments.length === 0 && !slashChip),
                                     children: [

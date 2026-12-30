@@ -1,54 +1,29 @@
 function stopChat(run) {
   run.abort?.abort(new UserCancellation());
 }
-async function retryChat(run) {
-  if (run.running) return;
-  let t;
-  for (let n = run.timeline.length - 1; n >= 0; --n) {
-    const r = run.timeline[n];
-    if (r?.kind === "user") {
-      t = r;
-      break;
-    }
+// A different panel can advance the chat between rendering and clicking.
+// Use the failure's persisted turn ID, including after a worker restart.
+async function recoverTurn(run, {session, noticeId, action, editReady}, port) {
+  if (!run || run.discarded || run.running || run.session !== session) return;
+  const notice = run.timeline.at(-1);
+  if (notice?.kind !== "notice" || notice.id !== noticeId || notice.action !== action) return;
+  if (action === "continueReply") {
+    return submitMessage(run, k(A(),"notice.action.continueReply"), [], k(A(),"notice.continuePrompt"), false);
   }
-  if (t) {
-    for (let t = run.timeline.length - 1; t >= 0; --t) {
-      const n = run.timeline[t];
-      if (
-        n?.kind === "notice" &&
-        (n.action === "retry" ||
-          n.action === "retryConfigured" ||
-          n.action === "relogin" ||
-          n.action === "signin")
-      ) {
-        Q(run, {
-          type: "notice_resolved",
-          noticeId: n.id,
-        });
-        break;
-      }
-    }
-    await startReply(
-      run,
-      "",
-      [],
-      t.mentionedTabs?.length ? referenceText(withoutMentions(t.text), t.mentionedTabs) : undefined,
-      true
-    );
+  const message = run.timeline.findLast(item => item.kind === "user" || item.kind === "compaction");
+  if (message?.kind !== "user") return;
+  if (action === "editTurn") {
+    // Keep history intact if the user types or switches tabs while waiting.
+    if (!editReady) return postToPort(port,{kind:"editTurn",noticeId,message});
+    return undoLastTurn(run);
   }
+  if (action !== "retry" && action !== "retryConfigured") return;
+  Q(run,{type:"notice_resolved",noticeId});
+  const modelText = message.mentionedTabs?.length
+    ? referenceText(withoutMentions(message.text), message.mentionedTabs) : undefined;
+  await startReply(run,"",[],modelText,true);
 }
 async function undoLastTurn(run) {
-  if (run.running) return;
-  let t = false;
-  for (let n = run.timeline.length - 1; n >= 0; --n) {
-    const r = run.timeline[n];
-    if (r?.kind === "compaction") break;
-    if (r?.kind === "user") {
-      t = true;
-      break;
-    }
-  }
-  if (!t) return;
   recordUndo(run.session, 1);
   Q(run, {
     type: "undo_turn",
@@ -57,7 +32,9 @@ async function undoLastTurn(run) {
   await flushTranscript(run.session);
   const n = await readChatMessages(run.session);
   if (n !== null) {
-    updateContextTokens(run, transcriptTokens([...n]));
+    run.receiptSource = undefined;
+    run.historyTokens = transcriptTokens(n);
+    updateContextTokens(run,run.historyTokens);
   }
 }
 async function requestCompaction(run, instruction) {
@@ -70,23 +47,19 @@ async function requestCompaction(run, instruction) {
     });
     return;
   }
-  await flushTranscript(run.session);
-  const r = await readChatMessages(run.session);
-  const i = r === null ? messagesFromTimeline(run.timeline) : [...r];
-  if (i.length === 0) {
-    Q(run, {
-      type: "notice",
-      id: Z("n"),
-      level: "info",
-      text: k(A(), "bg.nothingToCompact"),
-    });
-    return;
-  }
   const a = new AbortController();
   run.abort = a;
   setChatRunning(run, true, "compact");
+  const progressId = Z("n");
+  let completed = false;
   try {
-    const {selection, failures} = await kiSelectTurnModel(run.session);
+    const saved = await untilAborted(readChatMessages(run.session),a.signal);
+    const i = saved ?? messagesFromTimeline(run.timeline);
+    if (!i.length) {
+      Q(run, {type:"notice",id:Z("n"),level:"info",text:k(A(),"bg.nothingToCompact")});
+      return;
+    }
+    const {selection, failures} = await untilAborted(kiSelectTurnModel(run.session,a.signal),a.signal);
     if (!selection) {
       await showNoModels(run, failures, false);
       return;
@@ -94,7 +67,7 @@ async function requestCompaction(run, instruction) {
     run.modelId = selection.modelId;
     Q(run, {
       type: "notice",
-      id: Z("n"),
+      id: progressId,
       level: "info",
       text: k(A(), "bg.compacting"),
     });
@@ -105,6 +78,7 @@ async function requestCompaction(run, instruction) {
       instruction,
       signal: a.signal,
     });
+    a.signal.throwIfAborted();
     const u = Z("cmp");
     recordCompaction(run.session, l, instruction, u);
     Q(run, {
@@ -115,17 +89,11 @@ async function requestCompaction(run, instruction) {
       tokensAfter: l.tokensAfter,
       compactedCount: l.compactedCount,
     });
-    Q(run, {
-      type: "notice",
-      id: Z("n"),
-      level: "info",
-      text: k(A(), "bg.compactedManual", {
-        before: l.tokensBefore,
-        after: l.tokensAfter,
-      }),
-    });
     run.contextWarned = false;
+    run.receiptSource = undefined;
+    run.historyTokens = l.tokensAfter;
     updateContextTokens(run, l.tokensAfter);
+    completed = true;
   } catch (t) {
     const n = a.signal.aborted || (t instanceof Error && t.name === "AbortError");
     let r;
@@ -142,8 +110,9 @@ async function requestCompaction(run, instruction) {
       text: r,
     });
   } finally {
+    Q(run,{type:"notice_resolved",noticeId:progressId});
     run.abort = null;
-    setChatRunning(run, false);
+    setChatRunning(run, false, null, completed);
     broadcastToChat(run, chatSnapshot(run));
   }
 }

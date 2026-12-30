@@ -104,17 +104,7 @@ function reduceTimeline(e, t, n = currentLanguage()) {
     case "notice_resolved":
       return e.filter((e) => !(e.kind === "notice" && e.id === t.noticeId));
     case "compaction":
-      return [
-        ...e,
-        {
-          kind: "compaction",
-          id: t.id,
-          summary: t.summary,
-          tokensBefore: t.tokensBefore,
-          tokensAfter: t.tokensAfter,
-          compactedCount: t.compactedCount,
-        },
-      ];
+      return insertCompaction(e,t);
     case "undo_turn": {
       let n = e;
       for (let e = 0; e < t.count; e += 1) {
@@ -181,8 +171,10 @@ function reduceTimeline(e, t, n = currentLanguage()) {
       return e;
   }
 }
-function pM(e, t, n, r = currentLanguage()) {
+function pM(e, t, n, r = currentLanguage(), child = false) {
   switch (t.type) {
+    case "media.omitted":
+      return [...e,{kind:"notice",id:t.uuid,level:"warn",text:translateMessage(r,"run.mediaOmitted",{files:t.files})}];
     case "text.delta": {
       const n = hM(e, "assistant");
       if (n >= 0) {
@@ -341,25 +333,10 @@ function pM(e, t, n, r = currentLanguage()) {
       }
       return t.size === 0 ? e : e.filter((e, n) => !t.has(n));
     }
-    case "step.end": {
-      const n = (e) => ({
-        ...e,
-        streaming: false,
-      });
-      const r = e.map((e) =>
-        (e.kind === "assistant" || e.kind === "reasoning") && e.stepUuid === t.uuid ? n(e) : e
-      );
-      if (!r.some((e) => (e.kind === "assistant" || e.kind === "reasoning") && e.stepUuid === t.uuid))
-        for (let e = r.length - 1; e >= 0; e--) {
-          const t = r[e];
-          if (t !== undefined && dM(t)) {
-            r[e] = n(t);
-            break;
-          }
-        }
-      return r;
-    }
+    case "step.end":
+      return finishReply(e,t,r,child);
     case "turn.interrupted": {
+      if (t.reason === "error") return vM(e, r);
       const n = _M();
       const i = t.interruptReason === "user_cancelled";
       return [
@@ -511,7 +488,7 @@ function xM(e, t, n, r, i) {
       : {
           phase: "running",
           steps: n.type === "step.begin" ? s.steps + 1 : s.steps,
-          items: pM(s.items, n, r, i),
+          items: pM(s.items, n, r, i, true),
         };
   const l = [...e];
   l[a] = {

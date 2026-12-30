@@ -1,3 +1,6 @@
+import { isBatchModel, modelCapabilities } from "./model-capabilities.mjs";
+import { modelReasoning } from "./model-reasoning.mjs";
+
 export const PRESETS = [
   {
     id: "anthropic",
@@ -120,6 +123,8 @@ export function modelsUrl(preset, host) {
   const base = baseHost(preset, host);
   if (!base) return "";
   if (preset.discovery === "anthropic-models") return `${base}/v1/models`;
+  // A custom gateway may only speak the standard OpenAI model-list API.
+  if (preset.id === "openrouter" && base === preset.defaultHost) return `${base}/models/user`;
   return `${base}/models`;
 }
 
@@ -129,14 +134,20 @@ export function hostForStorage(preset, host) {
   return value;
 }
 
-export function parseModelIds(text) {
-  const ids = [];
-  for (const part of String(text ?? "").split(/[\s,]+/)) {
-    const id = part.trim();
-    if (!id || ids.includes(id) || ids.length >= 40) continue;
-    ids.push(id);
+// Keep the existing preview size for other providers. OpenRouter's
+// catalog is also the source of per-model capabilities for the picker.
+function catalogLimit(preset) {
+  return preset?.id === "openrouter" ? Infinity : 40;
+}
+
+export function parseModelIds(text, preset) {
+  const ids = new Set();
+  const limit = catalogLimit(preset);
+  for (const id of String(text ?? "").split(/[\s,]+/)) {
+    if (id) ids.add(id);
+    if (ids.size === limit) break;
   }
-  return ids;
+  return [...ids];
 }
 
 export function isNoisyModel(id) {
@@ -145,38 +156,34 @@ export function isNoisyModel(id) {
 
 export function normalizeDiscoveredModels(payload, preset, connectionLabel, pinnedIds) {
   const rows = Array.isArray(payload?.data) ? payload.data : Array.isArray(payload?.models) ? payload.models : [];
-  const found = [];
+  const pinned = new Set(pinnedIds.filter(id => id && !isBatchModel(preset.id, id)));
+  if (pinnedIds.length && !pinned.size) return [];
+  const found = new Map();
+  const limit = pinned.size || catalogLimit(preset);
   for (const item of rows) {
     const id = typeof item === "string" ? item : item?.id || item?.name;
-    if (typeof id !== "string" || !id || isNoisyModel(id)) continue;
-    const rawName = typeof item === "object" && item
-      ? (typeof item.display_name === "string" && item.display_name) || (typeof item.name === "string" && item.name !== id ? item.name : "")
-      : "";
-    const context = typeof item === "object" && item && typeof item.context_length === "number" && item.context_length > 0
-      ? Math.floor(item.context_length)
-      : undefined;
-    found.push({ modelId: id, name: rawName || id, maxContextTokens: context });
-    if (found.length >= 40) break;
+    if (typeof id !== "string" || !id || found.has(id) || isBatchModel(preset.id,id)) continue;
+    const outputs = item?.architecture?.output_modalities;
+    const chat = preset.id === "openrouter" && Array.isArray(outputs)
+      ? outputs.includes("text") : !isNoisyModel(id);
+    if (pinned.size ? !pinned.has(id) : !chat) continue;
+    found.set(id, item);
+    if (found.size === limit) break;
   }
-  const byId = new Map(found.map((model) => [model.modelId, model]));
-  const pinned = pinnedIds.filter((id) => id);
-  if (pinned.length > 0) {
-    return pinned.map((id) => {
-      const match = byId.get(id);
-      return {
-        modelId: id,
-        label: `${connectionLabel} · ${match?.name || id}`,
-        route: preset.route,
-        ...(match?.maxContextTokens ? { maxContextTokens: match.maxContextTokens } : {}),
-      };
-    });
-  }
-  return found.map((model) => ({
-    modelId: model.modelId,
-    label: `${connectionLabel} · ${model.name}`,
-    route: preset.route,
-    ...(model.maxContextTokens ? { maxContextTokens: model.maxContextTokens } : {}),
-  }));
+  return Array.from(pinned.size ? pinned : found.keys(), modelId => {
+    const row = found.get(modelId);
+    const name = [row?.display_name, row?.name].find(value => typeof value === "string" && value);
+    const context = row?.context_length ?? row?.top_provider?.context_length ?? row?.max_input_tokens ?? row?.max_context_length;
+    const capabilities = modelCapabilities(row, preset.route);
+    return {
+      modelId,
+      label: `${connectionLabel} · ${name || modelId}`,
+      route: preset.route,
+      ...(Number.isFinite(context) && context >= 1 && {maxContextTokens:Math.floor(context)}),
+      ...(capabilities && {capabilities}),
+      ...modelReasoning(preset, modelId, row),
+    };
+  });
 }
 
 export function validateDraft(draft) {

@@ -13,7 +13,7 @@ function providerFor(options) {
     case "chat-completions": return new ChatCompletions(options);
     case "messages": {
       const provider = new Messages(options);
-      return options.thinkingLevel === undefined ? provider : provider.withThinking(options.thinkingLevel);
+      return options.thinkingLevel === undefined ? provider : provider.withThinking(options.thinkingLevel, options.reasoningFormat);
     }
     default: throw new Error("Unknown provider route: " + options.route);
   }
@@ -33,6 +33,7 @@ async function chat(provider, systemPrompt, request, streamIdleTimeoutMs) {
     reply = await generateReply(provider, systemPrompt, [...request.tools], request.messages, listener, {
       signal: request.signal,
       streamIdleTimeoutMs,
+      onUnfinishedUsage:request.onUnfinishedUsage,
       onRequestStart() { started = Date.now(); },
       onStreamEnd() { ended = Date.now(); },
     });
@@ -49,6 +50,7 @@ async function chat(provider, systemPrompt, request, streamIdleTimeoutMs) {
   }
   return {
     toolCalls: reply.message.toolCalls,
+    ...(reply.message.continuation && {continuation:reply.message.continuation}),
     providerFinishReason: reply.finishReason ?? undefined,
     rawFinishReason: reply.rawFinishReason ?? undefined,
     usage: reply.usage ?? emptyUsage(),
@@ -62,7 +64,7 @@ async function chat(provider, systemPrompt, request, streamIdleTimeoutMs) {
 
 export function createModel(options) {
   const provider = providerFor(options);
-  const capability = modelCapability(options.maxContextTokens);
+  const capability = modelCapability(options.maxContextTokens, options.capabilities);
   const budget = options.omitOutputCap ? undefined : completionBudget();
   const model = withBudget({provider, capability, budget});
   const systemPrompt = options.systemPrompt ?? "";

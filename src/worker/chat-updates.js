@@ -138,19 +138,8 @@ function connectPanelMirror(port) {
             }
           });
           return;
-        case "retry":
-          getPanelChat(port).then((e) => {
-            if (e) {
-              retryChat(e);
-            }
-          });
-          return;
-        case "undoTurn":
-          getPanelChat(port).then((e) => {
-            if (e) {
-              undoLastTurn(e);
-            }
-          });
+        case "recover":
+          getPanelChat(port).then(run => recoverTurn(run, n, port));
           return;
         case "stageOriginal":
           getPanelChat(port).then((e) => {
@@ -164,6 +153,11 @@ function connectPanelMirror(port) {
             if (e) {
               dropOriginalAttachment(e.session, n.id);
             }
+          });
+          return;
+        case "queueResume":
+          getPanelChat(port).then(run => {
+            if (run && n.id && run.session === n.session) void processQueue(run,n.id);
           });
           return;
         case "queueRemove":

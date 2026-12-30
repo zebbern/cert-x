@@ -33,7 +33,7 @@ function attachmentMetadata(file) {
     kind: file.kind,
     size: (file.imageUrl ?? file.text ?? "").length,
   };
-  for (const key of ["fileName", "mimeType", "source", "fileSize"]) {
+  for (const key of ["fileName", "mimeType", "source", "fileSize", "nativePdf", "media"]) {
     if (file[key] != null) metadata[key] = file[key];
   }
   return metadata;
@@ -124,6 +124,7 @@ async function prepareLoopEvent(chatId, event) {
     i.push({
       type: "image_ref",
       blobId: a,
+      media:n.media,
     });
   }
   const a = r.splice(0, Math.max(0, r.length - recentMediaLimit));
@@ -139,8 +140,21 @@ async function prepareLoopEvent(chatId, event) {
     },
   };
 }
+function recordAdditionalUsage(chatId, category, usage) {
+  if (UI.get(chatId)?.discarded !== false) return;
+  recordLoopEvent(chatId,{type:"provider.usage", category, usage:usage ?? {}});
+}
+
 function recordLoopEvent(chatId, event) {
   if (!isTranscriptEvent(event)) return;
+  const run = UI.get(chatId);
+  if (run) {
+    const spend = addChatSpend(run.spend, event);
+    if (spend !== run.spend) {
+      run.spend = spend;
+      broadcastToChat(run,{kind:"context",context:contextSnapshot(run)});
+    }
+  }
   transcriptWriter?.enqueue(chatId, async () => ({
     type: "context.append_loop_event",
     event: await prepareLoopEvent(chatId, event),
@@ -178,11 +192,12 @@ function recordUndo(chatId, count) {
     time: Date.now(),
   }));
 }
-function recordTurnEnd({ chatId, turnId, reason, durationMs, failure }) {
+function recordTurnEnd({ chatId, turnId, reason, durationMs, failure, partial }) {
   transcriptWriter?.enqueue(chatId, () => ({
     type: "turn.ended",
     turnId,
     reason,
+    ...(partial && {partial:true}),
     durationMs,
     time: Date.now(),
     ...(failure === undefined
@@ -218,7 +233,9 @@ async function readChatMessages(chatId) {
     if (i.length > 0) {
       console.warn("[chat-store] replay ignored unknown record types", chatId, i);
     }
-    return r.messages;
+    // The next turn needs original user boundaries and attachment ownership.
+    // Project into the provider's message format only after resolving media.
+    return r.history;
   } catch (t) {
     console.warn("[chat-store] rebuild failed", chatId, t);
     return null;
@@ -270,8 +287,14 @@ async function restoreChat(chatId) {
   if (a.ignored.length > 0) {
     console.warn("[chat-store] replay ignored unknown record types", chatId, a.ignored);
   }
+  let spend;
+  for (const row of n) {
+    if (row.type === "context.append_loop_event") spend = addChatSpend(spend, row.event);
+  }
   return {
     timeline: o,
+    spend,
+    receipt:a.accumulator.currentReceipt,
     messages: a.accumulator.messages,
   };
 }

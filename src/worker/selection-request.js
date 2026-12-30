@@ -1,6 +1,7 @@
 async function answerSelection({ cardId, mode, quote, language, signal, onText }) {
   signal.throwIfAborted();
-  const model = await kiSelectionModel();
+  const model = await untilAborted(kiSelectionModel(signal),signal);
+  signal.throwIfAborted();
   if (!model) return "setup";
   const translation = mode === "translate" ? EF(language, quote.text ?? "") : undefined;
   const timeline = reduceTimeline([], {
@@ -14,10 +15,7 @@ async function answerSelection({ cardId, mode, quote, language, signal, onText }
       messages: messagesFromTimeline(timeline),
       signal,
       conversationId: cardId,
-      selection: {
-        ...model,
-        thinkingLevel: "off",
-      },
+      selection: model,
       profile: translation ? "quick-translate" : "quick-explain",
       quickTranslateFormat: translation?.format,
       onEvent(event) {

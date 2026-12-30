@@ -53,8 +53,8 @@ async function main() {
   assert.deepEqual(await page.locator(".context-saved-row h3").allTextContents(), ["Default", "Research", "Coding", "Bug bounty"]);
   await page.locator(".context-saved-row").filter({ has: page.getByRole("heading", { name: "Research", exact: true }) }).getByRole("button", { name: "Edit", exact: true }).click();
   assert.ok(await page.getByLabel("Preferred model", { exact: true }).isVisible());
-  assert.ok(await page.getByLabel("MCP connections", { exact: true }).isVisible());
-  assert.equal(await page.getByLabel("MCP connections", { exact: true }).inputValue(), "selected");
+  assert.ok(await page.getByRole("group",{name:"MCP connections",exact:true}).isVisible());
+  assert.ok(await page.getByRole("radio",{name:"Selected servers"}).isChecked());
   assert.equal(await page.getByRole("button", { name: "Cancel", exact: true }).count(), 1);
   await page.getByLabel("Preferred model", { exact: true }).selectOption(JSON.stringify(["mock", "mock/research"]));
   await page.getByRole("button", { name: "Save", exact: true }).click();
@@ -74,11 +74,12 @@ async function main() {
   await page.locator(".context-editor").getByLabel("Name", { exact: true }).fill("Evidence workspace");
   await page.getByLabel("Default profile", { exact: true }).selectOption("research");
   assert.ok(await page.getByLabel("Preferred model", { exact: true }).isVisible());
-  const mcpChoice = page.getByLabel("MCP connections", { exact: true });
+  const mcpChoice = page.getByRole("group",{name:"MCP connections",exact:true});
   assert.ok(await mcpChoice.isVisible());
-  assert.equal(await mcpChoice.inputValue(), "inherit");
-  await mcpChoice.selectOption("all");
-  await mcpChoice.selectOption("inherit");
+  const inherited = mcpChoice.getByRole("radio",{name:"Profile default"});
+  assert.ok(await inherited.isChecked());
+  await mcpChoice.getByRole("radio",{name:"All servers"}).check();
+  await inherited.check();
   await page.getByLabel("Working folder", { exact: true }).fill(temp);
   await page.getByLabel("Shared notes", { exact: false }).fill("WORKSPACE-EVIDENCE: compare source dates; keep hypotheses separate.");
   await page.getByText("Testing scope", {exact:true}).click();
@@ -90,7 +91,9 @@ async function main() {
   await page.getByText("Pinned files & pages", { exact: true }).click();
   await page.getByLabel("Pinned file path", { exact: true }).fill(path.join(temp, "notes.txt"));
   await page.getByRole("button", { name: "Pin file", exact: true }).click();
-  await page.getByLabel("Page to pin", { exact: true }).selectOption({ label: "Workspace reference" });
+  const pages=page.getByLabel("Page to pin", { exact: true });
+  await page.locator(".context-page-label").filter({hasText:"Workspace reference"}).or(pages).first().waitFor();
+  if (await pages.isVisible()) await pages.selectOption({ label: "Workspace reference" });
   await fixture.evaluate(() => { document.title = "Renamed reference"; });
   await page.locator('select[aria-label="Page to pin"] option:checked').filter({ hasText: "Renamed reference" }).waitFor({ state: "attached" });
   await page.getByRole("button", { name: "Pin page", exact: true }).click();
@@ -268,7 +271,7 @@ async function main() {
     await page.goto(base + "/providers/providers.html?section=profiles&theme=" + theme); await page.waitForFunction(() => !document.querySelector("main").inert);
     await page.setViewportSize({ width: 420, height: 900 }); assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
   }
-  await open("tools"); await page.getByText("Page controls", { exact: true }).click();
+  await open("tools");
   await page.getByRole("switch", { name: "Unblock CSP", exact: true }).waitFor();
   assert.deepEqual([...trackingHeaders], []);
   assert.deepEqual(await worker.evaluate(() => chrome.storage.local.get(["telemetry_device_id", "telemetry_selection_toolbar_snapshot_day", "llmTrackLog"])), {});

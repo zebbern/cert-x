@@ -88,11 +88,7 @@ function kP(e, t, n, kiChatReader, kiView) {
               isError: !0,
             };
           let u = l?.id ?? null,
-            d = wP(
-              e === `navigate` || e === `find_tab` || (e === `browse` && typeof a.url == `string` && a.url)
-                ? a.url
-                : l?.url
-            ),
+            d = wP(e === `navigate` || e === `find_tab` ? a.url : l?.url),
             f;
           if (e === `upload`) {
             let e = Array.isArray(a.attachments),
@@ -202,18 +198,7 @@ function kP(e, t, n, kiChatReader, kiView) {
             let c = await kiBrowserAgentResult(
               e,
               o,
-              e === "dialog"
-                ? await r.execute(o, kiView)
-                : await r.execute(
-                    e === `browse`
-                      ? {
-                          ...o,
-                          _signal: i.signal,
-                          _conversation: toolCallOwners.get(i.toolCallId) ?? n,
-                          _main: (toolCallOwners.get(i.toolCallId) ?? n) === n,
-                        }
-                      : o
-                  ),
+              e === "dialog" ? await r.execute(o, kiView) : await r.execute(o),
               n
             );
             if (e === `navigate` || e === `find_tab` || e === `attach_tab`) {
@@ -751,7 +736,7 @@ function BP(e, t, n, r, i = `main`) {
     [
       ...kiCards,
       ...Object.entries(pP)
-        .filter(([e]) => (i === `main` || e !== `agent`) && (e !== `browse` || kiBrowseReady()))
+        .filter(([e]) => i === `main` || e !== `agent`)
         .map(([i, a]) =>
           i === `agent`
             ? AP(e, t, r?.onChildEvent)

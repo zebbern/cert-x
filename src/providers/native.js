@@ -1,5 +1,6 @@
 const KEY = "ki_native_settings";
 const $ = id => document.getElementById(id);
+const zh = document.documentElement?.lang === "zh-CN";
 function setEnabled(enabled) {
   $("native-enabled").setAttribute("aria-checked", String(enabled));
   $("native-enabled").classList.toggle("is-on", enabled);
@@ -22,21 +23,33 @@ function detectedBrowser() {
   // A Chromium brand or Chrome/ token alone is shared by several browsers.
   return null;
 }
+function showSetup(open) {
+  $("native-setup").hidden = !open;
+  $("native-setup-toggle").setAttribute("aria-expanded", String(open));
+}
+$("native-setup-toggle").addEventListener("click", () => showSetup($("native-setup").hidden));
+
 async function checkHost() {
   $("native-check").disabled = true;
-  $("native-status").textContent = "Checking…";
+  $("native-status").textContent = zh ? "正在检查…" : "Checking…";
+  $("native-status").className = "";
   try {
     const result = await requestStatus();
     const update = !result.features?.includes("command_jobs");
-    $("native-status").textContent = update ? "Connected · update host for jobs" : "Connected";
+    $("native-status").textContent = zh ? "已连接" : "Connected";
+    $("native-check").hidden = true;
     $("native-status").className = "connection-ok";
     $("native-detail").textContent = result.platform + ' · Node ' + result.node + ' · ' + result.home;
-    $("native-setup").open = update;
+    $("native-error").textContent = update
+      ? (zh ? "请更新本机服务以使用后台任务。" : "Update the host to use background jobs.") : "";
+    showSetup(update);
   } catch (error) {
-    $("native-status").textContent = /not found|not installed/i.test(error.message) ? "Setup needed" : "Not connected";
-    $("native-status").className = "";
-    $("native-detail").textContent = error.message;
-    $("native-setup").open = true;
+    $("native-status").textContent = /not found|not installed/i.test(error.message)
+      ? (zh ? "需要设置" : "Setup needed") : (zh ? "未连接" : "Not connected");
+    $("native-check").hidden = false;
+    $("native-detail").textContent = "";
+    $("native-error").textContent = error.message;
+    showSetup(true);
   } finally { $("native-check").disabled = false; }
 }
 $("native-check").addEventListener("click", checkHost);
@@ -49,11 +62,10 @@ $("native-enabled").addEventListener("click", async () => {
   const enabled = $("native-enabled").getAttribute("aria-checked") !== "true";
   setEnabled(enabled);
   $("native-enabled").disabled = true;
-  $("native-access-status").textContent = "Saving…";
+  $("native-access-status").textContent = "";
   try {
     const stored = (await chrome.storage.local.get(KEY))[KEY] || {};
     await chrome.storage.local.set({ [KEY]: { ...stored, enabled } });
-    $("native-access-status").textContent = enabled ? "On · available next message" : "Off · local tools disabled";
   } catch (error) {
     setEnabled(!enabled);
     $("native-access-status").textContent = "Could not save: " + error.message;
@@ -75,7 +87,6 @@ installationCommand();
 try {
   const stored = (await chrome.storage.local.get(KEY))[KEY];
   setEnabled(stored?.enabled === true);
-  $("native-access-status").textContent = stored?.enabled === true ? "On · available next message" : "Off · local tools disabled";
   $("native-enabled").disabled = false;
 } catch (error) { $("native-access-status").textContent = "Could not read settings: " + error.message; }
 void checkHost();

@@ -26,78 +26,19 @@ async function gO(e) {
   }
 }
 var _O = (e) => `q:${e}`;
-function vO(e) {
-  return e.imageUrl === void 0 && e.text === void 0;
+function needsQueuedData(file) {
+  return file.imageUrl === undefined && file.text === undefined;
 }
-function yO(e) {
-  return {
-    id: e.id,
-    kind: e.kind,
-    ...(e.fileName
-      ? {
-          fileName: e.fileName,
-        }
-      : {}),
-    ...(e.mimeType
-      ? {
-          mimeType: e.mimeType,
-        }
-      : {}),
-    ...(e.source
-      ? {
-          source: e.source,
-        }
-      : {}),
-    ...(e.fileSize == null
-      ? {}
-      : {
-          fileSize: e.fileSize,
-        }),
-    size: (e.imageUrl ?? e.text ?? ``).length,
-  };
+function queuedMetadata(file) {
+  return {...attachmentMetadata(file), ...(file.context && {context:file.context})};
 }
-async function bO(e, t) {
-  return Promise.all(
-    t.map(async (t) => {
-      if (!vO(t)) return t;
-      let n = await mO(e, t.id),
-        r = {
-          id: t.id,
-          kind: t.kind,
-          ...(t.fileName
-            ? {
-                fileName: t.fileName,
-              }
-            : {}),
-          ...(t.mimeType
-            ? {
-                mimeType: t.mimeType,
-              }
-            : {}),
-          ...(t.source
-            ? {
-                source: t.source,
-              }
-            : {}),
-          ...(t.fileSize == null
-            ? {}
-            : {
-                fileSize: t.fileSize,
-              }),
-        };
-      return n == null
-        ? (console.warn(`[queued-messages] staged bytes missing for`, t.id), r)
-        : t.kind === `image`
-          ? {
-              ...r,
-              imageUrl: n,
-            }
-          : {
-              ...r,
-              text: n,
-            };
-    })
-  );
+async function loadQueuedFiles(chatId, files) {
+  return Promise.all(files.map(async file => {
+    if (!needsQueuedData(file)) return file;
+    const data = await mO(chatId,file.id);
+    if (data === null) return file;
+    return file.kind === "image" ? {...file,imageUrl:data} : {...file,text:data};
+  }));
 }
 async function xO(e) {
   try {
@@ -114,7 +55,7 @@ async function SO(e, t) {
       ...e,
       ...(e.attachments
         ? {
-            attachments: e.attachments.map((e) => (vO(e) ? e : yO(e))),
+            attachments: e.attachments.map(file => needsQueuedData(file) ? file : queuedMetadata(file)),
           }
         : {}),
     }));

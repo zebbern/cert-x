@@ -21,28 +21,24 @@ function suggestedPrompts(e) {
     },
   ];
 }
-function ContextMeter({ usedPercent: e, tone: t, label: n, details: r, onAdjust: i, adjustHint: a }) {
+function ContextMeter({ usedPercent: e, tone: t, label: n, details: r, draftEstimate, usageDetails, spendDetails }) {
+  const [open, setOpen] = React.useState(false);
+  const tooltip = React.useRef(null);
+  kiUseMenuPosition(tooltip);
   const o = 2 * Math.PI * 6;
   const s = e === null ? 0 : o * (1 - e / 100);
   const c = e !== null;
-  return jsxs(i ? "button" : "span", {
-    className: `wb-context-indicator wb-context-indicator--${t}${i ? " wb-context-indicator--action" : ""}`,
-    role: i ? undefined : c ? "meter" : "img",
+  return jsxs("span", {
+    className: "wb-context-indicator wb-context-indicator--" + t,
+    role: c ? "meter" : "img",
+    tabIndex: 0,
+    onMouseEnter: () => setOpen(true),
+    onMouseLeave: event => { if (!event.currentTarget.matches(":focus")) setOpen(false); },
+    onFocus: () => setOpen(true),
+    onBlur: () => setOpen(false),
+    onKeyDown: event => { if (event.key === "Escape") { setOpen(false); event.currentTarget.blur(); } },
     "aria-label": n,
-    ...(i
-      ? {
-          type: "button",
-          onClick: i,
-        }
-      : {}),
-    ...(c && !i
-      ? {
-          "aria-valuemin": 0,
-          "aria-valuemax": 100,
-          "aria-valuenow": e,
-          "aria-valuetext": r,
-        }
-      : {}),
+    ...(c && {"aria-valuemin": 0, "aria-valuemax": 100, "aria-valuenow": e, "aria-valuetext": draftEstimate || r}),
     children: [
       jsxs("svg", {
         className: "wb-context-ring",
@@ -67,17 +63,15 @@ function ContextMeter({ usedPercent: e, tone: t, label: n, details: r, onAdjust:
           }),
         ],
       }),
-      jsxs("span", {
+      open && jsxs("span", {
         role: "tooltip",
+        ref: tooltip,
         className: "wb-status-tooltip wb-context-tooltip",
         children: [
-          r,
-          i && a
-            ? jsx("span", {
-                className: "wb-context-tooltip-hint",
-                children: a,
-              })
-            : null,
+          draftEstimate && jsx("span", {className:"ki-usage-projection",children:draftEstimate}),
+          jsx("span", {className:draftEstimate ? "ki-usage-breakdown" : "ki-usage-context",children:r}),
+          usageDetails && jsx("span", {className:"ki-usage-breakdown",children:usageDetails}),
+          spendDetails && jsx("span", {className:"ki-usage-breakdown",children:spendDetails}),
         ],
       }),
     ],

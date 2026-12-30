@@ -9,20 +9,9 @@ export function kiBrowserResult(name, args, value) {
   return { ...value, format, mimeType, dataLength: value.data.length };
 }
 
-export function createBrowserResultFormatter({saveOutput,browseReady}) {
-  // Fast browse is chosen at the moment a form is in view, not from its tool
-  // description alone (measured: 0/7 fixture tasks used browse from the description).
-  // Once per page per chat, so a model that prefers to drive the form itself is not
-  // told again on every read.
-  const kiBrowseHinted = new Set();
-  function kiBrowseHint(name, value, session) {
-    if (name !== 'snapshot' || typeof value?.tree_text !== 'string' || !browseReady?.()) return value;
-    if (!/\b(textbox|searchbox|combobox|checkbox|radio|spinbutton)\b/.test(value.tree_text) || kiBrowseHinted.has(session + '|' + value.url)) return value;
-    kiBrowseHinted.add(session + '|' + value.url);
-    return { ...value, hint: 'browse({goal, values}) can fill and submit this form, or take the next several steps, in one call.' };
-  }
+export function createBrowserResultFormatter({saveOutput}) {
   return async function formatResult(name, args, value, session) {
-    if (name !== 'cdp' || args?.method !== 'Page.printToPDF') return kiBrowseHint(name, kiBrowserResult(name, args, value), session);
+    if (name !== 'cdp' || args?.method !== 'Page.printToPDF') return kiBrowserResult(name, args, value);
     // Stream callers explicitly asked for an IO handle; keep that protocol path.
     if (value?.stream && !value.data) return value;
     const data = value?.data;

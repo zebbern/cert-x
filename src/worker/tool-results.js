@@ -46,16 +46,6 @@ function EP(e, t) {
             selector: n,
           }
         : void 0;
-    case `browse`:
-      return typeof t.url == `string` && t.url
-        ? {
-            url: t.url,
-          }
-        : typeof t.goal == `string`
-          ? {
-              text: t.goal.slice(0, 120),
-            }
-          : void 0;
     case `key_type`:
       return typeof t.text == `string`
         ? {
@@ -102,6 +92,7 @@ async function DP(e, t = {}) {
   for (let e of a)
     o.push({
       type: `image_url`,
+      media:{width:e.width,height:e.height},
       imageUrl: {
         url: `data:${e.mimeType};base64,${e.data}`,
       },

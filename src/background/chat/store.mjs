@@ -52,8 +52,8 @@ function connect() {
 
 // Only await IndexedDB operations inside a transaction. Resolve after the
 // commit so a caller never announces a revision or deletion that failed.
-async function write(stores, update) {
-  const tx = (await connect()).transaction(stores, "readwrite");
+async function write(stores, update, durability = "default") {
+  const tx = (await connect()).transaction(stores, "readwrite", {durability});
   const committed = new Promise((resolve, reject) => {
     tx.oncomplete = () => resolve();
     tx.onabort = () => reject(tx.error ?? Error("Chat storage transaction aborted"));
@@ -90,16 +90,34 @@ export const transcripts = {
   },
 
   async append(chatId, record) {
+    // Prioritize durability for the reply a reader may have just seen.
+    // Flush the rolling snapshot, final text and completed turn. Keep the
+    // default for other journal traffic, including intermediate tool results.
+    const persist = record.checkpoint || record.event?.part?.type === "text" || record.type === "turn.ended";
     const bytes = await write(["records", "chats"], async tx => {
       const chats = tx.objectStore("chats");
       const item = await read(chats.get(chatId));
       if (item?.frozen) throw new ChatStoreFullError(chatId, item.bytes);
-      const bytes = (item?.bytes ?? 0) + size(record);
-      tx.objectStore("records").add({chatId,record});
-      chats.put({...item,chatId,createdAt:item?.createdAt ?? record.time,bytes,
+      const records = tx.objectStore("records");
+      const length = size(record);
+      let bytes = (item?.bytes ?? 0) + length;
+      const next = {...item,chatId,createdAt:item?.createdAt ?? record.time};
+      // Replace the rolling text snapshot and its storage charge atomically.
+      // An interrupted step keeps its last snapshot when a new step begins.
+      const event = record.event;
+      if (event?.type === "content.part" && event.part.type === "text") {
+        if (next.checkpoint && next.checkpoint.stepUuid === event.stepUuid) {
+          records.delete(next.checkpoint.key);
+          bytes -= next.checkpoint.length;
+        }
+        delete next.checkpoint;
+      }
+      const added = records.add({chatId,record});
+      if (record.checkpoint) next.checkpoint = {key:await read(added),length,stepUuid:event.stepUuid};
+      chats.put({...next,bytes,
         ...(bytes > chatBudget ? {frozen:true} : {})});
       return bytes;
-    });
+    },persist ? "strict" : "default");
     if (bytes > chatBudget) throw new ChatStoreFullError(chatId, bytes);
   },
 

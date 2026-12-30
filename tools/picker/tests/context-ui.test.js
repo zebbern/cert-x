@@ -62,11 +62,12 @@ test("a missing selection default never falls through to another provider or mod
   const scope = vm.createContext({
     modelSettings: {
       preferred:async()=>preferred,
+      selection:async model=>model,
       cached:async()=>({models:[{modelId:"old"}]}),
       store:async()=>{},
     },
     readConnections: async () => [{ id: "other" }, { id: "chosen" }],
-    chatModelCatalog: async () => ({models:[other]}), modelSelection: model => model,
+    chatModelCatalog: async () => ({models:[other]}),
     discoverModels: async connection => { assert.equal(connection.id, "chosen"); return [{ modelId: "different" }]; },
   });
   vm.runInContext(fs.readFileSync(path.join(__dirname, "../../../src/adapters/ki-selection-model.js"), "utf8"), scope);

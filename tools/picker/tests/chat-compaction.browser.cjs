@@ -13,6 +13,19 @@ async function send(page, text) {
 }
 const idle = page => page.locator(".ki-profile-control select:enabled").waitFor();
 
+function charged(content, cost) {
+  return () => ({role:"assistant", content, usage:{prompt_tokens:250,completion_tokens:40,cost}});
+}
+
+async function checkSpend(page, cost) {
+  const meter=page.locator(".wb-context-indicator");
+  await meter.focus();
+  const detail=await meter.getByRole("tooltip").innerText();
+  assert.ok(detail.includes("Conversation · "+cost),detail);
+  assert.match(detail,/Summaries · \$0\.001\b/);
+  await page.keyboard.press("Escape");
+}
+
 withProfile(async open => {
   await open(false, async (page, respond, requests, endpoints) => {
     // Both providers list the same model ID. The profile overrides the
@@ -31,11 +44,11 @@ withProfile(async open => {
       });
     });
     await page.locator(".wb-model-name").filter({hasText:"Preferred Text"}).waitFor();
-    respond(answer);
+    respond(charged(answer,0.002));
     await send(page, original);
     await page.getByText(answer,{exact:true}).waitFor();
     await idle(page);
-    respond(summary);
+    respond(charged(summary,0.001));
     await page.locator(".wb-editor").first().click();
     await page.keyboard.type("/compact");
     await page.keyboard.press("Enter");
@@ -43,6 +56,9 @@ withProfile(async open => {
     await page.getByText(/Context compacted \(about/).first().waitFor();
     await idle(page);
     assert.equal(requests.length,2);
+    await checkSpend(page,"$0.003");
+    assert.equal(await page.getByText(/Compacting context…/).count(),0,"the progress notice ended");
+    assert.equal(await page.getByText(/(?:Context|Earlier chat) compacted/).count(),1);
     const environment=requests[0].messages.filter(m=>m.role==="user" && m.content.includes("<browser_environment>"));
     assert.equal(environment.length,1);
     assert.match(environment[0].content,/Current tab: tabId=\d+/);
@@ -60,11 +76,14 @@ withProfile(async open => {
     await page.locator(".wb-model-name").filter({hasText:"Preferred Text"}).waitFor();
     await idle(page);
     assert.equal(requests.length,2,"replay should not send another request");
-    respond("Jane Austen.");
+    await checkSpend(page,"$0.003");
+    assert.equal(await page.getByText(/(?:Context|Earlier chat) compacted/).count(),1);
+    respond(charged("Jane Austen.",0.004));
     await send(page,followup);
     await page.getByText("Jane Austen.",{exact:true}).first().waitFor();
     await idle(page);
     assert.equal(requests.length,3);
+    await checkSpend(page,"$0.007");
     assert.equal(endpoints.at(-1),"/reader/v1/chat/completions");
     const messages = requests.at(-1).messages;
     // Reopening injects a resumption reminder, and the current browser

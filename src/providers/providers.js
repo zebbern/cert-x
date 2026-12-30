@@ -35,6 +35,7 @@ const copy = {
     key: "API key",
     models: "Model IDs (optional)",
     modelsHint: "Enter one ID per line or leave blank to show up to 40 models.",
+    routerHint: "Leave blank for all OpenRouter chat models, or enter one ID per line.",
     save: "Save",
     test: "Test connection",
     cancel: "Cancel",
@@ -42,6 +43,8 @@ const copy = {
     hide: "Hide",
     keySaved: "A key is already saved. Leave this blank to keep it.",
     testOk: "Connected.",
+    filterModels: "Filter models",
+    noMatch: "No matching models.",
     use: "Use",
     noModels: "Connected, but no chat models came back. Enter a model ID below.",
     ready: "Ready in the model menu",
@@ -86,6 +89,9 @@ const copy = {
     key: "API key",
     models: "模型 ID（可选）",
     modelsHint: "每行填写一个 ID，留空则显示最多 40 个模型。",
+    routerHint: "留空显示所有 OpenRouter 对话模型，或每行填写一个模型 ID。",
+    filterModels: "筛选模型",
+    noMatch: "没有匹配的模型。",
     save: "保存",
     test: "测试连接",
     cancel: "取消",
@@ -152,9 +158,10 @@ function applyCopy() {
   text("label-host", strings.host);
   text("label-key", strings.key);
   text("label-models", strings.models);
-  text("models-hint", strings.modelsHint);
   text("save", strings.save);
   text("test", strings.test);
+  $("result-filter").placeholder = strings.filterModels;
+  $("result-filter").setAttribute("aria-label", strings.filterModels);
   text("cancel", strings.cancel);
   text("toggle-key", $("key").type === "password" ? strings.show : strings.hide);
 }
@@ -256,6 +263,7 @@ function fillPresetHints() {
   $("host").placeholder = preset.hostHint || preset.defaultHost;
   text("host-default", preset.defaultHost);
   const strings = t();
+  text("models-hint", preset.id === "openrouter" ? strings.routerHint : strings.modelsHint);
   setHint("host-hint", preset.route === "chat-completions" ? strings.hostOpenAI : "");
   const savedKey = editingId && raw.find((item) => item.id === editingId)?.apiKey;
   setHint("key-hint", savedKey ? strings.keySaved : preset.keyHint || (preset.keyOptional ? strings.none : ""));
@@ -389,6 +397,8 @@ function clearTestFeedback() {
   $("save").disabled = $("test").disabled = false;
   $("test-panel").hidden = true;
   $("status").hidden = true;
+  $("result-filter").value = "";
+  $("result-filter").hidden = true;
   $("results").hidden = true;
   $("results").replaceChildren();
 }
@@ -472,7 +482,7 @@ function currentRecord(apiKey) {
   const preset = selectedPreset();
   const label = $("name").value.trim() || preset.label;
   const host = hostForStorage(preset, $("host").value);
-  const modelIds = parseModelIds($("models").value);
+  const modelIds = parseModelIds($("models").value, preset);
   return {
     id: editingId || `byok-${crypto.randomUUID()}`,
     catalogRevision: crypto.randomUUID(),
@@ -545,24 +555,45 @@ async function onTest() {
     results.replaceChildren();
     for (const model of models) {
       const item = document.createElement("li");
+      item.dataset.search = (model.label + " " + model.modelId).toLowerCase();
       const button = document.createElement("button");
       button.type = "button";
       button.textContent = `${t().use} ${model.modelId}`;
       button.addEventListener("click", () => {
         showField("models", true);
-        const ids = parseModelIds(`${$("models").value}\n${model.modelId}`);
+        const ids = parseModelIds(`${$("models").value}\n${model.modelId}`, preset);
         $("models").value = ids.join("\n");
         $("models").focus();
       });
       item.append(button);
       results.append(item);
     }
+    $("result-filter").hidden = results.scrollHeight <= results.clientHeight;
   } catch (error) {
     if (revision === edits.revision) setStatus(error instanceof Error ? error.message : String(error), "bad");
   } finally {
     if (revision === edits.revision) $("save").disabled = $("test").disabled = false;
   }
 }
+
+$("result-filter").addEventListener("input", event => {
+  const words = event.target.value.trim().toLowerCase().split(/\s+/);
+  const results = $("results");
+  for (const item of results.children) {
+    item.hidden = !words.every(word => item.dataset.search.includes(word));
+  }
+  results.scrollTop = 0;
+  const matched = results.querySelector("li:not([hidden])");
+  setStatus(matched ? t().testOk : t().noMatch, matched ? "ok" : "");
+});
+$("result-filter").addEventListener("keydown", event => {
+  if (event.key !== "Enter" || event.isComposing) return;
+  // Searching should never submit the entire provider form.
+  event.preventDefault();
+  const matches = $("results").querySelectorAll("li:not([hidden]) button");
+  if (matches.length === 1) matches[0].click();
+  else matches[0]?.focus();
+});
 
 const edits = draftEditor($("form"), {
   cancel: onCancel,

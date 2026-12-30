@@ -28,8 +28,11 @@ function verifyFiles(directory, extracted) {
 function testExtension(root) {
   const env = {...process.env, CERTX_ROOT:root};
   for (const name of [
-    "distribution", "panel-ui", "panel-language", "model-picker", "selection-model",
-    "chat-compaction", "chat-store", "history-startup", "kept-drafts",
+    "distribution", "panel-ui", "panel-language", "settings-controls", "settings-nav",
+    "model-picker", "model-reasoning", "model-continuation", "model-compatibility",
+    "model-media", "openrouter-catalog", "selection-model",
+    "chat-compaction", "chat-reliability", "chat-recovery", "chat-actions", "chat-restart", "chat-attachment-retry",
+    "chat-queue", "chat-budget", "chat-store", "history-startup", "kept-drafts",
     "chat-controls", "mcp-oauth", "record-arm", "reply-ui", "chat-dialogs", "attachments-pdf", "document-loaders", "document-backup",
   ]) {
     console.log("Testing",name);

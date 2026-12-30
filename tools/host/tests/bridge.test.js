@@ -10,6 +10,7 @@ function bridge() {
   const port = { onMessage: { addListener(fn) { port.message = fn; } }, onDisconnect: { addListener(fn) { port.disconnected = fn; } },
     postMessage(message) { sent.push(message); if (response) queueMicrotask(() => port.message({ id: message.id, ...response })); }, disconnect() { port.disconnected(); } };
   const context = vm.createContext({ console, setTimeout, clearTimeout, TextEncoder, AbortController,
+    ...require("../../../src/providers/cancellation.mjs"),
     kiLocalRecords: require("../../../background/local/records.mjs"),
     kiNativeSpecs: require("../../../background/local/catalog.mjs").kiNativeSpecs,
     KI_POLICY_CONTEXT: Symbol("unit-policy"), kiPolicyLocalMeta: name => ({ name }), kiPolicyApproved: () => false, kiPolicyRecordMcp: async () => {},
@@ -105,6 +106,27 @@ test("settings change invalidates tool cache and disconnects active operations",
   const pending = b.context.kiNativeRpc("command");
   b.change(); await assert.rejects(pending, /disconnected/);
   assert.equal(b.context.kiNativeToolDefs("session").length, 0);
+});
+
+test("stopping a shared tool-list request only cancels native discovery after its last subscriber leaves",async()=>{
+  const b=bridge();
+  b.settings({enabled:true,servers:[{command:"first"},{command:"second"}]});
+  b.response(null);
+  const one=new AbortController(),two=new AbortController();
+  const first=b.context.kiNativeRefresh("a",one.signal);
+  const second=b.context.kiNativeRefresh("b",two.signal);
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.deepEqual(b.sent.map(m=>m.op),["mcp_list"]);
+  one.abort();
+  const stopped=Promise.allSettled([first,second]);
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(b.sent.length,1);
+  two.abort();
+  await new Promise(resolve=>setImmediate(resolve));
+  const operations=b.sent.map(m=>m.op);
+  if (b.context.kiNativePending.size) b.change();
+  assert.deepEqual(operations,["mcp_list","cancel"]);
+  assert.deepEqual((await stopped).map(result=>result.reason?.name),["AbortError","AbortError"]);
 });
 
 test("revocation during discovery does not launch remaining old servers", async () => {

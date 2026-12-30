@@ -2,7 +2,8 @@ const modelSettings = createModelSettings(chrome.storage);
 const workerCatalog = createModelDiscovery(modelSettings);
 
 async function chatModelCatalog(options) {
-  return workerCatalog(await readConnections(), options);
+  const connections = await untilAborted(readConnections(), options?.signal);
+  return workerCatalog(connections, {preferCache:options?.firstOnly, ...options});
 }
 
 function preferredLocale(lang) {

@@ -145,3 +145,49 @@ test("an unavailable catalog falls back to explicit model IDs in saved order",as
   assert.deepEqual(catalog.map(m=>m.modelId),conn.modelIds);
   await assert.rejects(discoverModels({...conn,modelIds:[]},async()=>new Response(null,{status:403})),{kind:"auth",status:403});
 });
+
+test("official OpenRouter discovers the signed-in catalog and never replaces denied results with public models",async()=>{
+  const connection={id:"user",label:"Reader",presetId:"openrouter",apiKey:"example"};
+  const urls=[];
+  const rows=await discoverModels(connection,async (url,init)=>{
+    urls.push(url);
+    assert.equal(init.headers.Authorization,"Bearer example");
+    return Response.json({data:[{id:"available",reasoning:{mandatory:false}}]});
+  });
+  assert.deepEqual(urls,["https://openrouter.ai/api/v1/models/user"]);
+  assert.deepEqual(rows.map(row=>row.modelId),["available"]);
+  await assert.rejects(discoverModels({...connection,modelIds:["unlisted"]},async (url)=>{
+    assert.equal(url,urls[0]);
+    return new Response(null,{status:403});
+  }),{kind:"auth",status:403});
+  const gateway={...connection,hostOverride:"https://library.invalid/v1"};
+  await discoverModels(gateway,async url=>{
+    assert.equal(url,"https://library.invalid/v1/models");
+    return Response.json({data:["available"]});
+  });
+});
+
+test("stopping one catalog consumer never cancels a sibling, but the last one aborts the fetch",async t=>{
+  const conn={id:"reader",label:"Books",presetId:"local",apiKey:""};
+  const started=Promise.withResolvers(), response=Promise.withResolvers();
+  let count=0, network;
+  t.mock.method(globalThis,"fetch",(_,init)=>{
+    count++; network=init.signal;
+    network?.addEventListener("abort",()=>response.reject(network.reason),{once:true});
+    started.resolve();
+    return response.promise;
+  });
+  const lookup=createModelDiscovery({cached:async()=>null,store:async()=>{}});
+  const first=new AbortController(),second=new AbortController();
+  const one=lookup([conn],{signal:first.signal});
+  const two=lookup([conn],{signal:second.signal});
+  await started.promise;
+  assert.ok(network,"the request must be cancellable");
+  first.abort();
+  await assert.rejects(one,{name:"AbortError"});
+  assert.equal(network.aborted,false);
+  second.abort();
+  await assert.rejects(two,{name:"AbortError"});
+  assert.equal(network.aborted,true);
+  assert.equal(count,1);
+});

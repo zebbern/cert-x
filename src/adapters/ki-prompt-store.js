@@ -27,11 +27,10 @@ async function kiPromptRecords() {
 
 async function kiGenerateWriting(record) {
   const {connectionId, modelId} = record.schedule;
-  const conn = (await readConnections()).find(c => c.id === connectionId);
-  if (!conn) throw Error("missing");
-  const model = (await discoverModels(conn)).find(m => m.modelId === modelId);
-  if (!model) throw Error("missing");
-  const {llm} = await prepareChat(modelSelection({...model,connectionId,catalogRevision:conn.catalogRevision}), null, "scheduled-writing");
+  const {models} = await chatModelCatalog({connectionId});
+  const selection = await modelSettings.resolve(models, {connectionId, modelId});
+  if (!selection) throw Error("missing");
+  const {llm} = await prepareChat(selection, null, "scheduled-writing");
   let text = "";
   const reply = await llm.chat({
     messages:[{role:"user",content:[{type:"text",text:record.text}],toolCalls:[]}],

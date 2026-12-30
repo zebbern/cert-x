@@ -1,3 +1,6 @@
+import { mediaTokens, textTokens, requestBudget, contextSource } from "../background/chat/context.mjs";
+import { supportsInput, compatibleAttachment, mediaType } from "../providers/model-capabilities.mjs";
+import { finishReply, insertCompaction } from "../background/chat/replies.mjs";
 import { kiDialogNote, kiCardLabels, kiCardIssue } from "../background/documents/card-contract.mjs";
 import {
   kiWritingPrefix,

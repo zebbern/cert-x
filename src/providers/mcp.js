@@ -1,4 +1,5 @@
 import { confirmRemoval, draftEditor } from "./drafts.js";
+import { infoButton } from "./settings-help.js";
 
 const KEY = "ki_mcp_servers";
 const $ = (id) => document.getElementById(id);
@@ -136,16 +137,14 @@ function renderKnown() {
     const text = document.createElement("div");
     const title = document.createElement("h3");
     title.textContent = item.label;
-    const meta = document.createElement("p");
-    meta.className = "meta";
-    meta.textContent = s[item.blurb];
-    text.append(title, meta);
+    text.className = "label-with-help";
+    const about = lang === "zh" ? "关于 " : "About ";
+    text.append(title, infoButton(about + item.label, s[item.blurb]));
     main.append(text);
     const actions = document.createElement("div");
     actions.className = "actions";
     const button = document.createElement("button");
     button.type = "button";
-    button.className = item.auth === "oauth" ? "primary" : "";
     button.textContent = item.auth === "oauth" ? s.signIn : s.addKey;
     button.addEventListener("click", () => {
       if (item.auth === "oauth") signIn(item.url, item.label);

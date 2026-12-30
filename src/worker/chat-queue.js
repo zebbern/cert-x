@@ -1,30 +1,41 @@
+function partialTextEvent(step) {
+  return {type:"content.part",uuid:step.uuid+"-partial",stepUuid:step.uuid,turnId:step.turnId,
+    step:step.step,part:{type:"text",text:step.text}};
+}
+function checkpointReply(run, delta) {
+  const step = run.openStep;
+  if (!step || !delta) return;
+  step.text += delta;
+  // Save the first burst on the next tick, coalescing chunks from the same
+  // network read. Only later updates wait for the usual chat save interval.
+  if (step.timer != null || !hasTranscript(run.session)) return;
+  step.timer = setTimeout(() => {
+    step.timer = null;
+    if (run.discarded || run.openStep !== step || !step.text.trim()) return;
+    step.checkpointed = true;
+    const event = partialTextEvent(step);
+    transcriptWriter.enqueue(run.session, () => ({
+      type:"context.append_loop_event",event,time:Date.now(),checkpoint:true,
+    }));
+  }, step.checkpointed ? saveDelayMs : 0);
+}
 function savePartialReply(run) {
   const t = run.openStep;
-  if (t === null) return;
-  let n = "";
-  for (let t = run.timeline.length - 1; t >= 0; --t) {
-    const r = run.timeline[t];
-    if (!(r?.kind !== "assistant" || !r.streaming)) {
-      if (r.stepUuid.length > 0) break;
-      n = r.text;
-      break;
-    }
+  if (!t?.text.trim()) return false;
+  // Close the step in both the journal and the live view. No incomplete
+  // function arguments or unexecuted calls become part of the transcript.
+  for (const event of [
+    partialTextEvent(t),
+    {type:"step.end",uuid:t.uuid,turnId:t.turnId,step:t.step,finishReason:"interrupted"},
+  ]) {
+    recordLoopEvent(run.session,event);
+    Q(run,{type:"loop_event",event,at:Date.now()});
   }
-  if (n.length !== 0) {
-    recordLoopEvent(run.session, {
-      type: "content.part",
-      uuid: `${t.uuid}-partial`,
-      turnId: t.turnId,
-      step: t.step,
-      stepUuid: t.uuid,
-      part: {
-        type: "text",
-        text: n,
-      },
-    });
-  }
+  clearTimeout(t.timer);
+  run.openStep = null;
+  return true;
 }
-function setChatRunning(run, running, activity = null) {
+function setChatRunning(run, running, activity = null, completed = false) {
   if (run.running !== running) {
     run.running = running;
     run.activity = running ? activity : null;
@@ -43,13 +54,15 @@ function setChatRunning(run, running, activity = null) {
             activity: run.activity,
           }),
     });
-    if (!running) {
-      setTimeout(() => processQueue(run), 0);
+    if (!running && run.queued.length) {
+      if (!completed) run.queuePaused = true;
+      if (!run.queuePaused) void processQueue(run);
     }
   }
 }
 function setChatQueue(run, queue) {
   run.queued = queue;
+  if (!queue.length) run.queuePaused = false;
   broadcastToChat(run, {
     kind: "queue",
     queued: queue,
@@ -58,19 +71,25 @@ function setChatQueue(run, queue) {
     SO(run.session, queue);
   }
 }
-function processQueue(run) {
+async function processQueue(run, resumeId) {
   if (run.discarded || run.running) return;
-  const [t, ...n] = run.queued;
-  if (t) {
-    setChatQueue(run, n);
-    (async () => {
-      const n = await bO(run.session, t.attachments ?? []);
-      try {
-        await submitMessage(run, t.text, n, t.modelText, false, t.mentionedTabs);
-      } finally {
-        for (let n of t.attachments ?? []) hO(run.session, n.id);
-      }
-    })();
+  const next = run.queued[0];
+  if (!next || ((run.queuePaused || resumeId) && next.id !== resumeId)) return;
+  const files = await loadQueuedFiles(run.session, next.attachments ?? []);
+  // Loading a staged file can overlap deletion or Resume in a second panel.
+  if (run.discarded || run.running || run.queued[0] !== next) return;
+  const missing = files.find(needsQueuedData);
+  if (missing) {
+    run.queuePaused = true;
+    Q(run,{type:"notice",id:Z("n"),level:"error",text:k(A(),"queue.missing",{file:missing.fileName ?? missing.id})});
+    return;
+  }
+  run.queuePaused = false;
+  setChatQueue(run, run.queued.slice(1));
+  try {
+    await submitMessage(run,next.text,files,next.modelText,false,next.mentionedTabs);
+  } finally {
+    for (const file of files) hO(run.session,file.id);
   }
 }
 var panelBindings = new Map();
@@ -202,7 +221,7 @@ async function showNoModels(e, t, n) {
       : {}),
   });
 }
-async function startReply(e, t, n, r, i, a, o) {
+async function startReply(e, text, attachments, modelText, reuse, origin, mentionedTabs) {
   const s = new AbortController();
   e.abort = s;
   setChatRunning(e, true);
@@ -216,153 +235,156 @@ async function startReply(e, t, n, r, i, a, o) {
   try {
     const d = e.timeline;
     const f = Z("u");
-    if (!i) {
+    if (!reuse) {
       Q(e, {
         type: "user_message",
         id: f,
-        text: t,
-        attachments: n,
-        mentionedTabs: o,
-        origin: a,
+        text, attachments, mentionedTabs, origin,
       });
+      e.historyTokens = (e.historyTokens ?? e.contextTokens) + transcriptTokens(messagesFromTimeline(e.timeline.slice(-1)));
     }
     recordPrompt({
       chatId: e.session,
       turnId: u.turnId,
       itemId: f,
-      text: t,
-      mentionedTabs: o,
-      attachments: n,
-      origin: a ?? {
+      text, mentionedTabs, attachments,
+      origin: origin ?? {
         kind: "user",
       },
-      reuse: i,
+      reuse,
     });
-    const {selection, failures} = await kiSelectTurnModel(e.session);
-    if (!selection) {
-      u.finish = "failed";
-      await showNoModels(e, failures, true);
-      return;
-    }
-    e.modelId = selection.modelId;
-    updateContextTokens(e, e.contextTokens, selection.maxContextTokens ?? 0);
-    const _ =
-      r === undefined
-        ? e.timeline
-        : i
-          ? RF(e.timeline, r)
-          : reduceTimeline(d, {
-              type: "user_message",
-              id: f,
-              text: r,
-              attachments: n,
-              mentionedTabs: o,
-              origin: a,
-            });
+    let selection;
     try {
-      await flushTranscript(e.session);
-      const t = await readChatMessages(e.session);
-      const n = t === null ? messagesFromTimeline(_) : [...t];
-      if (t !== null && r !== undefined) {
-        const e = messagesFromTimeline(_).findLast((e) => e.role === "user");
-        const t = n.findLastIndex((e) => e.role === "user");
-        if (e && t >= 0) {
-          n[t] = e;
-        }
+      const chosen = await untilAborted(kiSelectTurnModel(e.session,s.signal),s.signal);
+      selection = chosen.selection;
+      const failures = chosen.failures;
+      if (!selection) {
+        u.finish = "failed";
+        await showNoModels(e, failures, true);
+        return;
       }
-      if (
-        (
-          await runChat({
-            messages: n,
-            signal: s.signal,
-            conversationId: e.session,
-            turnId: u.turnId,
-            selection,
-            onEvent: (t) => {
-              if (t.type === "tool.call") toolCallOwners.set(t.toolCallId, e.session);
-              if (t.type === "tool.result") u.sawToolResult = true;
-              if (t.type === "step.end" && t.usage) {
-                const n = totalTokens(t.usage);
-                if (n > 0) {
-                  updateContextTokens(e, n);
-                }
-              }
-              if (t.type === "step.end") {
-                const n = stopReasons[t.finishReason ?? ""];
-                if (n !== undefined) {
-                  Q(e, {
-                    type: "notice",
-                    id: Z("n"),
-                    level: "warn",
-                    text: k(A(), n, {
-                      reason: t.rawFinishReason ?? t.finishReason ?? "",
-                    }),
-                  });
-                }
-              }
-              if (t.type === "step.begin") {
-                e.openStep = {
-                  uuid: t.uuid,
-                  turnId: t.turnId,
-                  step: t.step,
-                };
-              }
-              if (t.type === "turn.interrupted") {
-                savePartialReply(e);
-              }
-              recordLoopEvent(e.session, t);
-              if (t.type === "step.end") {
-                e.openStep = null;
-              }
-              Q(e, {
-                type: "loop_event",
-                event: t,
-                at: Date.now(),
+      e.modelId = selection.modelId;
+      e.outputLimit = selection.capabilities?.maxOutputTokens;
+      updateContextTokens(e, e.contextTokens, selection.maxContextTokens ?? 0);
+      const currentTimeline =
+        modelText === undefined
+          ? e.timeline
+          : reuse
+            ? RF(e.timeline, modelText)
+            : reduceTimeline(d, {
+                type: "user_message",
+                id: f,
+                text:modelText, attachments, mentionedTabs, origin,
               });
-            },
-            onContextMessage: (t) => recordContextMessage(e.session, t),
-            onCompaction: (t) => {
-              const n = Z("cmp");
-              recordCompaction(e.session, t, undefined, n);
-              Q(e, {
-                type: "compaction",
-                id: n,
-                summary: t.summary,
-                tokensBefore: t.tokensBefore,
-                tokensAfter: t.tokensAfter,
-                compactedCount: t.compactedCount,
-              });
-              Q(e, {
-                type: "notice",
-                id: Z("n"),
-                level: "info",
-                text: k(A(), "bg.compactedAuto", {
-                  before: t.tokensBefore,
-                  after: t.tokensAfter,
-                }),
-              });
-              e.contextWarned = false;
-              updateContextTokens(e, t.tokensAfter);
-            },
-            onChildEvent: (t) => {
-              const { event: n } = t;
-              if (n.type === "tool.call") {
-                toolCallOwners.set(n.toolCallId, e.session);
-              }
-              Q(e, {
-                type: "subagent_event",
-                parentToolCallId: t.parentToolCallId,
-                event: n,
-                at: Date.now(),
-              });
-            },
-          })
-        ).result.stopReason === "aborted"
-      ) {
-        u.finish = "stopped";
+      const saved = await untilAborted(readChatMessages(e.session), s.signal);
+      const messages = saved === null ? messagesFromTimeline(currentTimeline) : [...saved];
+      if (saved !== null && modelText !== undefined) {
+        const current = messagesFromTimeline(currentTimeline).findLast(keepUserMessage);
+        const index = messages.findLastIndex(keepUserMessage);
+        if (current && index >= 0) messages[index] = current;
       }
+      e.historyTokens = transcriptTokens(messages);
+      const source = contextSource(selection);
+      const {result,messages:history} = await runChat({
+        messages,
+        previousReceipt: !reuse && source === e.receiptSource ? {source,tokens:e.contextTokens} : undefined,
+        retry:reuse && !origin,
+        signal: s.signal,
+        conversationId: e.session,
+        turnId: u.turnId,
+        selection,
+        onEvent: (t) => {
+          if (t.type === "tool.call") toolCallOwners.set(t.toolCallId, e.session);
+          if (t.type === "tool.result") u.sawToolResult = true;
+          if (t.type === "step.end" && t.usage) {
+            const n = totalTokens(t.usage);
+            u.measured = n > 0;
+            if (n > 0) {
+              e.receiptSource = source;
+              t = {...t,contextSource:source};
+              updateContextTokens(e, n);
+            }
+          }
+
+          if (t.type === "step.begin") {
+            e.openStep = {
+              uuid: t.uuid,
+              turnId: t.turnId,
+              step: t.step,
+              text: "",
+            };
+          }
+          if (t.type === "text.delta") checkpointReply(e,t.delta);
+          if (t.type === "content.part" && t.part.type === "text" && e.openStep) {
+            clearTimeout(e.openStep.timer);
+            e.openStep.text = "";
+          }
+          if (t.type === "turn.interrupted") {
+            const text = e.openStep?.text;
+            if (savePartialReply(e)) {
+              u.partial = true;
+              u.partialTokens = textTokens(text);
+              if (t.reason === "aborted") Q(e,{type:"notice",...stoppedReplyNotice(u.turnId,true)});
+              return;
+            }
+          }
+          recordLoopEvent(e.session, t);
+          if (t.type === "step.end") {
+            // Provider-only state belongs to the transcript, never the panel.
+            if (t.continuation) {
+              const {continuation, ...visible} = t;
+              t = visible;
+            }
+            clearTimeout(e.openStep?.timer);
+            e.openStep = null;
+          }
+          Q(e, {
+            type: "loop_event",
+            event: t,
+            at: Date.now(),
+          });
+        },
+        onContextMessage: (t) => recordContextMessage(e.session, t),
+        onCompaction: (t) => {
+          const n = Z("cmp");
+          recordCompaction(e.session, {...t,automatic:true}, undefined, n);
+          Q(e, {
+            type: "compaction",
+            automatic: true,
+            pendingQuestion:t.pendingQuestion,
+            id: n,
+            summary: t.summary,
+            tokensBefore: t.tokensBefore,
+            tokensAfter: t.tokensAfter,
+            compactedCount: t.compactedCount,
+          });
+          e.contextWarned = false;
+          e.receiptSource = undefined;
+          u.measured = false;
+          e.historyTokens = t.tokensAfter;
+          updateContextTokens(e, t.tokensAfter);
+        },
+        onChildEvent: (t) => {
+          const { event: n } = t;
+          if (n.type === "step.end" && n.usage) recordAdditionalUsage(e.session,"child",n.usage);
+          if (n.type === "tool.call") {
+            toolCallOwners.set(n.toolCallId, e.session);
+          }
+          Q(e, {
+            type: "subagent_event",
+            parentToolCallId: t.parentToolCallId,
+            event: n,
+            at: Date.now(),
+          });
+        },
+      });
+      // Provider usage includes instructions and schemas. Keep the transcript
+      // estimate separate so a different model can project its own overhead.
+      e.historyTokens = transcriptTokens(history);
+      u.completed = result.stopReason === "end_turn" && !s.signal.aborted;
+      if (result.stopReason === "aborted") u.finish = "stopped";
     } catch (t) {
-      if (t instanceof Error && t.name === "AbortError") {
+      if (s.signal.aborted || isAbort(t)) {
         u.finish = "stopped";
         Q(e, {
           type: "notice",
@@ -372,8 +394,8 @@ async function startReply(e, t, n, r, i, a, o) {
           variant: "status",
         });
       } else {
-        const n = (await readConnections()).find((e) => e.id === selection.connectionId);
-        let r = classifyFailure(t);
+        const n = (await readConnections()).find((e) => e.id === selection?.connectionId);
+        let r = u.partial ? {cls:"partial-reply"} : classifyFailure(t);
         if (r.cls === "filtered") {
           r = {
             ...r,
@@ -385,7 +407,7 @@ async function startReply(e, t, n, r, i, a, o) {
         u.failure = r;
         Q(e, {
           type: "notice",
-          id: Z("n"),
+          id: failureNoticeId(u.turnId),
           level: "error",
           text: i.text,
           ...(i.action === undefined
@@ -399,7 +421,15 @@ async function startReply(e, t, n, r, i, a, o) {
     }
   } finally {
     e.abort = null;
-    setChatRunning(e, false);
+    clearTimeout(e.openStep?.timer);
+    e.openStep = null;
+    if (u.partialTokens) e.historyTokens += u.partialTokens;
+    if (!u.measured) {
+      e.receiptSource = undefined;
+      if (u.completed) updateContextTokens(e,e.historyTokens);
+      else e.contextTokens = e.historyTokens ?? e.contextTokens;
+    }
+    setChatRunning(e, false, null, u.completed);
     broadcastToChat(e, chatSnapshot(e));
     pruneChatHistory();
     recordTurnEnd({
@@ -407,6 +437,7 @@ async function startReply(e, t, n, r, i, a, o) {
       turnId: u.turnId,
       reason: u.finish === "success" ? "success" : u.finish === "stopped" ? "aborted" : "failed",
       durationMs: Date.now() - l,
+      partial:u.partial,
       ...(u.failure === undefined
         ? {}
         : {

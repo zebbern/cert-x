@@ -42,7 +42,7 @@ async function main() {
   await page.waitForFunction(() => !document.querySelector("main").inert);
   assert.equal(await page.title(), "Browser control");
   await page.locator("#browser-status").filter({ hasText: "Not connected" }).waitFor();
-  await page.locator("#browser-advanced > summary").click();
+  assert.ok(await page.locator("#browser-url").isVisible());
   await page.locator("#browser-url").fill(address);
   await page.locator("#browser-connect").click();
   await page.getByRole("dialog").waitFor(); assert.equal(connections, 0);
@@ -90,7 +90,7 @@ async function main() {
   assert.ok(Object.hasOwn(await result("ask-allowed"), "data"));
   await permissions.locator("#permissions-section .tool-approval-requests").waitFor({ state: "hidden" });
   await permissions.getByLabel("Search tools").fill("");
-  await permissions.locator("#permissions-groups details").evaluateAll(elements => elements.forEach(element => { element.open = false; }));
+  assert.equal(await permissions.locator("#permissions-groups [aria-expanded=true]").count(), 0);
   await permissions.setViewportSize({ width: 420, height: 820 });
   assert.ok(await permissions.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await permissions.screenshot({ path: path.join(os.tmpdir(), "cert-x-tool-permissions.png"), fullPage: true });
@@ -98,10 +98,10 @@ async function main() {
   await permissions.getByRole("dialog").getByRole("button", { name: "Reset defaults", exact: true }).click();
   await permissions.locator("#permissions-status").filter({ hasText: "Defaults restored" }).waitFor();
   assert.equal(await permissions.getByLabel("Browser permission", { exact: true }).inputValue(), "inherit");
-  await page.locator("#browser-advanced > summary").click();
+  assert.ok(await page.locator("#browser-url").isVisible());
   await page.screenshot({ path: path.join(os.tmpdir(), "cert-x-browser-control.png"), fullPage: true });
   await page.locator("#browser-connect").click();
-  assert.notEqual(await page.locator("#browser-advanced").getAttribute("open"), null);
+  assert.ok(await page.locator("#browser-url:focus").isVisible());
   assert.equal(await page.getByRole("dialog").isVisible(), false);
   assert.equal(connections, 1);
   await page.locator("#browser-disconnect").click();

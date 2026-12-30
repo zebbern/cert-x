@@ -142,7 +142,7 @@ async function main() {
   await localPage.goto(`chrome-extension://${id}/providers/providers.html?section=local`);
   await localPage.waitForFunction(() => !document.querySelector("main").inert);
   await localPage.waitForFunction(() => document.getElementById("native-status").textContent === "Connected");
-  assert.equal(await localPage.locator("#native-setup").getAttribute("open"), null);
+  assert.ok(await localPage.locator("#native-setup").isHidden());
   const panel = await ctx.newPage(); panel.on("pageerror", e => errors.push(e.message));
   panel.on("console", consoleMessage);
   await panel.goto(`chrome-extension://${id}/pages/sidepanel.html`);
@@ -156,7 +156,9 @@ async function main() {
   await panel.getByText("Local tools are disabled.", { exact: true }).first().waitFor();
   assert.equal(initialTurnWithoutLocalTools, true);
   await localPage.locator("#native-enabled").check();
-  await localPage.waitForFunction(() => document.getElementById("native-access-status").textContent.startsWith("On ·"));
+  await localPage.locator('#native-enabled[aria-checked="true"]:enabled').waitFor();
+  assert.ok(await localPage.locator("#native-access-status").isHidden());
+  assert.ok(await localPage.locator("#native-check").isHidden());
   assert.equal((await sw.evaluate(() => chrome.storage.local.get("ki_native_settings"))).ki_native_settings.enabled, true);
   await page.locator("#local-add").click();
   await page.locator("#local-command").fill(process.execPath);
@@ -165,7 +167,8 @@ async function main() {
   await page.locator("#local-edit-name").click();
   assert.ok(await page.locator("#local-name").isVisible());
   await page.locator("#local-name").fill("Fixture");
-  await page.locator("#local-options > summary").click();
+  await page.locator("#local-options-add").click();
+  assert.ok(await page.locator("#local-cwd:focus").isVisible());
   await page.locator("#local-cwd").fill(temp);
   await page.locator("#local-env").fill("invalid entry");
   await page.locator("#local-form button[type=submit]").click();
@@ -229,7 +232,8 @@ async function main() {
   await panel.locator(".wb-editor").first().click(); await panel.keyboard.type("Check capabilities and run a background job."); await panel.keyboard.press("Enter");
   await panel.getByText("Workspace features checked.", { exact: true }).waitFor({ timeout: 30000 });
   assert.ok(backgroundJobId, "Model receives a background job handle");
-  await page.locator("summary", { hasText: "Import configuration" }).click();
+  await page.getByRole("button", { name: "Import configuration" }).click();
+  await page.getByRole("radio", {name:"Both",exact:true}).check();
   await page.locator("#mcp-import-json").fill(JSON.stringify({ mcpServers: {
     duplicate: { url: `http://127.0.0.1:${port}/mcp`, token: "must-not-replace" },
     importedRemote: { url: `http://127.0.0.1:${port}/mcp-import` },
@@ -240,7 +244,8 @@ async function main() {
   assert.equal(await page.locator("#mcp-import-list input:disabled").count(), 1);
   await page.screenshot({ path: path.join(os.tmpdir(), "cert-x-mcp-import.png"), fullPage: true });
   await page.locator("#mcp-import-save").click();
-  await page.locator("#mcp-import-status").filter({ hasText: "Added 2 · skipped 1" }).waitFor();
+  await page.locator("#mcp-import-dialog").waitFor({ state: "hidden" });
+  await page.locator("#mcp-status").filter({ hasText: "Added 2 · skipped 1" }).waitFor();
   const imported = await sw.evaluate(() => chrome.storage.local.get(["ki_mcp_servers", "ki_native_settings"]));
   assert.equal(imported.ki_mcp_servers.length, 2); assert.equal(imported.ki_native_settings.servers.length, 2);
   assert.notEqual(imported.ki_mcp_servers[0].token, "must-not-replace");
@@ -261,7 +266,7 @@ async function main() {
   assert.match(await openedFile.locator("body").innerText(), /JOB-FILE/);
   await openedFile.close();
   await jobOutput.getByRole("button", { name: "Use in chat", exact: true }).click();
-  await localPage.locator("#jobs-section > summary").click();
+  await localPage.getByRole("button", { name: "Background jobs", exact: true }).click();
   const stopJob = localPage.locator("#jobs-list .row").filter({ hasText: "STOP-ME" });
   await stopJob.getByRole("button", { name: "Stop", exact: true }).click();
   await stopJob.filter({ hasText: "cancelled" }).waitFor();
@@ -269,6 +274,7 @@ async function main() {
   await localPage.locator("#jobs-list .row").filter({ hasText: "completed" }).first().getByRole("button", { name: "Output", exact: true }).click();
   await localPage.locator("#job-output").filter({ hasText: "JOB-DONE" }).waitFor();
   await localPage.screenshot({ path: path.join(os.tmpdir(), "cert-x-background-jobs.png"), fullPage: true });
+  await localPage.locator("#jobs-close").click();
   const health = await ctx.newPage(); health.on("pageerror", error => errors.push(error.message));
   await health.goto(`chrome-extension://${id}/providers/providers.html?section=health`);
   await health.waitForFunction(() => !document.querySelector("main").inert);
@@ -361,7 +367,7 @@ async function main() {
   await frame.locator("#native-status").filter({ hasText: "Connected" }).waitFor();
   assert.deepEqual(await frame.locator("#native-enabled").evaluate(element => [element.offsetWidth, element.offsetHeight]), standardSwitchSize);
   assert.equal(await frame.locator("#mcp").isVisible(), false);
-  assert.equal(await frame.locator("#native-setup").getAttribute("open"), null);
+  assert.ok(await frame.locator("#native-setup").isHidden());
   await frame.getByRole("link", { name: /Manage MCP servers/ }).click();
   await panel.locator(".wb-settings-title").filter({ hasText: "MCP servers" }).waitFor();
   await panel.frameLocator(".wb-models-frame").locator("#mcp-add").waitFor();
@@ -380,7 +386,8 @@ async function main() {
   await panel.locator(".wb-settings-title").filter({ hasText: "MCP servers" }).waitFor();
   assert.ok(await panel.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await localPage.locator("#native-enabled").uncheck();
-  await localPage.waitForFunction(() => document.getElementById("native-access-status").textContent.startsWith("Off ·"));
+  await localPage.locator('#native-enabled[aria-checked="false"]:enabled').waitFor();
+  assert.ok(await localPage.locator("#native-access-status").isHidden());
   assert.equal((await sw.evaluate(() => chrome.storage.local.get("ki_native_settings"))).ki_native_settings.enabled, false);
   assert.deepEqual(errors, []);
   assert.deepEqual(warnings, []);

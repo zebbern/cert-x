@@ -12,7 +12,6 @@ import {
   APIConnectionError,
   APITimeoutError,
   httpError,
-  retryAfter,
 } from "./errors.mjs";
 function finishReason(reason) {
   if (reason == null)
@@ -149,8 +148,7 @@ function opusGeneration(model) {
   let n = versionNumbers(t);
   return n.major === 4 && n.minor === 7;
 }
-function supportsEffort(model, adaptive) {
-  if (adaptive) return true;
+function supportsEffort(model) {
   let n = model.toLowerCase();
   return n.includes("opus-4-5") || n.includes("opus-4.5");
 }
@@ -287,7 +285,10 @@ function toMessage(message) {
         text: t.text,
       });
     } else {
-      if (t.type === "image_url") {
+      if (t.type === "file") {
+        const data = t.file.file_data.slice("data:application/pdf;base64,".length);
+        n.push({type:"document", source:{type:"base64",media_type:"application/pdf",data}});
+      } else if (t.type === "image_url") {
         n.push(imageSource(t.imageUrl.url));
       } else {
         if (t.type === "think") {
@@ -338,7 +339,7 @@ function normalizeMessagesError(error) {
   if (error instanceof ConnectionError) return new APIConnectionError(error.message);
   if (error instanceof StatusError && typeof error.status == "number") {
     let t = error.requestID ?? null;
-    return httpError(error.status, error.message, t, retryAfter(error.headers));
+    return httpError(error.status, error.message, t, error.headers);
   }
   return error instanceof AnthropicError
     ? new ChatProviderError(`Anthropic error: ${error.message}`)
@@ -416,10 +417,10 @@ class MessagesStream {
 export class Messages {
   name = "anthropic";
 
-  constructor({model, apiKey, baseUrl, defaultHeaders}) {
+  constructor({model, apiKey, baseUrl, defaultHeaders, capabilities}) {
     this._model = model;
-    this._client = new Anthropic({apiKey, baseURL: baseUrl, defaultHeaders, dangerouslyAllowBrowser: true});
-    this._generationKwargs = {max_tokens: outputLimit(model), betaFeatures: [interleavedThinking]};
+    this._client = new Anthropic({apiKey, baseURL: baseUrl, defaultHeaders, maxRetries: 0, dangerouslyAllowBrowser: true});
+    this._generationKwargs = {max_tokens: capabilities?.maxOutputTokens ?? outputLimit(model), betaFeatures: [interleavedThinking]};
   }
 
   get modelName() {
@@ -452,57 +453,30 @@ export class Messages {
     }
   }
 
-  withThinking(effort) {
-    let t = isAdaptive(this._model);
-    if (effort === "off") {
-      let e = [...(this._generationKwargs.betaFeatures ?? [])];
-      if (t) {
-        e = e.filter((e) => e !== interleavedThinking);
-      }
-      let n = this._withGenerationKwargs({
-        thinking: {
-          type: "disabled",
-        },
-        betaFeatures: e,
-      });
-      delete n._generationKwargs.output_config;
-      return n;
-    }
-    let n = adjustEffort(effort, this._model, t);
-    if (n === "off") throw Error("Non-off thinking effort unexpectedly clamped to off.");
-    let r = [...(this._generationKwargs.betaFeatures ?? [])];
-    if (t) {
-      r = r.filter((e) => e !== interleavedThinking);
+  withThinking(effort, format) {
+    // The catalog knows about aliases and newer levels. Only use the legacy
+    // family rules for callers without model metadata.
+    const adaptive = format === "adaptive" || (!format && isAdaptive(this._model));
+    const level = format ? effort : adjustEffort(effort, this._model, adaptive);
+    const betaFeatures = (this._generationKwargs.betaFeatures ?? [])
+      .filter(feature => !(adaptive || format === "effort") || feature !== interleavedThinking);
+    if (level === "off")
+      return this._withGenerationKwargs({thinking:{type:"disabled"}, output_config:undefined, betaFeatures});
+    const output_config = level === "on" ? undefined : {effort:level};
+    if (format === "effort")
+      return this._withGenerationKwargs({output_config, betaFeatures});
+    if (adaptive)
       return this._withGenerationKwargs({
-        thinking: {
-          type: "adaptive",
-          display: "summarized",
-        },
-        output_config: {
-          effort: n,
-        },
-        betaFeatures: r,
+        thinking:{type:"adaptive", display:"summarized"}, output_config, betaFeatures,
       });
-    }
-    let i = {
-      thinking: {
-        type: "enabled",
-        budget_tokens: thinkingBudget(n),
-      },
-      betaFeatures: r,
-    };
-    if (supportsEffort(this._model, t)) {
-      i.output_config = {
-        effort: n,
-      };
-    } else {
-      i.output_config = undefined;
-    }
-    let a = this._withGenerationKwargs(i);
-    if (!supportsEffort(this._model, t)) {
-      delete a._generationKwargs.output_config;
-    }
-    return a;
+
+    // Manual thinking requires a smaller budget than the response limit.
+    const budget = Math.min(thinkingBudget(level), this._generationKwargs.max_tokens - 1);
+    return this._withGenerationKwargs({
+      thinking:{type:"enabled", budget_tokens:budget},
+      output_config:supportsEffort(this._model) ? output_config : undefined,
+      betaFeatures,
+    });
   }
   _withGenerationKwargs(settings) {
     const copy = Object.assign(Object.create(Messages.prototype), this);

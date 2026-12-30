@@ -108,18 +108,26 @@ function kiContextResolveState(state, session) {
     permissions: kiContextMergeBuckets(profile.permissions, workspace?.permissions) };
 }
 async function kiContextResolve(session) { await kiContextWrites; return kiContextResolveState(await kiContextLoad(), session); }
-async function kiSelectTurnModel(session) {
-  return kiModelForContext(await kiContextPrepare(session));
+async function kiSelectTurnModel(session, signal) {
+  return kiModelForContext(await kiContextPrepare(session, signal), signal);
 }
 
-async function kiModelForContext(context) {
+async function kiModelForContext(context, signal) {
+  signal?.throwIfAborted();
   const preference = context.model || await modelSettings.preferred();
-  const { models, failures } = await chatModelCatalog({ connectionId: preference?.connectionId, firstOnly: true });
+  const { models, failures } = await chatModelCatalog({ connectionId: preference?.connectionId, modelId:preference?.modelId, firstOnly:true, signal });
   const selection = await modelSettings.resolve(models, preference);
   if (models.length && !selection) throw Error("Preferred model unavailable. Choose an available model to continue.");
   return { selection, failures };
 }
-async function kiContextPrepare(session) { const owner = kiContextOwner(session); if (owner !== session && kiContextTurns.has(owner)) return kiContextTurns.get(owner); const value = await kiContextResolve(session); kiContextTurns.set(owner, value); return value; }
+async function kiContextPrepare(session, signal) {
+  const owner = kiContextOwner(session);
+  if (owner !== session && kiContextTurns.has(owner)) return kiContextTurns.get(owner);
+  const value = await kiContextResolve(session);
+  signal?.throwIfAborted();
+  kiContextTurns.set(owner, value);
+  return value;
+}
 function kiContextFor(session) { return kiContextTurns.get(kiContextOwner(session)) || kiContextResolveState({ profiles: kiContextBuiltins(), workspaces: {}, chats: {} }, session); }
 function kiContextPrompt(session) {
   const value = kiContextFor(session); if (value.profile.id === "default" && !value.instructions && !value.workspace && value.tools.groups.ptk !== true) return "";
@@ -232,6 +240,7 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
       // even if Chrome's storage write or a preceding queued update is pending.
       if (["state", "effective", "models"].includes(message.op)) await kiContextWrites;
       if (message.op === "state") result = kiContextPublicState(await kiContextLoad());
+      else if (message.op === "estimate") result = await estimateChatOverhead(message.session,message.textOnly);
       else if (message.op === "models") { const catalog = await chatModelCatalog(); result = catalog.models.map(model => ({ connectionId: model.connectionId, modelId: model.modelId, label: model.label || model.name || model.modelId })); }
       else if (message.op === "effective") result = await kiContextResolve(message.session);
       else { const task = kiContextWrites.then(() => kiContextMutation(message)); kiContextWrites = task.catch(() => {}); result = kiContextPublicState(await task); }

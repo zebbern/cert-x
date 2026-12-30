@@ -5,12 +5,6 @@ function RI() {
 }
 const UI = new Map();
 ku(() => [...UI.values()].some((e) => e.running));
-var stopReasons = {
-  max_tokens: "run.truncatedLength",
-  filtered: "run.filtered",
-  paused: "run.endedAbnormally",
-  unknown: "run.endedAbnormally",
-};
 var toolCallOwners = new Map();
 var nextEventId = 0;
 function Z(e) {
@@ -77,6 +71,7 @@ async function hydrateChat(run) {
         const n = await restoreChat(run.session);
         if (n !== null) {
           run.timeline = oo(n.timeline);
+          run.spend = n.spend;
         }
         const r =
           n === null
@@ -98,6 +93,8 @@ async function hydrateChat(run) {
           });
         }
         run.queued = await xO(run.session);
+        // Reconnecting to a saved queue is never permission to replay it.
+        run.queuePaused = run.queued.length > 0;
         const a = new Set(KN.listPending().map((e) => e.toolCallId));
         const o = new Set(nP.listPending().map((e) => e.id));
         let s = 0;
@@ -125,9 +122,11 @@ async function hydrateChat(run) {
             text: k(A(), "notice.stalePromptsInvalidated"),
           });
         }
-        run.contextTokens = transcriptTokens(
+        run.historyTokens = transcriptTokens(
           n === null ? messagesFromTimeline(run.timeline) : [...n.messages]
         );
+        run.contextTokens = n?.receipt?.tokens ?? run.historyTokens;
+        run.receiptSource = n?.receipt?.source;
         run.loaded = true;
       } catch (t) {
         throw ((run.loadingPromise = null), t);
@@ -205,10 +204,12 @@ function chatSnapshot(run) {
 function contextSnapshot(run) {
   return {
     tokens: run.contextTokens,
+    historyTokens: run.historyTokens ?? run.contextTokens,
+    receiptSource: run.receiptSource,
     maxTokens: run.maxContextTokens,
+    ...(run.spend && {spend:run.spend}),
   };
 }
-var contextWarningRatio = 0.85;
 function updateContextTokens(run, tokens, maximum) {
   const r = maximum ?? run.maxContextTokens;
   if (
@@ -219,7 +220,7 @@ function updateContextTokens(run, tokens, maximum) {
       kind: "context",
       context: contextSnapshot(run),
     }),
-    r > 0 && tokens / r >= contextWarningRatio && !run.contextWarned && !run.discarded)
+    requestBudget({history:tokens},r,run.outputLimit).nearLimit && !run.contextWarned && !run.discarded)
   ) {
     run.contextWarned = true;
     const n = Math.round((tokens / r) * 100);

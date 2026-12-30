@@ -34,25 +34,44 @@ function kiRefreshingModels(previous,connections) {
 }
 function kiUseModelCatalog(){
   const [view,set]=_.useState({connections:[],models:[],done:false,firstKnown:false});
-  const sequence=_.useRef(0);
-  const refresh=_.useCallback(async()=>{
-    const generation=++sequence.current;
+  const refreshTask=_.useRef(null);
+  const refresh=_.useCallback(async(force=false)=>{
+    if (!force && refreshTask.current) return;
+    refreshTask.current?.abort();
+    const controller = new AbortController();
+    refreshTask.current=controller;
+    const {signal}=controller;
     try {
       const connections=await readConnections();
-      if(generation!==sequence.current)return;
-      set(previous=>kiRefreshingModels(previous,connections));
-      await panelCatalog(connections,{progress:catalog=>{
-        if(generation===sequence.current)set({...catalog,connections});
+      if(signal.aborted)return;
+      if (force) set(previous=>kiRefreshingModels(previous,connections));
+      await panelCatalog(connections,{signal,previewCache:true,progress:catalog=>{
+        if(!signal.aborted)set({...catalog,connections});
       }});
     }catch{
-      if(generation===sequence.current)set({connections:[],models:[],done:true,firstKnown:true});
+      if(!signal.aborted)set({connections:[],models:[],done:true,firstKnown:true});
+    } finally {
+      if(refreshTask.current===controller) refreshTask.current=null;
     }
   },[]);
   _.useEffect(()=>{
     void refresh();
-    const unsubscribe=onConnectionsChange(()=>void refresh());
-    return ()=>{sequence.current++;unsubscribe();};
+    const unsubscribe=onConnectionsChange(()=>void refresh(true));
+    return ()=>{refreshTask.current?.abort(); refreshTask.current=null; unsubscribe();};
   },[refresh]);
+  _.useEffect(() => {
+    if (!view.done) return;
+    const {connections} = view;
+    return modelSettings.onCatalogChange(connections, (connection, rows) => {
+      set(previous => {
+        if (previous.connections !== connections) return previous;
+        // Preserve the user's provider order when a turn refreshes one catalog.
+        const models = connections.flatMap(item => item === connection ? rows :
+          previous.models.filter(row => row.connectionId === item.id));
+        return {...previous, models};
+      });
+    });
+  }, [view.connections, view.done]);
   return [view,refresh];
 }
 async function KiResolveChatModel(session, models, firstKnown = true) {

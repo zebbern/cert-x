@@ -1,12 +1,11 @@
 // Exercise the two settings surfaces in a disposable extension profile.
 const assert = require("node:assert/strict");
-const path = require("node:path");
 const { chromium } = require("../../playwright-module.cjs");
-const root = path.resolve(__dirname, "../../..");
+const root = require("./extension-root.cjs");
 
 async function checkImportLocation(page) {
   // Invalid data exercises the preview only. Never import or contact a server.
-  await page.locator("#mcp .setup-details > summary").first().click();
+  await page.getByRole("button",{name:"Import configuration"}).click();
   const input = page.locator("#mcp-import-json");
   const status = page.locator("#mcp-import-status");
   const examples = [
@@ -93,7 +92,7 @@ async function check(browser) {
         assert.ok(headings.every(text => /\p{Script=Han}/u.test(text)), JSON.stringify(headings));
         if (id === "workspaces") {
           await page.locator(".context-settings .toolbar button").click();
-          const options = page.getByLabel("MCP 连接", { exact: true }).locator("option");
+          const options = page.getByRole("group", { name:"MCP 连接", exact:true }).locator("label span");
           assert.deepEqual(await options.allTextContents(), ["沿用配置文件", "所有服务器", "选定的服务器"]);
         }
       }
@@ -174,25 +173,37 @@ async function check(browser) {
   await names.first().waitFor();
   assert.ok(await names.evaluateAll(nodes => nodes.every(n => n.scrollWidth <= n.clientWidth)), "Avoid single-letter profile names");
   const narrow = panel.frameLocator("iframe.wb-models-frame");
-  for (const id of ["workspaces", "models", "mcp"]) {
+  for (const id of ["workspaces", "models", "mcp", "local", "tools", "browser", "health"]) {
     await panel.locator(".wb-settings-back").click();
     await panel.locator("[data-settings-row=" + id + "]").click();
     await panel.locator("iframe.wb-models-frame[aria-busy=false]").waitFor();
     if (id === "models") {
-      const keyRow = narrow.locator(".key-row:visible");
+      // The parent document is zoomed and the iframe measures CSS pixels.
+      // Click the actual screen position, as a user would at 150% zoom.
+      const frameBox = await panel.locator("iframe.wb-models-frame").boundingBox();
+      const center = await narrow.locator("#add").evaluate(button => {
+        const rect = button.getBoundingClientRect();
+        return {x:rect.x+rect.width/2,y:rect.y+rect.height/2,width:innerWidth};
+      });
+      const scale = frameBox.width / center.width;
+      await panel.mouse.click(frameBox.x + center.x * scale, frameBox.y + center.y * scale);
+      const keyRow = narrow.locator("#editor .key-row:visible");
       assert.ok(await keyRow.evaluate(row => row.scrollWidth <= row.clientWidth && row.querySelector("input").clientWidth >= row.clientWidth / 2));
     }
     if (id === "workspaces") {
       await narrow.locator(".context-settings .toolbar button").press("Enter");
       await narrow.locator(".context-editor").waitFor();
-      assert.equal(await narrow.getByLabel("MCP connections", { exact: true }).locator("option:checked").textContent(), "Profile default");
+      assert.ok(await narrow.getByRole("radio", {name:"Profile default",exact:true}).isChecked());
       assert.ok(await narrow.locator(".context-editor select:visible").evaluateAll(nodes => nodes.length && nodes.every(n => n.scrollWidth <= n.clientWidth)));
     }
     if (id === "mcp") {
+      assert.ok(await narrow.locator("html").evaluate(el => el.scrollWidth <= el.clientWidth));
       await narrow.locator("#mcp-add").press("Enter");
       assert.ok(await narrow.locator("#mcp-url:focus").isVisible());
     }
     assert.ok(await narrow.locator("html").evaluate(el => el.scrollWidth <= el.clientWidth), id + " fits at maximum zoom");
+    const bounds = await panel.locator("iframe.wb-models-frame").boundingBox();
+    assert.ok(bounds.x>=0 && bounds.x+bounds.width<=321,id+" frame stays on screen at maximum zoom");
   }
   assert.deepEqual(errors, []);
   console.log("Settings verified in both languages, with matched menus, focus restoration and draft-aware Back");

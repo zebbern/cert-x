@@ -113,13 +113,20 @@ export async function generateReply(provider, instructions, tools, messages, lis
       if (next.done) break;
       await append(next.value);
     }
+    options.onStreamEnd?.();
+    verifyReply(message, stream, provider);
   } catch (error) {
+    // A provider may have already charged a stream that did not finish.
+    if (stream.usage != null) options.onUnfinishedUsage?.(stream.usage);
     await closeStream(stream, iterator);
     throwIfStopped(signal);
     throw error;
   }
-  options.onStreamEnd?.();
-  verifyReply(message, stream, provider);
+  // Video navigation may end with an ordinary answer, yet the next question
+  // still needs the provider's original, ordered continuation blocks.
+  if (stream.continuation && (message.toolCalls.length ||
+      (stream.continuation.details?.length && messages.some(row => row.content.some(part => part.type === "video_url")))))
+    message.continuation = stream.continuation;
   if (listener?.onToolCall) {
     for (const call of message.toolCalls) {
       throwIfStopped(signal);

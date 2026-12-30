@@ -6,6 +6,14 @@ const envFileLabel = document.createElement('label'), envFileInput = document.cr
 envFileInput.id = 'local-env-file'; envFileInput.placeholder = 'Absolute path to .env'; envFileLabel.textContent = 'Environment file (optional)'; envFileLabel.append(envFileInput);
 secretNotice.className = 'meta'; secretNotice.hidden = true; secretNotice.textContent = 'Managed credentials are stored in the local runtime.';
 $("local-options").append(envFileLabel, secretNotice);
+function showOptions(visible) {
+  $("local-options").hidden = !visible;
+  $("local-options-add").hidden = visible;
+}
+$("local-options-add").onclick = () => {
+  showOptions(true);
+  $("local-cwd").focus();
+};
 
 function message(value, error = false) {
   $("local-status").textContent = value;
@@ -61,7 +69,7 @@ function open(index = null) {
   $("local-cwd").value = original?.cwd || "";
   $("local-env").value = Object.entries(original?.env || {}).map(([key, value]) => key + "=" + value).join("\n");
   envFileInput.value = original?.envFileRef || ''; secretNotice.hidden = !original?.secretRef;
-  $("local-options").open = !!(original?.cwd || original?.envFileRef || original?.secretRef || Object.keys(original?.env || {}).length);
+  showOptions(!!(original?.cwd || original?.envFileRef || original?.secretRef || Object.keys(original?.env || {}).length));
   message(""); $("local-command").focus();
   $("local-form").scrollIntoView({ block: "nearest" });
 }

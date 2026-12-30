@@ -87,7 +87,7 @@ test("MCP settings save a locally authorized connection and list its tools", asy
   page.on("pageerror",e=>errors.push(e.message));
   await worker.evaluate(()=>chrome.storage.local.set({sidepanel_language:"en"}));
   await page.goto("chrome-extension://"+new URL(worker.url()).host+"/providers/providers.html?section=mcp");
-  await page.locator("main:not([inert]) #mcp-known-heading").click();
+  await page.locator("main:not([inert]) #mcp-known-heading").waitFor();
   await page.getByRole("heading",{name:"Postman (US)"}).waitFor();
   await page.getByRole("button",{name:"Add with key",exact:true}).click();
   assert.equal(await page.locator("#mcp-url").inputValue(),"https://mcp.eu.postman.com/minimal");

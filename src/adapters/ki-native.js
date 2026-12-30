@@ -255,20 +255,24 @@ function kiNativeToolDefs(session) {
   const specs = [...kiNativeSpecs, ...kiNativeCache.tools].filter(spec => !session || typeof kiContextFor !== "function" || kiContextAllows(spec.kiPolicyMeta || kiPolicyLocalMeta(spec.name), kiContextFor(session)));
   return kiNativeCache.enabled ? specs.map(spec => kiNativeTool(spec, session)) : [];
 }
-async function kiNativeRefresh(session) {
+async function kiNativeRefresh(session, signal) {
+  signal?.throwIfAborted();
   const generation = kiNativeGeneration, settings = await kiNativeSettings(), active = new Set();
   if (settings.enabled) for (const server of settings.servers) {
+    signal?.throwIfAborted();
     if (generation !== kiNativeGeneration) return kiNativeCache;
     const key = kiNativeServerKey(server); active.add(key);
     if (typeof kiContextServerSelected === "function" && !await kiContextServerSelected(server, "local", session)) continue;
     if (generation !== kiNativeGeneration) return kiNativeCache;
     let entry = kiNativeServerCache.get(key);
     if (entry && Date.now() - entry.at < 20000) continue;
-    if (entry?.pending) { await entry.pending; continue; }
+    if (entry?.pending && !entry.pending.signal.aborted) { await entry.pending.wait(signal); continue; }
     entry = { at: 0, tools: [], errors: [] }; kiNativeServerCache.set(key, entry);
-    const refresh = (async () => {
+    signal?.throwIfAborted();
+    entry.pending = sharedRequest(async transport => {
       try {
-        const result = await kiNativeRpc("mcp_list", { server }, undefined, 45000);
+        const result = await kiNativeRpc("mcp_list", { server }, transport, 45000);
+        transport.throwIfAborted();
         if (generation !== kiNativeGeneration) return;
         await kiPolicyRecordMcp(server, result.tools, "local");
         if (generation !== kiNativeGeneration) return;
@@ -278,9 +282,15 @@ async function kiNativeRefresh(session) {
             op: "mcp_call", original: tool.name, server, kiPolicyMeta: await kiPolicyMcpMeta(server, tool.name, "local"), parameters: tool.inputSchema || { type: "object", properties: {} },
             description: ("[Local MCP: " + (server.label || server.command) + "] " + (tool.description || tool.name)).slice(0, 1024) });
         }
-      } catch (error) { entry.errors.push({ label: server.label || server.command, error: error.message }); }
-      finally { entry.at = Date.now(); delete entry.pending; }
-    })(); entry.pending = refresh; await refresh;
+      } catch (error) {
+        if (!transport.aborted) entry.errors.push({ label: server.label || server.command, error: error.message });
+      } finally {
+        if (!transport.aborted) entry.at = Date.now();
+        else if (kiNativeServerCache.get(key) === entry) kiNativeServerCache.delete(key);
+        delete entry.pending;
+      }
+    });
+    await entry.pending.wait(signal);
   }
   if (generation !== kiNativeGeneration) return kiNativeCache;
   for (const key of kiNativeServerCache.keys()) if (!active.has(key)) kiNativeServerCache.delete(key);

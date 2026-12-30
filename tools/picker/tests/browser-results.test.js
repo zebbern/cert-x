@@ -20,14 +20,8 @@ test('PDF results become owned Outputs metadata without embedding binary text',a
  const stream={stream:'io-handle',data:''};assert.equal(await formatResult('cdp',{method:'Page.printToPDF'},stream,'chat'),stream);
  await assert.rejects(formatResult('cdp',{method:'Page.printToPDF'},{data:'QUFBQQ=='},'chat'),/invalid data/);assert.equal(stored.length,1);
 });
-test('Fast browse hint: only while on, only on a page with a form, once per page per chat',async()=>{
- let ready=true;const formatResult=createBrowserResultFormatter({browseReady:()=>ready});
- const form={url:'https://a.test/login',tree_text:'- textbox "Email" [ref=e1]\n- button "Sign in" [ref=e2]'},links={url:'https://a.test/',tree_text:'- link "Home" [ref=e1]'};
- const first=await formatResult('snapshot',{},form,'chat');
- assert.match(first.hint,/^browse\(\{goal, values\}\)/);assert.equal(first.tree_text,form.tree_text);assert.equal(form.hint,undefined,'the original result is not mutated');
- assert.equal((await formatResult('snapshot',{},form,'chat')).hint,undefined,'not repeated on the same page in the same chat');
- assert.ok((await formatResult('snapshot',{},form,'other chat')).hint,'another chat gets it once');
- assert.equal((await formatResult('snapshot',{},links,'chat2')).hint,undefined,'no form, no hint');
- assert.equal((await formatResult('find',{},form,'chat3')).hint,undefined,'only snapshot reads');
- ready=false;assert.equal((await formatResult('snapshot',{},form,'chat4')).hint,undefined,'not while Fast browse is off');
+test('form snapshots pass through without advertising an extra model or action',async()=>{
+  const formatResult=createBrowserResultFormatter({});
+  const form={url:'https://a.test/',tree_text:'- textbox "Book" [ref=e1]'};
+  assert.deepEqual(await formatResult('snapshot',{},form,'chat'),form);
 });

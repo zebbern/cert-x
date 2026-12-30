@@ -9,8 +9,8 @@ function fixture(data={}) {
     local:{
       async get(k){ return {[k]:structuredClone(data[k])}; },
       async set(patch){
+        const changes=Object.fromEntries(Object.entries(patch).map(([key,newValue])=>[key,{newValue,oldValue:data[key]}]));
         Object.assign(data,structuredClone(patch));
-        const changes=Object.fromEntries(Object.entries(patch).map(([key,newValue])=>[key,{newValue}]));
         for(const listener of events) listener(changes,"local");
       }
     },
@@ -55,10 +55,11 @@ test("cache and effort preferences retain their existing schema and stay separat
   assert.deepEqual((await settings.cached(first)).models,[row]);
   assert.equal((await settings.cached(second)).models[0].label,"Second");
   assert.deepEqual(Object.keys(data.sidepanel_catalog_cache).sort(),["a","b"]);
-  await settings.setThinking("book","medium");
-  assert.deepEqual(data.sidepanel_thinking_prefs,{other:"high",book:"medium"});
-  await settings.setThinking("book","invalid");
-  assert.equal((await settings.thinking()).book,"medium");
+  const book={...row,connectionId:first.id,reasoningEffortOptions:[{effort:"low"},{effort:"medium"}]};
+  await settings.setThinking(book,"medium");
+  assert.deepEqual(data.sidepanel_thinking_prefs,{other:"high",[JSON.stringify(["a","book"])]:"medium"});
+  await settings.setThinking(book,"invalid");
+  assert.equal((await settings.resolve([book],book)).thinkingLevel,"medium");
 });
 
 test("offline discovery reuses only the catalog for the current provider, including after a same-ID edit",async()=>{
@@ -115,4 +116,101 @@ test("panel and worker resolve a preference only on its provider and wait for ca
   assert.deepEqual(await settings.resolve([one,two],next,false),{
     ...next,route:"chat-completions",catalogRevision:"v2",thinkingLevel:"high",
   });
+});
+
+test("automatic effort has no wire override, and two connections can tune the same ID independently",async()=>{
+  const {settings,storage}=fixture();
+  const model={...old,route:"chat-completions",reasoningFormat:"openrouter",defaultThinkingLevel:"high",
+    reasoningEffortOptions:["off","low","high"].map(effort=>({effort}))};
+  const sibling={...model,...next};
+  const catalog=[model,sibling];
+  assert.equal((await settings.resolve(catalog,old)).thinkingLevel,undefined);
+  await Promise.all([settings.setThinking(model,"high"),settings.setThinking(sibling,"low")]);
+  const worker=createModelSettings(storage);
+  assert.equal((await worker.resolve(catalog,old)).thinkingLevel,"high");
+  const resolved=await worker.resolve(catalog,next);
+  assert.equal(resolved.thinkingLevel,"low");
+  assert.equal(resolved.reasoningFormat,"openrouter");
+  const changed={...model,reasoningEffortOptions:[{effort:"off"},{effort:"on"}]};
+  assert.equal((await worker.resolve([changed],old)).thinkingLevel,undefined);
+  await settings.setThinking(model,"auto");
+  assert.equal((await worker.resolve(catalog,old)).thinkingLevel,undefined);
+  assert.equal((await worker.resolve(catalog,next)).thinkingLevel,"low");
+});
+
+test("a legacy model-wide effort is readable and resetting one account never affects another",async()=>{
+  const {settings}=fixture({sidepanel_thinking_prefs:{text:"high"}});
+  const one={...old,route:"chat-completions",reasoningEffortOptions:[{effort:"minimal"},{effort:"high"}]};
+  const two={...one,...next};
+  const catalog=[one,two];
+  assert.equal((await settings.resolve(catalog,old)).thinkingLevel,"high");
+  await settings.setThinking(one,"auto");
+  assert.equal((await settings.resolve(catalog,old)).thinkingLevel,undefined);
+  assert.equal((await settings.resolve(catalog,next)).thinkingLevel,"high");
+});
+
+test("temporary provider failures retain the previously discovered options for manual IDs",async t=>{
+  const conn={id:"remote",presetId:"openrouter",apiKey:"fixture",label:"Remote",modelIds:["switch","levels"]};
+  const {settings}=fixture({sidepanel_connections:[conn]});
+  let offline=false;
+  t.mock.method(Date,"now",()=> offline ? 2000 : 1000);
+  t.mock.method(globalThis,"fetch",async()=>offline ? new Response(null,{status:503}) : Response.json({data:[
+    {id:"switch",reasoning:{mandatory:false}},
+    {id:"levels",reasoning:{mandatory:true,supported_efforts:["high","minimal"]}},
+  ]}));
+  const lookup=createModelDiscovery(settings);
+  const original=await lookup([conn]);
+  const committed=await settings.cached(conn);
+  await settings.setThinking(original.models[0],"on");
+  await settings.setThinking(original.models[1],"minimal");
+  offline=true;
+  const cached=await lookup([conn]);
+  assert.deepEqual(cached,original);
+  assert.deepEqual(await settings.cached(conn),committed,"a failed fetch must not refresh the saved snapshot");
+  assert.equal((await settings.resolve(cached.models,original.models[0])).thinkingLevel,"on");
+  assert.equal((await settings.resolve(cached.models,original.models[1])).thinkingLevel,"minimal");
+});
+
+test("a worker publishes changed model capabilities once and only to the matching connection", async () => {
+  const provider={id:"router",presetId:"openrouter",label:"Router",apiKey:"fixture",catalogRevision:"one"};
+  const {settings,storage,data}=fixture({sidepanel_connections:[provider]});
+  const worker=createModelSettings(storage);
+  const model={modelId:"new",label:"Novel",route:"chat-completions"};
+  const change={...model,reasoningFormat:"openrouter",reasoningEffortOptions:[{effort:"on"},{effort:"off"}]};
+  const updates=[];
+  const unsubscribe=settings.onCatalogChange([provider],(connection,models)=>updates.push({connection,models}));
+  await worker.store(provider,[model]);
+  await worker.store(provider,[model]);
+  await worker.store(provider,[change]);
+  assert.equal(updates.length,2);
+  assert.equal(updates[1].connection,provider);
+  assert.deepEqual(updates[1].models,[{...change,connectionId:provider.id,catalogRevision:"one"}]);
+  const edited={...provider,catalogRevision:"two"};
+  data.sidepanel_connections=[edited];
+  await worker.store(edited,[model]);
+  assert.equal(updates.length,2,"a new endpoint cannot update a panel still showing the old connection");
+  unsubscribe();
+  data.sidepanel_connections=[provider];
+  await worker.store(provider,[model]);
+  assert.equal(updates.length,2);
+});
+
+test("background revalidation withdraws denied credentials without reviving the cached provider",async t=>{
+  const provider={id:"reader",label:"Reader",apiKey:"fixture",presetId:"openrouter"};
+  const {settings}=fixture({sidepanel_connections:[provider]});
+  let denied=false,loads=0;
+  t.mock.method(globalThis,"fetch",async ()=>{
+    loads++;
+    return denied ? new Response(null,{status:403}) : Response.json({data:[{id:"books"}]});
+  });
+  const catalog=createModelDiscovery(settings);
+  const turn = () => catalog([provider],{preferCache:true,firstOnly:true,connectionId:"reader",modelId:"books"});
+  await catalog([provider]);
+  assert.equal((await turn()).models[0].modelId,"books");
+  assert.equal(loads,1);
+  denied=true;
+  const failure=await catalog([provider],{previewCache:true});
+  assert.equal(failure.failures[0]?.kind,"auth");
+  assert.equal((await turn()).models.length,0,"a rejected key must evict the stale snapshot");
+  assert.equal(loads,3);
 });

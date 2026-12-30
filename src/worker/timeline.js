@@ -74,17 +74,7 @@ function reduceTimeline(e, t, n = A()) {
     case `notice_resolved`:
       return e.filter((e) => !(e.kind === `notice` && e.id === t.noticeId));
     case `compaction`:
-      return [
-        ...e,
-        {
-          kind: `compaction`,
-          id: t.id,
-          summary: t.summary,
-          tokensBefore: t.tokensBefore,
-          tokensAfter: t.tokensAfter,
-          compactedCount: t.compactedCount,
-        },
-      ];
+      return insertCompaction(e,t);
     case `undo_turn`: {
       let n = e;
       for (let e = 0; e < t.count; e += 1) {
@@ -151,8 +141,10 @@ function reduceTimeline(e, t, n = A()) {
       return e;
   }
 }
-function eo(e, t, n, r = A()) {
+function eo(e, t, n, r = A(), child = false) {
   switch (t.type) {
+    case "media.omitted":
+      return [...e,{kind:"notice",id:t.uuid,level:"warn",mediaKey:t.mediaKey,text:k(r,"run.mediaOmitted",{files:t.files})}];
     case `text.delta`: {
       let n = no(e, `assistant`);
       if (n >= 0) {
@@ -321,25 +313,10 @@ function eo(e, t, n, r = A()) {
       }
       return t.size === 0 ? e : e.filter((e, n) => !t.has(n));
     }
-    case `step.end`: {
-      let n = (e) => ({
-          ...e,
-          streaming: !1,
-        }),
-        r = e.map((e) =>
-          (e.kind === `assistant` || e.kind === `reasoning`) && e.stepUuid === t.uuid ? n(e) : e
-        );
-      if (!r.some((e) => (e.kind === `assistant` || e.kind === `reasoning`) && e.stepUuid === t.uuid))
-        for (let e = r.length - 1; e >= 0; e--) {
-          let t = r[e];
-          if (t !== void 0 && Qa(t)) {
-            r[e] = n(t);
-            break;
-          }
-        }
-      return r;
-    }
+    case `step.end`:
+      return finishReply(e,t,r,child);
     case `turn.interrupted`: {
+      if (t.reason === "error") return ao(e, r);
       let n = io(),
         i = t.interruptReason === `user_cancelled`;
       return [
@@ -490,7 +467,7 @@ function lo(e, t, n, r, i) {
         : {
             phase: `running`,
             steps: n.type === `step.begin` ? s.steps + 1 : s.steps,
-            items: eo(s.items, n, r, i),
+            items: eo(s.items, n, r, i, true),
           },
     l = [...e];
   return (

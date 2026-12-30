@@ -1,4 +1,5 @@
 import { kiSettingsDirectory as directory } from "./settings-directory.js";
+import { helpButton } from "./settings-help.js";
 
 const params = new URLSearchParams(location.search);
 const requested = params.get("section");
@@ -69,16 +70,15 @@ async function loadCompanion(selector, module) {
 
 async function loadSection() {
   if (section === "models") {
-    void loadCompanion("#fast-browse-bar, #fast-browse", import("./fast-browse.js"));
     await import("./providers.js");
   }
   if (section === "mcp") {
     void loadCompanion("#local-mcp", import("./local-mcp.js"));
-    void loadCompanion("#mcp > .setup-details", import("./mcp-import-ui.js"));
+    void loadCompanion("#mcp-import-open, #mcp-import-dialog", import("./mcp-import-ui.js"));
     await import("./mcp.js");
   }
   if (section === "local") {
-    void loadCompanion("#jobs-section", import("./jobs.js"));
+    void loadCompanion("#jobs-open, #jobs-section", import("./jobs.js"));
     await import("./native.js");
   }
   if (section === "browser") await import("./browser-control.js");
@@ -114,15 +114,16 @@ try {
   const panel = document.getElementById(current.panel);
   const heading = panel.querySelector("header > h1");
   if (heading) heading.textContent = document.title;
-  if (lang === "zh-CN" && section === "models") {
-    panel.querySelector("#fast-browse-heading").textContent = "快速浏览";
-  }
   if (lang === "zh-CN" && section === "mcp") {
     panel.querySelector("header p").textContent = "为智能体连接工具。";
-    panel.querySelector(".setup-details > summary").textContent = "导入配置";
     panel.querySelector("#local-mcp .toolbar h2").textContent = "在此计算机上";
     panel.querySelector("#local-add").textContent = "添加本地服务器";
   }
+  if (lang === "zh-CN") {
+    for (const item of panel.querySelectorAll("[data-zh]")) item.textContent = item.dataset.zh;
+    for (const item of panel.querySelectorAll("[data-zh-label]")) item.setAttribute("aria-label", item.dataset.zhLabel);
+  }
+  for (const slot of panel.querySelectorAll("[data-help]")) slot.replaceWith(helpButton(slot.dataset.help));
   setupNavigation(lang);
   await loadSection();
 

@@ -135,7 +135,10 @@ function contentBlock(part) {
                 id: part.imageUrl.id,
               },
       };
+    case "file":
+      return {type:"file",file:part.file};
     case "audio_url":
+      if (part.audioUrl.data) return {type:"input_audio", input_audio:part.audioUrl};
       return {
         type: "audio_url",
         audio_url:
@@ -192,7 +195,7 @@ function normalizeOpenAIError(error, classify) {
   if (error instanceof ConnectionError) return new APIConnectionError(error.message);
   if (error instanceof StatusError && typeof error.status == "number") {
     let t = error.requestID ?? null;
-    return httpError(error.status, error.message, t, retryAfter(error.headers));
+    return httpError(error.status, error.message, t, error.headers);
   }
   return error instanceof StatusError && error.constructor === StatusError && error.error === undefined
     ? connectionError(error.message)
@@ -203,23 +206,20 @@ function normalizeOpenAIError(error, classify) {
         : new ChatProviderError(`Error: ${String(error)}`);
 }
 function readUsage(usage) {
-  if (typeof usage != "object" || !usage) return null;
-  let t = usage;
-  let n = typeof t.prompt_tokens == "number" ? t.prompt_tokens : 0;
-  let r = typeof t.completion_tokens == "number" ? t.completion_tokens : 0;
-  let i = 0;
-  if (typeof t.cached_tokens == "number") i = t.cached_tokens;
-  else if (typeof t.prompt_tokens_details == "object" && t.prompt_tokens_details !== null) {
-    let e = t.prompt_tokens_details;
-    if (typeof e.cached_tokens == "number") {
-      i = e.cached_tokens;
-    }
-  }
+  if (!usage || typeof usage !== "object") return null;
+  const count = n => Number.isSafeInteger(n) && n >= 0 ? n : 0;
+  const input = count(usage.prompt_tokens);
+  const output = count(usage.completion_tokens);
+  const cached = Math.min(input, count(usage.prompt_tokens_details?.cached_tokens ?? usage.cached_tokens));
+  const written = Math.min(input - cached, count(usage.prompt_tokens_details?.cache_write_tokens));
+  const reasoning = usage.completion_tokens_details?.reasoning_tokens;
   return {
-    inputOther: n - i,
-    output: r,
-    inputCacheRead: i,
-    inputCacheCreation: 0,
+    inputOther:input - cached - written,
+    inputCacheRead:cached,
+    inputCacheCreation:written,
+    output,
+    ...(Number.isSafeInteger(reasoning) && reasoning >= 0 && {reasoningTokens:reasoning}),
+    ...(Number.isFinite(usage.cost) && usage.cost >= 0 && {cost:usage.cost}),
   };
 }
 function finishReason(reason) {
@@ -262,7 +262,7 @@ function onlyWhitespace(parts) {
   return true;
 }
 
-function chatMessage(message) {
+function chatMessage(message, source) {
   let t = "";
   let n = [];
   for (let r of message.content)
@@ -307,7 +307,11 @@ function chatMessage(message) {
   if (message.toolCallId !== undefined) {
     r.tool_call_id = message.toolCallId;
   }
-  if (t) {
+  const state = message.continuation;
+  if (message.role === "assistant" && state?.source === source) {
+    if (state.details?.length) r.reasoning_details = state.details;
+    else if (i && state.reasoning) r.reasoning = state.reasoning;
+  } else if (t) {
     r.reasoning_content = t;
   }
   return r;
@@ -336,8 +340,9 @@ class ChatStream {
   finishReason = null;
   rawFinishReason = null;
 
-  constructor(stream) {
+  constructor(stream, source) {
     this.stream = stream;
+    this.source = source;
   }
 
   cancel() {
@@ -359,6 +364,17 @@ class ChatStream {
         // A gateway may put the stop reason or token accounting in a separate event.
         const delta = choice.delta;
         if (!delta) continue;
+        // Keep provider state in wire order. It must accompany the tool
+        // result on the same connection and never become a visible part.
+        if (Array.isArray(delta.reasoning_details) && delta.reasoning_details.length) {
+          this.continuation ??= {source:this.source};
+          this.continuation.details ??= [];
+          this.continuation.details.push(...delta.reasoning_details);
+          delete this.continuation.reasoning;
+        } else if (typeof delta.reasoning === "string" && delta.reasoning && !this.continuation?.details) {
+          this.continuation ??= {source:this.source};
+          this.continuation.reasoning = (this.continuation.reasoning ?? "") + delta.reasoning;
+        }
         const thought = delta.reasoning_content;
         if (typeof thought === "string" && thought) yield {type: "think", think: thought};
         if (delta.content) yield {type: "text", text: delta.content};
@@ -374,14 +390,26 @@ class ChatStream {
   }
 }
 
+function reasoningControls(format, level) {
+  if (level === undefined) return {};
+  const toggle = level === "on" || level === "off";
+  if (format === "openrouter")
+    return {reasoning: toggle ? {enabled:level === "on"} : {effort:level}};
+  if (format === "thinking")
+    return {thinking:{type:level === "off" ? "disabled" : "enabled"}, ...(!toggle && {reasoning_effort:level})};
+  return {reasoning_effort:level === "off" ? "none" : level};
+}
+
 export class ChatCompletions {
   name = "chat-completions";
 
-  constructor({model, apiKey, baseUrl, defaultHeaders, thinkingLevel, configure}) {
+  constructor({model, apiKey, baseUrl, defaultHeaders, thinkingLevel, reasoningFormat, configure, connectionId, catalogRevision, capabilities}) {
     this.modelName = model;
-    this.client = new OpenAI({apiKey, baseURL: baseUrl, defaultHeaders, dangerouslyAllowBrowser: true});
+    this.source = connectionId ? JSON.stringify([connectionId, catalogRevision, model]) : crypto.randomUUID();
+    this.client = new OpenAI({apiKey, baseURL: baseUrl, defaultHeaders, maxRetries: 0, dangerouslyAllowBrowser: true});
     this.configure = configure;
-    this.thinkingLevel = thinkingLevel;
+    this.outputField = capabilities?.outputField ?? "max_completion_tokens";
+    this.reasoning = reasoningControls(reasoningFormat, thinkingLevel);
   }
 
   withMaxCompletionTokens(limit, context) {
@@ -396,21 +424,17 @@ export class ChatCompletions {
   async generate(instructions, tools, messages, {signal} = {}) {
     const body = {
       model: this.modelName,
-      messages: messages.map(chatMessage),
+      messages: messages.map(message => chatMessage(message, this.source)),
       stream: true,
       stream_options: {include_usage: true},
+      ...this.reasoning,
     };
     if (instructions) body.messages.unshift({role: "system", content: instructions});
     if (tools.length) body.tools = tools.map(chatTool);
-    if (this.outputLimit) body.max_completion_tokens = this.outputLimit;
-    if (this.thinkingLevel !== undefined) {
-      const enabled = this.thinkingLevel !== "off";
-      body.thinking = {type: enabled ? "enabled" : "disabled"};
-      if (enabled) body.reasoning_effort = this.thinkingLevel;
-    }
+    if (this.outputLimit) body[this.outputField] = this.outputLimit;
     this.configure?.(body);
     try {
-      return new ChatStream(await this.client.chat.completions.create(body, {signal}));
+      return new ChatStream(await this.client.chat.completions.create(body, {signal}), this.source);
     } catch (error) {
       throw normalizeOpenAIError(error, contentFilterError);
     }

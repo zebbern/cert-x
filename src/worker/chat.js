@@ -9,12 +9,16 @@ async function connectChatModel(selection, systemPrompt) {
   }
   return createModel({
     route: selection.route,
+    connectionId: connection.id,
+    catalogRevision: connection.catalogRevision,
     baseUrl: connectionHost(connection),
     apiKey: connection.apiKey || "local",
     model: selection.modelId,
     systemPrompt,
     thinkingLevel: selection.thinkingLevel,
+    reasoningFormat: selection.reasoningFormat,
     maxContextTokens: selection.maxContextTokens,
+    capabilities: selection.capabilities,
     omitOutputCap: selection.route === "chat-completions",
     configure: kiProviderToolOptions,
     canRetry: kiRetryable,
@@ -22,25 +26,42 @@ async function connectChatModel(selection, systemPrompt) {
   });
 }
 
-async function prepareChat(selection, chatId, profile = "agent", translateFormat) {
-  const textOnly = profile === "scheduled-writing" || isTextOnlyProfile(profile);
-  const skills = createSkillRegistry(textOnly ? [] : await readSavedSkills());
+function conversationInstructions(chatId, skills, textOnly) {
+  const base = textOnly ? "Answer from the conversation and attachments. This model has no live tools."
+    : chatInstructions(skills.getModelSkillListing()) + kiPresentationPrompt(chatId);
+  return base + kiContextPrompt(chatId);
+}
+
+// A preview only reads local configuration and already-discovered schemas.
+// Use a separate key so typing in one panel can't mutate a running turn.
+async function estimateChatOverhead(session, textOnly) {
+  const [context,saved] = await Promise.all([kiContextResolve(session),textOnly ? [] : readSavedSkills()]);
+  const skills = createSkillRegistry(saved);
+  const preview = crypto.randomUUID();
+  kiContextTurns.set(preview,context);
+  try {
+    const instructions = conversationInstructions(preview,skills,textOnly);
+    return requestOverhead(instructions,textOnly ? [] : BP(preview,null,skills));
+  } finally {
+    kiContextTurns.delete(preview);
+  }
+}
+
+async function prepareChat(selection, chatId, profile = "agent", translateFormat, signal) {
+  signal?.throwIfAborted();
+  const textOnly = profile === "scheduled-writing" || isTextOnlyProfile(profile) || selection.capabilities?.tools === false;
+  const skills = createSkillRegistry(textOnly ? [] : await untilAborted(readSavedSkills(),signal));
   let systemPrompt;
   if (profile === "scheduled-writing") {
     systemPrompt = "Write the requested standalone text. You have no access to pages, files or tools.";
   } else if (profile === "quick-translate") {
-    systemPrompt = await translationInstructions(translateFormat);
+    systemPrompt = await untilAborted(translationInstructions(translateFormat),signal);
   } else if (profile === "quick-explain") {
-    systemPrompt = await explanationInstructions();
+    systemPrompt = await untilAborted(explanationInstructions(),signal);
   } else {
-    systemPrompt =
-      chatInstructions(skills.getModelSkillListing()) +
-      kiPresentationPrompt(chatId) +
-      kiContextPrompt(chatId);
-    await kiBrowseLoad();
-    if (kiBrowseReady()) systemPrompt += KI_BROWSE_PROMPT;
+    systemPrompt = conversationInstructions(chatId,skills,textOnly);
   }
-  const model = await connectChatModel(selection, systemPrompt);
+  const model = await untilAborted(connectChatModel(selection, systemPrompt),signal);
   return {...model, skills};
 }
 
@@ -49,10 +70,13 @@ async function runChat(request) {
     request.selection,
     request.conversationId,
     request.profile,
-    request.quickTranslateFormat
+    request.quickTranslateFormat,
+    request.signal
   );
   return runConversation({
-    initialMessages: request.messages,
+    turnId: request.turnId,
+    previousReceipt:request.previousReceipt,
+    initialMessages: await resolveMessageMedia(request.messages, request.selection, request.conversationId, false, request.signal, request.onEvent, request.retry),
     conversationId: request.conversationId,
     turnProfile: request.profile,
     llm,
@@ -61,27 +85,24 @@ async function runChat(request) {
     skills,
     chatProvider: provider,
     onCompaction: request.onCompaction,
-    includeBrowserContext: !isTextOnlyProfile(request.profile),
+    onSummaryUsage: usage => recordAdditionalUsage(request.conversationId, "summary", usage),
+    includeBrowserContext: !isTextOnlyProfile(request.profile) && llm.capability.tools !== false,
     onContextMessage: request.onContextMessage,
     onChildEvent: request.onChildEvent,
   });
 }
 async function compactCurrentChat(request) {
-  const { llm: t, provider: n, skills: i } = await prepareChat(request.selection, request.conversationId);
+  const { llm: t, provider: n, skills: i } = await prepareChat(request.selection, request.conversationId, "agent", undefined, request.signal);
   return compactChat({
     canRetry: kiRetryable,
-    messages: request.messages,
+    messages: await resolveMessageMedia(request.messages, request.selection, request.conversationId, true, request.signal),
     provider: n,
     model: t.modelName,
     systemPrompt: t.systemPrompt,
     capability: t.capability,
-    loopTools:
-      (await kiMcpRefresh(request.conversationId),
-      await kiPtkLoad(),
-      await kiDastLoad(),
-      await kiAuthzLoad(),
-      await kiBrowseLoad(),
-      BP(request.conversationId, t, i)),
+    loopTools: t.capability.tools === false ? [] :
+      (await prepareChatTools(request.conversationId, request.signal), BP(request.conversationId, t, i)),
+    onSummaryUsage: usage => recordAdditionalUsage(request.conversationId, "summary", usage),
     instruction: request.instruction,
     signal: request.signal,
   });

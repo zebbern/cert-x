@@ -20,6 +20,9 @@ fixture.withProfile(async open=>{
     };
     try {
       answer(reply);
+      await page.locator(".ki-effort-toggle").click();
+      await page.locator(".ki-effort-menu").getByRole("menuitemradio",{name:"Medium"}).click();
+      await page.locator(".ki-effort-toggle").filter({hasText:"Medium"}).waitFor();
       await editor.fill(prompt);
       await page.locator(".wb-send:enabled").click();
       await page.getByText(reply,{exact:true}).waitFor();
@@ -62,6 +65,9 @@ fixture.withProfile(async open=>{
       assert.equal(requests.length,2);
       const task=requests[1];
       assert.equal(task.model,"example/text");
+      assert.equal(requests[0].reasoning_effort,"medium");
+      assert.equal(task.reasoning_effort,"medium");
+      assert.ok(!("thinking" in task) && !("reasoning" in task));
       assert.equal(task.tools?.length||0,0);
       const material=JSON.stringify(task.messages);
       assert.ok(material.includes(prompt));
@@ -108,4 +114,4 @@ fixture.withProfile(async open=>{
       throw e;
     }
   });
-}).catch(e=>{console.error(e.stack?.slice(0,690));process.exitCode=1});
+}, {models:[{id:"example/text",name:"Text",reasoning_efforts:["low","medium","high"]}]}).catch(e=>{console.error(e.stack?.slice(0,690));process.exitCode=1});

@@ -165,24 +165,25 @@ async function checkRecovery(ctx) {
   });
   await separate.route(base+"**",async route=>{
     const file = new URL(route.request().url()).pathname.slice(1);
-    if (file === "providers/fast-browse.js") {
+    if (file === "providers/local-mcp.js") {
       requested = true;
       await gate.promise;
       return route.fulfill({contentType:"text/javascript",body:""});
     }
-    if (file === "providers/providers.js") return route.fulfill({contentType:"text/javascript",
-      body:'document.querySelector("#add").onclick=()=>document.body.dataset.opened="true"'});
+    if (file === "providers/mcp-import-ui.js") return route.fulfill({contentType:"text/javascript",body:""});
+    if (file === "providers/mcp.js") return route.fulfill({contentType:"text/javascript",
+      body:'document.querySelector("#mcp-add").onclick=()=>document.body.dataset.opened="true"'});
     if (!/^(pages|providers|assets|chunks)\/[\w.-]+\.(css|html|js)$/.test(file)) return route.abort();
     return route.fulfill({path:path.join(root,file)});
   });
   try {
-    await separate.goto(base+settings,{waitUntil:"commit"});
-    await separate.locator("main:not([inert]) #add").click({timeout:9000});
+    await separate.goto(base+"providers/providers.html?section=mcp&theme=dark",{waitUntil:"commit"});
+    await separate.locator("main:not([inert]) #mcp-add").click({timeout:9000});
     assert.equal(await separate.locator("body").getAttribute("data-opened"),"true");
     assert.ok(requested);
-    assert.ok(await separate.locator("#fast-browse").evaluate(el=>el.inert));
+    assert.ok(await separate.locator("#local-mcp").evaluate(el=>el.inert));
     gate.resolve();
-    await separate.waitForFunction(()=>!document.getElementById("fast-browse").inert);
+    await separate.waitForFunction(()=>!document.getElementById("local-mcp").inert);
   } finally { gate.resolve(); await separate.close(); }
   for (const [url, missing] of [[panel, entry], [settings, "providers/settings-page.js"], [settings, "providers/providers.js"]]) {
     const page = await ctx.newPage();
@@ -198,7 +199,7 @@ async function checkRecovery(ctx) {
       }
       if (file === entry) return route.fulfill({ contentType: "text/javascript", body:
         'document.querySelector("#root").textContent="Ready"; certXStartup.ready()' });
-      if (["providers/providers.js", "providers/fast-browse.js"].includes(file)) {
+      if (file === "providers/providers.js") {
         return route.fulfill({ contentType: "text/javascript", body: "" });
       }
       if (!/^(pages|providers|assets|chunks)\/[\w.-]+\.(css|html|js)$/.test(file)) return route.abort();

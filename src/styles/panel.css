@@ -365,20 +365,38 @@
   display: inline-flex;
   position: relative;
 }
-.wb-context-tooltip {
-  top: auto;
-  bottom: calc(100% + 8px);
-}
-.wb-context-tooltip:before {
-  clip-path: polygon(0 0, 100% 0, 50% 100%);
-  top: auto;
-  bottom: -4px;
-}
-.wb-context-indicator:hover .wb-context-tooltip,
-.wb-context-indicator:focus-within .wb-context-tooltip {
+.wb-status-tooltip.wb-context-tooltip {
+  display: grid;
+  max-width: min(312px, calc(100vw / var(--wb-zoom) - 24px));
+  pointer-events: auto;
+  gap: 8px;
   visibility: visible;
   opacity: 1;
+  top: auto;
+  bottom: calc(100% + 8px);
+  max-height: var(--ki-menu-room);
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  text-align: left;
+  padding: 11px 13px;
+  font-size: 12px;
+  line-height: 18px;
+  background: var(--ki-pop-bg);
+  color: var(--wb-text);
+  border: 1px solid var(--ki-pop-line);
+  box-shadow: var(--ki-pop-shadow);
+  border-radius: 12px;
 }
+.wb-status-tooltip.wb-context-tooltip::before { display: none; }
+.ki-usage-projection { white-space: pre-line; }
+.ki-usage-projection::first-line, .ki-usage-context { font-weight: 600; }
+.ki-usage-breakdown {
+  padding-top: 7px;
+  border-top: 1px solid var(--wb-line-faint);
+  white-space: pre-line;
+  color: var(--wb-mid);
+}
+.wb-context-indicator:focus-visible { outline: 2px solid var(--wb-blue); outline-offset: 3px; }
 .wb-context-ring {
   flex: none;
   display: block;
@@ -1136,6 +1154,9 @@
   gap: 24px;
   padding: 18px 16px 24px;
 }
+/* Settings scroll inside the section. Focusing a control in the scaled
+   frame must not scroll the wider composer behind it. */
+.wb-stage:has(> .wb-settings-page) { overflow: clip; }
 .wb-models-frame {
   width: 100%;
   height: calc(100vh - 52px);

@@ -117,26 +117,8 @@ const specs = {
     permissionAction: "read_page",
     attachesBeforeRun: false,
   },
-  // Advertised only while a decision backend is configured (kiBrowseReady in apply-picker).
-  // Two sentences: measured the same as the longer three-sentence text (browse-ab,
-  // 2026-12-29: browse chosen 10 of 28 without it, 7 of 21 with it).
-  browse: {
-    description:
-      "Do a whole page task in one call; prefer it over snapshot then click/fill/select whenever the task takes more than one action (sign in, fill and submit a form, get past a banner, open each section of an app). A fast model acts until the goal is visibly done and returns the steps and the final page with refs.",
-    parameters: {
-      type: "object",
-      properties: {
-        goal: { type: "string", description: "What must be visibly true when done, e.g. 'sign in, then open Settings > API keys'." },
-        values: { type: "object", additionalProperties: { type: "string" }, description: "Exact text to type, keyed by the names goal uses, e.g. {\"email\":\"a@b.c\",\"password\":\"...\"}. Only the names reach the decision model." },
-        url: { type: "string", description: "Optional page to open first." },
-        max_steps: { type: "number", description: "Action budget 1-60 (default 25)." },
-      },
-      required: ["goal"],
-    },
-    permissionAction: "interact",
-  },
 };
 
 // Used by both validation and the tool definition.
-const tabCapable = ["cdp", "set_checked", "inspect_region", "highlight_region", "clear_highlight", "browse"];
+const tabCapable = ["cdp", "set_checked", "inspect_region", "highlight_region", "clear_highlight"];
 module.exports = {specs,tabCapable};

@@ -14,6 +14,5 @@ const { kiPresentationChat, kiPresentationTools, kiPresentationPrompt, kiAnswerI
   });
 const kiBrowserAgentResult = createBrowserResultFormatter({
   saveOutput: kiWorkspaceOutput,
-  browseReady: () => kiBrowseReady(),
 });
 var kiBrowserChrome = globalThis.certXBrowserChrome || chrome;

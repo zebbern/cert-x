@@ -79,7 +79,9 @@ When Chrome reports a native alert, confirmation or prompt in an ordinary chat, 
 
 Use **Bookmark line** in a document to mark a place and move between marks. Save the document to keep its bookmarks. **+ → Open chat in a tab** opens a wider reader at the current message. Use **Refresh** for newer messages. The original composer stays in the panel.
 
-Attach a PDF and choose **Review** to see the text found on each page. Pages without embedded text go through local English OCR. Check scanned text against the page. Text coverage does not include everything in a chart. For an image-capable model, **Attach page image** adds that page to the message using one attachment slot. After a reload, reattach the original PDF to add more images.
+The **+ → Add files** menu lists the media types supported by the selected model. For example, a model that supports audio or video can receive a WAV recording or a WebM clip. If a file is incompatible, you can change models or remove the file without losing your draft.
+
+Attach a PDF and choose **Review** to see the text found on each page. **Original PDF** means the selected model accepts the full PDF and will receive it when you send. Other models receive the extracted text. Pages without embedded text go through local English OCR. Check scanned text against the page. Text coverage does not include everything in a chart. For an image-capable model, **Attach page image** adds that page to the message using one attachment slot. After a reload, reattach the original PDF to add more images.
 
 Identical PDF or DOCX files in one active draft can share the work of reading their contents. Each copy keeps its own filename, preview and attachment slot. Scanned pages share a queue sized to the device. Files with embedded text can finish while OCR is running.
 
@@ -107,6 +109,8 @@ Model selection follows **explicit chat choice → workspace preference → prof
 
 The selection toolbar's **Explain** and **Translate** actions use your app default model. If the saved default is unavailable, cert-x won't send your selection to another provider.
 
+Use the control beside the model or the model's detail card to [adjust reasoning](docs/provider-notes.md#adjust-reasoning). **Auto** keeps the provider's default. Available levels depend on the model. The [model card](docs/provider-notes.md#what-the-model-supports) lists supported inputs and limits. Hover over or focus the context ring to preview the next request and see measured usage and reported costs. [Continue](docs/provider-notes.md#if-a-reply-stops) resumes a saved partial answer without sending your draft. If a reply stops early, **Resume queue** lets you decide when to send waiting follow-ups.
+
 Model search matches words in any order across the model name, ID and provider. The picker lists results as providers respond. You can use a ready model while other providers load. The saved preference or configured order determines the initial choice regardless of response time. If a reply fails, **Retry with** names the alternative provider and model before resending the turn. This changes the current chat only. When the provider reports remaining request or token limits, the model picker shows the latest counts and reset times. A reminder appears as the reported window runs low.
 
 With a working folder, `local_run_command` may omit `cwd`; the extension resolves the absolute directory before approval. Other file paths remain absolute. A working folder and target notes are context, not access sandboxes. MCP discovery during a chat only starts selected connections; settings connection checks can still test configured servers explicitly. Removing a connection from one workspace does not stop another chat's jobs.
@@ -115,7 +119,7 @@ Expand **Outputs → Workspace** to see outputs from member chats, with their so
 
 ## Optional CSP control
 
-Open **Settings → Tools & permissions → Browser → Page controls**, select a tab, then use **Unblock CSP**. The neutral switch changes response-header rules for that tab's exact origin. Click **Reload to apply** when ready; cert-x never reloads automatically. The side panel shows active controls and offers Turn off and Reload.
+Find **Unblock CSP** in **Settings → Tools & permissions**. With one eligible tab, cert-x shows its site directly. With several, the tab picker lets you choose. The neutral switch changes response-header rules for that tab's exact origin. Click **Reload to apply** when ready; cert-x never reloads automatically. The side panel shows active controls and offers Turn off and Reload.
 
 This is a manual browser control, independent of profiles and Full access. Rules survive service-worker suspension but clear on browser restart, tab closure/replacement or navigation to another origin. Turning the switch off requires a reload to restore the policy on the loaded page. Like the supplied CSP Unblock implementation, this removes CSP response headers; it does not remove HTML meta policies or policies from service-worker-generated responses. It does not require another debugger attachment.
 
@@ -139,10 +143,6 @@ Recon and findings build a persistent map of the target, stored per workspace an
 
 cert-x stores tool call counts, error counts, and which tools succeeded after an error in local Chrome storage. The agent can read a summary through `get_capabilities` under `telemetry` to identify repeated failures.
 
-## Fast browse
-
-Fast browse is a switch at the bottom of the model menu (also under **Settings → Models**). It is on by default once there is something to run it with: a saved OpenRouter provider needs nothing more; otherwise the switch asks for one key, TypeSafe or OpenRouter (recognized by its `sk-or-` prefix), and checks it with one real decision before saving it. While it is on, the agent gets a `browse` tool, one system-prompt line telling it to hand multi-step page tasks to it, and a hint on its first snapshot of each page with form fields. It finishes a multi-step page task — signing in, getting past a consent wall, reaching a form, walking an app so capture records its API — in one tool call instead of one model turn per click. A fast decision model picks each click, value, option and Enter until the goal is visibly done, then the tool returns the steps and the final page with live refs. A TypeSafe key runs Jev; OpenRouter runs Gemini 3.1 Flash Lite. Text to type goes in named `values`: the decision model gets the names, and their text is replaced by the name wherever it shows up in what is sent or returned (URL, page text, element names; a value under four characters only in the field it was typed into). The page's own text is sent to the decision model as data. Actions run through the normal click/fill/select tools, so the changed-element guard and the highlight apply, and Stop ends the loop. While the switch is off, or has nothing to run on, the tool is not offered.
-
 ## Live sessions
 
 The extension can be exercised end-to-end against a practice target with a real model, unattended; the M4 evidence baseline was produced this way. See [docs/live-sessions.md](docs/live-sessions.md) for the runner, targets and how to read results; [docs/backlog.md](docs/backlog.md) tracks open items.
@@ -153,7 +153,7 @@ In the side panel, open **Settings → MCP servers**. Choose **Add a server**, p
 
 ## Local computer access (Windows)
 
-The native host adds `local_run_command`, `local_read_file`, `local_write_file`, `local_list_directory`, `local_read_job`, `local_cancel_job`, and tools discovered from local stdio MCP servers. Install Node.js 22 or newer, reload the extension, then open **Settings → Local computer**. Under **Set up connection**, check the detected browser or select one if prompted. Use **Change** to override detection. Copy the command and run it from this repository folder.
+The native host adds `local_run_command`, `local_read_file`, `local_write_file`, `local_list_directory`, `local_read_job`, `local_cancel_job`, and tools discovered from local stdio MCP servers. Install Node.js 22 or newer, reload the extension, then open **Settings → Local computer**. Setup opens automatically when needed. Choose **Setup** to see the instructions again. Check the detected browser or select one if prompted. Use **Change** to override detection. Copy the command and run it from this repository folder.
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\host\install.ps1 -ExtensionId YOUR_32_CHARACTER_EXTENSION_ID
@@ -169,7 +169,7 @@ Foreground command duration is limited to 120 seconds (30 seconds by default), w
 
 ### Local MCP servers
 
-Open **Settings → MCP servers → Add local server**. Enter the executable in **Command** and one argument per line in **Arguments**. The command doubles as the server name unless you choose **Set name**. Expand **Working directory & environment** only if needed. Use **Save server** to keep the configuration. **Test** is optional. Existing stored configurations are retained.
+Open **Settings → MCP servers → Add local server**. Enter the executable in **Command** and one argument per line in **Arguments**. The command doubles as the server name unless you choose **Set name**. Use **Add working directory or environment** for optional settings. Use **Save server** to keep the configuration. **Test** is optional. Existing stored configurations are retained.
 
 ```json
 [
@@ -201,7 +201,7 @@ Each chat has a collapsed **Outputs** tray. Native file writes, browser file sav
 
 Use **Preview**, **Open** (a background browser tab), **Show** (reveal a browser download), or **Use in chat**. Preview renders text/images safely; binary files such as PDFs can be attached using the existing file parser. File previews/attachments are limited to 8 MiB, text previews to 64 KiB, and inline downloads/screenshots to 2 MiB. The tray retains up to 100 references and 12 MiB of inline data across tasks. Native file contents are read on demand; dropping an old reference never deletes its file.
 
-**MCP servers → Import configuration** accepts a common `mcpServers` JSON object or a server array. Preview first, then select entries to add. Existing servers and credentials are preserved; duplicate remote URLs or identical local launch configurations are skipped. Unsupported transports, custom headers and disabled flags are reported, not silently discarded. Environment placeholders remain literal text. Import does not turn local access on, but an enabled local server may start during later discovery.
+**MCP servers → Import configuration** accepts a common `mcpServers` JSON object or a server array. Choose **Remote** for HTTP endpoints, **Local** for commands or **Both** for a mixed export. Preview updates when you change the destination. Select the entries you want and click **Import selected**. Existing servers and credentials are preserved; duplicate remote URLs or identical local launch configurations are skipped. Unsupported transports, custom headers and disabled flags are reported, not silently discarded. Environment placeholders remain literal text. Import does not turn local access on, but an enabled local server may start during later discovery.
 
 ## Tools & permissions
 
@@ -209,7 +209,7 @@ Open **Settings → Tools & permissions** to set defaults for Browser, Local com
 
 | Rule | Behavior |
 | --- | --- |
-| Use current mode / group default | Inherit the next default |
+| Default | Use the group rule for a tool, or the current approval mode for a group |
 | Always ask | Ask for each call, including in Full access |
 | Allow | Run without an approval prompt |
 | Disabled | Hide from future model tool lists and block execution |
@@ -228,7 +228,7 @@ Every tool call is checked against its schema before it runs. A numeric string i
 
 **Settings → Browser control** lets an external WebBridge controller drive browser tools. This is separate from **Local computer**, which lets cert-x access local files and commands.
 
-The side panel, model providers, MCP, and Local computer work without WebBridge. To use an external controller, start a compatible companion and choose **Connect → Allow & connect**. The default is `ws://127.0.0.1:10086/ws`. **Custom address** accepts local WebSocket endpoints or TLS (`wss://`) endpoints on other computers. Credentials, query strings, fragments, and paths other than `/ws` are rejected.
+The side panel, model providers, MCP, and Local computer work without WebBridge. To use an external controller, start a compatible companion and choose **Connect → Allow & connect**. The default is `ws://127.0.0.1:10086/ws`. **Controller address** accepts local WebSocket endpoints or TLS (`wss://`) endpoints on other computers. Credentials, query strings, fragments, and paths other than `/ws` are rejected.
 
 Authorization is explicit and scoped to the normalized endpoint. Existing `ws_should_connect` settings alone do not grant access: after updating, authorize the controller once. A connection becomes **Connected** only after `hello_ack` and a successful `/status` response with `running: true` and a semantic `version`. If the acknowledgement provides `daemonVersion` or `version`, it must match `/status`. The page shows the controller's reported name (or WebBridge), version and address, and reports unavailable services, handshake failures and the companion's already-in-use response (4409).
 
@@ -288,7 +288,7 @@ node tools/host/tests/security-browser.test.cjs
 node tools/host/tests/security-browser-workers.test.cjs
 ```
 
-`tools/picker/tests/ref-guard.browser.cjs` (non-blocking interact highlight, changed-element ref refusal), `tools/picker/tests/browse.browser.cjs` (the browse loop with a scripted decision model), `tools/picker/tests/fast-browse-ui.browser.cjs` (the Fast browse switch and key check in the model menu and Settings) and `tools/picker/tests/stream-liveness.browser.cjs` (a subagent that streams reasoning or only keep-alive comments past the stall budget finishes; a silent or cut stream reaches the orchestrator as its own error after the retries; a refusal or a missing model is not retried and comes back marked not retryable) use test hooks, so they need a test build first: `KI_TEST_HOOKS=1 node tools/picker/apply-picker.js`. Rebuild without the variable afterwards. Two scripts make real, paid model calls and belong to neither suite. `node tools/picker/tests/browse-ab.cjs --model=<openrouter model>` compares whole chats with Fast browse on and off on the same fixtures (a real chat model and real Fast browse, keys `OPENROUTER_API_KEY` and `TYPESAFE_API_KEY` from `.env.local`, never printed; production build): tasks done, time, chat-model calls and how often the model chose `browse`. On the test build, `node tools/picker/tests/browse-live.cjs typesafe:jev-latest openrouter:<model>` runs real decision models (keys from `.env.local`) on seven local fixtures and reports pass rate and latency per backend; a scenario passes on what the fixture server received, not on the model's own "done".
+`tools/picker/tests/ref-guard.browser.cjs` and `tools/picker/tests/stream-liveness.browser.cjs` use test hooks. Build with `KI_TEST_HOOKS=1 node tools/picker/apply-picker.js` to check changed element references and stream recovery, then rebuild without the variable.
 
 The native-host test checks same-conversation tool enablement, Full access, approval overrides, files, commands, local/remote MCP, jobs and outputs. It uses temporary Chromium host registration and refuses to replace an existing registration. Chrome/Edge registrations are unaffected. Browser control tests use a local WebSocket fixture, never the user's running controller.
 

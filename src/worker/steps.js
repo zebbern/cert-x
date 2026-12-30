@@ -79,68 +79,40 @@ async function dN(e) {
       params: x,
     });
   } catch (e) {
-    if (a !== void 0 && e instanceof APIRequestTooLargeError) {
-      (n.throwIfAborted(),
-        p?.warn(`provider rejected request as too large; resending with degraded media`, {
-          turnStep: `${t}.${String(m)}`,
-          model: c.modelName,
-        }));
-      let r = await a();
+    const sizeError = e instanceof APIRequestTooLargeError;
+    const fallback = sizeError ? a : isMediaError(e) ? o : undefined;
+    if (fallback) {
       n.throwIfAborted();
-      try {
-        C = await requestReply({
-          ...S,
-          params: {
-            ...x,
-            messages: r,
-          },
-        });
-      } catch (n) {
-        throw (
-          p?.error(`media-degraded resend still rejected by provider`, {
-            turnStep: `${t}.${String(m)}`,
-            model: c.modelName,
-            originalError: errorMessage(e),
-            degradedError: errorMessage(n),
-          }),
-          n
-        );
+      const messages = await fallback();
+      const current = [], omitted = new Set(), removed = [];
+      for (const [i, message] of v.entries()) {
+        for (const [j, part] of message.content.entries()) {
+          if (part.currentAttachment) current.push(part.attachmentName);
+          if (part.type !== "text" && messages[i]?.content[j]?.type === "text") {
+            omitted.add(part.attachmentName || part.type.split("_")[0]);
+            removed.push(part);
+          }
+        }
       }
-      ((ee = !0),
-        p?.info(`recovered after media-degraded resend`, {
-          turnStep: `${t}.${String(m)}`,
-        }));
-    } else if (o !== void 0 && isMediaError(e)) {
-      (n.throwIfAborted(),
-        p?.warn(`provider rejected an image in the request; resending with all media stripped`, {
-          turnStep: `${t}.${String(m)}`,
-          model: c.modelName,
-        }));
-      let r = await o();
+      if (!omitted.size) {
+        if (current.length) throw new AttachmentUnavailable(current);
+        throw e;
+      }
       n.throwIfAborted();
+      const notice = {type:"media.omitted",uuid:uN(),files:[...omitted].join(", ")};
       try {
-        C = await requestReply({
-          ...S,
-          params: {
-            ...x,
-            messages: r,
-          },
-        });
-      } catch (n) {
-        throw (
-          p?.error(`media-stripped resend still rejected by provider`, {
-            turnStep: `${t}.${String(m)}`,
-            model: c.modelName,
-            originalError: errorMessage(e),
-            strippedError: errorMessage(n),
-          }),
-          n
-        );
+        C = await requestReply({...S,params:{...x,messages}});
+      } catch (failure) {
+        await s(notice);
+        if (current.length && (isMediaError(failure) || failure instanceof APIRequestTooLargeError))
+          throw new AttachmentUnavailable(current);
+        throw failure;
       }
-      ((w = !0),
-        p?.info(`recovered after media-stripped resend`, {
-          turnStep: `${t}.${String(m)}`,
-        }));
+      if (!current.length && removed.length === 1 && removed[0].mediaKey &&
+          removed[0].type === unsupportedMediaType(e)) notice.mediaKey = removed[0].mediaKey;
+      await s(notice);
+      ee = sizeError;
+      w = !sizeError;
     } else if (i !== void 0 && invalidTranscript(e)) {
       (n.throwIfAborted(),
         p?.warn(`provider rejected request structure; resending with strict projection`, {
@@ -186,7 +158,9 @@ async function dN(e) {
       turnId: t,
       step: m,
       usage: te,
+      requestedModel: c.modelName,
       responseModel: C.responseModel,
+      ...(C.continuation && {continuation:C.continuation}),
       finishReason: re,
       llmFirstTokenLatencyMs: C.streamTiming?.firstTokenLatencyMs,
       llmStreamDurationMs: C.streamTiming?.streamDurationMs,
@@ -287,6 +261,7 @@ function mN(e, t) {
 function hN(e) {
   let { dispatchEvent: t, turnId: n, currentStep: r, stepUuid: i } = e;
   return {
+    onUnfinishedUsage: usage => t({type:"provider.usage",category:"interrupted",usage}),
     onTextDelta: (e) => {
       t({
         type: `text.delta`,

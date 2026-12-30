@@ -16,7 +16,7 @@ async function check(browser) {
     const name = path.basename(url.pathname);
     if (name === "providers.html") return route.fulfill({ contentType: "text/html", body: markup });
     if (name === "startup.css") return route.fulfill({ path: path.join(providers, "../pages/startup.css") });
-    if (/\.(?:css|js)$/.test(name)) return route.fulfill({ path: path.join(providers, name) });
+    if (/\.(?:css|m?js)$/.test(name)) return route.fulfill({ path: path.join(providers, name) });
     return route.abort();
   });
   async function open(section, params = "") {

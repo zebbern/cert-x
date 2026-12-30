@@ -47,7 +47,7 @@ export async function readDocument(file, extract, read) {
 
 // A failed file stays in its original position until removed or explicitly skipped.
 // Keep the File for transient read errors only, never in the saved draft.
-export async function addFiles(files, retryId, { used, session, removed, previews, release, stage, update, pageImage, ready = [] }, parser) {
+export async function addFiles(files, retryId, { used, session, removed, previews, release, stage, update, pageImage, nativePdf, ready = [] }, parser) {
   const chat = session.current;
   let batch = documentReads.get(session);
   if (!batch || batch.chat !== chat) {
@@ -79,7 +79,7 @@ export async function addFiles(files, retryId, { used, session, removed, preview
       };
       const parsed = await parser.parse(file, read);
       if (cancelled()) return;
-      if (parsed.kiPdf?.readable === 0) {
+      if (parsed.kiPdf?.readable === 0 && !nativePdf) {
         replace({ ...parsed, id, status: "error", error: {
           en: "No readable text after English OCR. Review pages to attach an image.",
           "zh-CN": "英文 OCR 未识别出文字。可预览页面并附加图片。",
@@ -121,7 +121,8 @@ export function pendingFile({ id, fileName, kind, error, kiPdf }) {
   return { id, fileName, kind, status: "error", error };
 }
 
-export function filesForSend(items, skipFailed) {
+export function filesForSend(items, skipFailed, nativePdf = false) {
   if (items.some(item => item.status === "parsing" || (item.status === "error" && skipFailed !== true))) return null;
-  return items.filter(item => item.status !== "error").map(({ kiPdf, ...item }) => item);
+  return items.filter(item => item.status !== "error").map(({kiPdf, nativePdf:previous, ...item}) =>
+    nativePdf && (kiPdf || previous) ? {...item,nativePdf:true} : item);
 }

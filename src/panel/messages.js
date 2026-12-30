@@ -5,6 +5,7 @@ var Ww = React.memo(function ({
   language: r,
   turnId: a,
   onStartTurnSelect: o,
+  receipt,
   cutOff,
 }) {
   const s = r ?? currentLanguage();
@@ -50,6 +51,11 @@ var Ww = React.memo(function ({
                     }),
                     c("turnSelect.enter"),
                   ],
+                }),
+              receipt?.model && receipt.model !== receipt.requested &&
+                jsx("span", {
+                  className:"ki-served-model", title:replyDetails(receipt, s),
+                  "aria-label":c("model.answered", {model:receipt.model}), children:receipt.model,
                 }),
             ],
           }),

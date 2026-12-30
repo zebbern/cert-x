@@ -32,6 +32,7 @@
         </div>
         <div id="test-panel" class="test-panel" hidden>
           <div id="status" class="status" role="status" hidden></div>
+          <input id="result-filter" type="search" aria-controls="results" autocomplete="off" spellcheck="false" hidden>
           <ul id="results" class="results" hidden></ul>
         </div>
         <div class="field">
@@ -86,45 +87,15 @@
         </div>
       </form>
     </section>
-    <div class="toolbar" id="fast-browse-bar">
-      <h2 id="fast-browse-heading">Fast browse</h2>
-      <button type="button" id="fast-browse-switch" class="wb-toggle" role="switch" aria-checked="false" aria-labelledby="fast-browse-heading" disabled><span class="wb-toggle-thumb" aria-hidden="true"></span></button>
-    </div>
-    <form class="card" id="fast-browse" aria-labelledby="fast-browse-heading" novalidate>
-      <p class="note">The agent finishes page tasks like signing in or reaching a form in one step, using a fast model.</p>
-      <p id="fast-browse-status" class="fast-browse-status" role="status"></p>
-      <label>
-        <span>Key</span>
-        <span class="key-row">
-          <input id="fast-browse-key" type="password" autocomplete="off" spellcheck="false" placeholder="Paste a TypeSafe or OpenRouter key" aria-describedby="fast-browse-hint">
-          <button type="button" id="fast-browse-show">Show</button>
-          <button type="submit" id="fast-browse-save" class="primary">Save</button>
-        </span>
-        <span class="error" id="fast-browse-error" role="alert" hidden></span>
-        <span class="hint" id="fast-browse-hint">TypeSafe is fastest: <a href="https://console.typesafe.ai/keys" target="_blank" rel="noopener">get a key</a>. An OpenRouter provider saved above works without one. Page text goes to the fast model; what the agent types does not.</span>
-      </label>
-    </form>
     </section>
     <section id="mcp" hidden>
       <header><h1>MCP servers</h1><p>Connect tools to your agent.</p></header>
-      <details class="setup-details">
-        <summary>Import configuration</summary>
-        <p class="hint">Paste an mcpServers export. Local programs may start after import if local access is enabled.</p>
-        <textarea id="mcp-import-json" rows="4" aria-label="MCP configuration JSON" aria-describedby="mcp-import-status" spellcheck="false" placeholder='{"mcpServers": {...}}'></textarea>
-        <button type="button" id="mcp-import-preview">Preview import</button>
-        <div id="mcp-import-list"></div>
-        <button type="button" id="mcp-import-save" class="primary" hidden>Import selected</button>
-        <p id="mcp-import-status" class="hint" role="status"></p>
-      </details>
-      <div class="toolbar">
-        <h2 id="mcp-heading">MCP servers</h2>
+      <div class="toolbar section-head">
+        <h2 id="mcp-heading">Remote servers</h2>
         <button type="button" id="mcp-add" class="primary">Add a server</button>
       </div>
       <p id="mcp-status" class="note" role="status"></p>
-      <details class="quick-connect"><summary id="mcp-known-heading">Quick connect</summary><div id="mcp-known" class="list"></div></details>
-      <section class="card">
-        <div id="mcp-list" class="list"></div>
-      </section>
+      <div id="mcp-list" class="card list"></div>
       <form id="mcp-form" class="card" hidden novalidate>
         <div class="form-head">
           <h2 id="mcp-form-title">Add an MCP server</h2>
@@ -168,57 +139,121 @@
           </div>
           <label>Arguments<textarea id="local-args" rows="3" placeholder="-y&#10;@package/server" spellcheck="false"></textarea><span class="hint">One argument per line.</span></label>
           <label id="local-name-field" hidden>Name (optional)<input id="local-name" autocomplete="off"></label>
-          <details id="local-options"><summary>Working directory &amp; environment</summary>
+          <button type="button" class="optional-fields" id="local-options-add" data-zh="添加工作目录或环境变量">Add working directory or environment</button>
+          <div id="local-options" hidden>
             <label>Working directory<input id="local-cwd" placeholder="Optional" spellcheck="false"></label>
             <label>Environment variables<textarea id="local-env" rows="2" placeholder="NAME=value" spellcheck="false"></textarea><span class="hint">One NAME=value per line. Stored on this device.</span></label>
-          </details>
+          </div>
           <p id="local-status" role="status" class="hint"></p>
           <div class="form-actions"><button type="button" id="local-cancel">Cancel</button><button type="submit" class="primary">Save server</button></div>
         </form>
       </section>
+      <section class="quick-connect">
+        <h2 id="mcp-known-heading">Quick connect</h2>
+        <div id="mcp-known" class="card list"></div>
+      </section>
+      <button class="utility-action" type="button" id="mcp-import-open" aria-haspopup="dialog">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>
+        <span data-zh="导入配置">Import configuration</span>
+      </button>
+      <dialog class="settings-dialog" id="mcp-import-dialog" aria-labelledby="mcp-import-title">
+        <div class="toolbar">
+          <h2 id="mcp-import-title" data-zh="导入配置">Import configuration</h2>
+          <button class="close-button" id="mcp-import-close" type="button" aria-label="Close" data-zh-label="关闭"></button>
+        </div>
+        <fieldset id="mcp-destination" class="connection-choice">
+          <legend data-zh="导入到">Import into</legend>
+          <div class="connection-options">
+            <label><input type="radio" name="destination" value="remote" checked><span data-zh="远程">Remote</span></label>
+            <label><input type="radio" name="destination" value="local"><span data-zh="本机">Local</span></label>
+            <label><input type="radio" name="destination" value="both"><span data-zh="两者">Both</span></label>
+          </div>
+        </fieldset>
+        <p class="hint" id="mcp-import-hint"></p>
+        <textarea id="mcp-import-json" rows="4" aria-label="MCP configuration JSON" aria-describedby="mcp-import-status" spellcheck="false" placeholder='{"mcpServers": {...}}' autofocus></textarea>
+        <div id="mcp-import-list"></div>
+        <p id="mcp-import-status" class="hint" role="status"></p>
+        <div class="form-actions">
+          <button type="button" id="mcp-import-preview" data-zh="预览导入">Preview import</button>
+          <button type="button" id="mcp-import-save" class="primary" data-zh="导入所选" hidden>Import selected</button>
+        </div>
+      </dialog>
     </section>
     <section id="native-section" hidden>
       <header><h1>Local computer</h1><p>Use files and run commands on this computer.</p></header>
-      <div class="card native-connection">
-        <div class="toolbar"><div><h2>Connection</h2><p id="native-status" role="status" aria-live="polite">Checking…</p></div><button type="button" id="native-check">Check again</button></div>
-        <div class="native-enable"><span id="native-enabled-label">Allow local access</span><button type="button" role="switch" aria-checked="false" aria-labelledby="native-enabled-label" id="native-enabled" class="wb-toggle wb-toggle--sm" disabled><span class="wb-toggle-thumb" aria-hidden="true"></span></button></div>
-        <p id="native-access-status" class="hint" role="status" aria-live="polite"></p>
-      </div>
-      <details id="native-setup" class="card setup-details"><summary>Set up connection</summary>
-        <p class="hint">Requires Node.js 22+. Run this once from the cert-x folder.</p>
+      <section class="card native-connection">
+        <div class="toolbar">
+          <p id="native-status" role="status" aria-live="polite" data-zh="正在检查…">Checking…</p>
+          <div class="actions">
+            <button type="button" id="native-setup-toggle" aria-expanded="false" aria-controls="native-setup" data-zh="设置">Setup</button>
+            <button type="button" id="native-check" hidden data-zh="检查">Check</button>
+          </div>
+        </div>
+        <p id="native-error" class="hint" role="status"></p>
+        <div class="native-enable">
+          <div>
+            <div class="label-with-help"><span id="native-enabled-label" data-zh="允许本机访问">Allow local access</span><span data-help="local"></span></div>
+            <p id="native-access-status" class="hint" role="status" aria-live="polite"></p>
+          </div>
+          <button type="button" role="switch" aria-checked="false" aria-labelledby="native-enabled-label" id="native-enabled" class="wb-toggle wb-toggle--sm" disabled><span class="wb-toggle-thumb" aria-hidden="true"></span></button>
+        </div>
+      </section>
+      <section id="native-setup" class="card installation" hidden>
+        <h2 data-zh="设置连接">Set up connection</h2>
+        <p class="hint" data-zh="需要 Node.js 22 或更高版本。在 cert-x 目录中执行一次。">Requires Node.js 22+. Run this once from the cert-x folder.</p>
+        <p id="native-detail" class="hint"></p>
         <div id="native-detected" class="toolbar" hidden>
           <span>Detected <strong id="native-browser-name"></strong></span>
           <button type="button" id="native-browser-change" aria-label="Change browser">Change</button>
         </div>
         <label id="native-browser-picker">Browser<select id="native-browser"><option>Chrome</option><option>Edge</option><option>Chromium</option></select></label>
         <pre id="native-install" class="native-code"></pre><button type="button" id="native-copy">Copy command</button><span id="native-copy-status" role="status"></span>
-      </details>
-      <details class="setup-details"><summary>Access & troubleshooting</summary><p class="hint">Full access runs local tools without prompts unless a tool rule says otherwise. Tools use your OS account permissions.</p><a href="?section=tools" class="section-link">Tools &amp; permissions →</a><p id="native-detail" class="hint"></p></details>
-      <a href="?section=mcp" class="section-link">Manage MCP servers →</a>
-      <details class="setup-details" id="jobs-section"><summary>Background jobs</summary>
-        <p class="hint">Commands keep running between messages.</p>
+      </section>
+      <div class="card settings-links">
+        <button type="button" id="jobs-open" aria-haspopup="dialog">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="m7 9 3 3-3 3m6 0h4"/></svg>
+          <span data-zh="后台任务">Background jobs</span>
+        </button>
+        <a href="?section=mcp">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 15 6-6m-4-2 2-2a5 5 0 0 1 7 7l-3 3m-4 2-2 2a5 5 0 0 1-7-7l3-3"/></svg>
+          <span data-zh="管理 MCP 服务器">Manage MCP servers</span>
+        </a>
+        <a href="?section=tools">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4 6v6q0 5 8 9 8-4 8-9V6ZM8 12l3 3 5-6"/></svg>
+          <span data-zh="工具与权限">Tools &amp; permissions</span>
+        </a>
+      </div>
+      <dialog id="jobs-section" class="settings-dialog" aria-labelledby="jobs-title">
+        <div class="toolbar">
+          <div class="label-with-help"><h2 id="jobs-title" data-zh="后台任务">Background jobs</h2><span data-help="jobs"></span></div>
+          <button type="button" class="close-button" id="jobs-close" aria-label="Close" data-zh-label="关闭"></button>
+        </div>
         <p id="jobs-status" class="hint" role="status"></p><div id="jobs-list" class="card list"></div>
         <section id="job-output-panel" hidden><div class="toolbar"><span id="job-output-state" class="hint"></span><button type="button" id="job-output-close">Close output</button></div><pre id="job-output" class="permission-preview"></pre></section>
-        <p class="hint">Jobs stop if the browser or native host disconnects. The latest 1 MiB of output is retained per job.</p>
-      </details>
+      </dialog>
     </section>
     <section id="browser-section" hidden>
       <header><h1>Browser control</h1><p>Let an external agent use this browser.</p></header>
       <div class="tool-approval-requests" hidden></div>
       <div class="card native-connection">
-        <div class="toolbar"><div><h2>Controller</h2><p id="browser-status" role="status" aria-live="polite">Checking…</p></div><button type="button" id="browser-connect" disabled>Connect</button></div>
+        <div class="toolbar">
+          <div class="label-with-help">
+            <p id="browser-status" role="status" aria-live="polite">Checking…</p>
+            <span data-help="controller"></span>
+          </div>
+          <button type="button" id="browser-connect" disabled>Connect</button>
+        </div>
         <p id="browser-controller" class="hint"></p><p id="browser-error" class="hint" role="status"></p>
         <button type="button" id="browser-disconnect" hidden>Disconnect & revoke</button>
       </div>
-      <details class="card setup-details" id="browser-advanced"><summary>Custom address</summary>
-        <label>Controller address<input id="browser-url" value="ws://127.0.0.1:10086/ws" spellcheck="false" autocomplete="off"></label>
-        <button type="button" id="browser-default">Use default</button>
-        <p class="hint">Local connections use ws://. Other computers require wss://.</p>
-      </details>
-      <details class="setup-details"><summary>Setup & access</summary>
-        <p class="hint">Only connect if you want an external app to control this browser. Start a compatible WebBridge companion first. The cert-x side panel and Local computer work without it.</p>
-        <p class="hint">Authorization trusts the selected address. The legacy protocol does not authenticate individual agents. Tool rules still apply; approval requests appear here and in Tools &amp; permissions. Disconnect revokes access and stops reconnection; an operation already running may finish.</p>
-      </details>
+      <div class="card controller-address">
+        <div class="toolbar">
+          <label for="browser-url" data-zh="控制器地址">Controller address</label>
+          <button type="button" id="browser-default" hidden data-zh="使用默认地址">Use default</button>
+        </div>
+        <input id="browser-url" value="ws://127.0.0.1:10086/ws" spellcheck="false" autocomplete="off">
+        <p class="hint" data-zh="本地连接使用 ws://，其他电脑需要 wss://。">Use ws:// for this computer and wss:// for other computers.</p>
+      </div>
       <dialog id="browser-authorize" aria-labelledby="browser-authorize-title">
         <h2 id="browser-authorize-title">Allow browser control?</h2>
         <p id="browser-authorize-url" class="native-code"></p>
@@ -230,19 +265,25 @@
     <section id="permissions-section" hidden>
       <header><h1>Tools &amp; permissions</h1><p>Choose what the agent can use.</p></header>
       <div class="tool-approval-requests" hidden></div>
+      <div class="toolbar permission-actions">
+        <div class="label-with-help"><h2 data-zh="工具规则">Tool rules</h2><span data-help="rules"></span></div>
+        <div class="actions">
+          <button type="button" id="permissions-refresh" data-zh="刷新">Refresh list</button>
+          <button type="button" id="permissions-reset" data-zh="恢复默认">Reset defaults</button>
+        </div>
+      </div>
       <input type="search" id="permissions-search" placeholder="Search tools" aria-label="Search tools">
-      <div class="toolbar"><button type="button" id="permissions-refresh">Refresh list</button><button type="button" id="permissions-reset">Reset defaults</button></div>
-      <p class="hint">Individual rules override group defaults. Always ask applies even in Full access.</p>
       <p id="permissions-status" class="hint" role="status"></p>
-      <div id="permissions-groups"></div>
-      <details class="setup-details"><summary>How rules work</summary><p class="hint">Disabled tools are hidden from the agent and blocked at execution. Local access and controller authorization must still be enabled. Tools are not a sandbox: an allowed command can perform file operations even when a file tool is disabled.</p></details>
+      <div id="permissions-groups" class="card"></div>
+      <section id="csp-controls" class="card page-controls"></section>
       <dialog id="permissions-reset-confirm" aria-labelledby="permissions-reset-title"><h2 id="permissions-reset-title">Reset tool permissions?</h2><p>Remove all group defaults and individual overrides.</p><div class="form-actions"><button type="button" id="permissions-reset-cancel">Cancel</button><button type="button" id="permissions-reset-yes" class="primary">Reset defaults</button></div></dialog>
     </section>
     <section id="health-section" hidden>
       <header><h1>Capability health</h1><p>Check setup and tool access.</p></header>
       <div class="toolbar"><p id="health-status" class="hint" role="status"></p><button type="button" id="health-refresh">Refresh</button></div>
       <div id="health-list" class="card list"></div>
-      <details class="setup-details"><summary>Details</summary><pre id="health-details" class="permission-preview"></pre></details>
+      <p id="health-details" class="hint"></p>
+      <pre id="health-errors" class="permission-preview" hidden></pre>
     </section>
     <section id="profiles-section" hidden></section>
     <section id="workspaces-section" hidden></section>

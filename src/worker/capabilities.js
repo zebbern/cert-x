@@ -1,14 +1,3 @@
-function Pu(e) {
-  return e === unknownCapability
-    ? !0
-    : !e.image_in &&
-        !e.video_in &&
-        !e.audio_in &&
-        !e.thinking &&
-        !e.tool_use &&
-        e.dynamically_loaded_tools !== !0 &&
-        e.max_context_tokens === 0;
-}
 var Fu = new Set([`snapshot`, `screenshot`, `network`, `list_tabs`, `find_tab`]),
   Iu = new Set([`await_user_action`]);
 function Lu(e, t = 200) {

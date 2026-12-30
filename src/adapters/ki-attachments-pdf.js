@@ -14,20 +14,20 @@ function kiPdfProgress({ page, total, ocr }, lang) {
   return (ocr ? "OCR " : lang === "zh-CN" ? "读取 " : "Reading ") + page + "/" + total;
 }
 
-function KiPdfReview({ item, lang, onPageImage }) {
+function KiPdfReview({ item, lang, onPageImage, nativePdf }) {
   const [open, setOpen] = _.useState(false), zh = lang === "zh-CN";
   const { pages, readable, ocr } = item.kiPdf, partial = readable < pages.length;
   const summary = readable + "/" + pages.length + (zh ? " 页有文字" : " pages read");
   const label = partial ? (zh ? "部分 " : "Partial ") + readable + "/" + pages.length : ocr ? "OCR " + readable + "/" + pages.length : summary;
   return A.jsxs(A.Fragment, { children: [
-    A.jsx("button", { type: "button", className: "ki-pdf-review", "data-partial": partial,
+    A.jsx("button", { type: "button", className: nativePdf ? "ki-pdf-review ki-media-source" : "ki-pdf-review", "data-partial": partial,
       "aria-label": (zh ? "预览 " : "Review ") + item.fileName + " · " + summary,
-      onClick: () => setOpen(true), children: (zh ? "预览" : "Review") + (readable ? " · " + label : "") }),
-    open && A.jsx(KiPdfDialog, { item, zh, onPageImage, summary, dismiss: () => setOpen(false) }),
+      onClick: () => setOpen(true), children: (zh ? "预览" : "Review") + (nativePdf ? (zh ? " · PDF 原件" : " · Original PDF") : readable ? " · " + label : "") }),
+    open && A.jsx(KiPdfDialog, { item, zh, onPageImage, nativePdf, summary, dismiss: () => setOpen(false) }),
   ] });
 }
 
-function KiPdfDialog({ item, zh, summary, dismiss, onPageImage }) {
+function KiPdfDialog({ item, zh, summary, dismiss, onPageImage, nativePdf }) {
   const dialog = _.useRef(null), { pages, readable, ocr } = item.kiPdf;
   const [index, select] = _.useState(() => Math.max(0, pages.findIndex(p => p.end === p.start)));
   const [preview, setPreview] = _.useState(null), file = kiPdfReader.sourceFile(item.kiPdf);
@@ -54,7 +54,9 @@ function KiPdfDialog({ item, zh, summary, dismiss, onPageImage }) {
     return () => { stale = true; if (url) URL.revokeObjectURL(url); };
   }, [file, index]);
   const text = kiPdfReader.pageText(item, index);
-  const note = !file ? (zh ? "请重新添加 PDF 以附加页面图片。" : "Reattach the PDF to include a page image.")
+  const note = nativePdf ? (zh ? "发送消息时将附上 PDF 原件。" : "Your message will include the original PDF.")
+    : onPageImage === false ? (zh ? "当前模型只能接收提取的文本。" : "This model can read the extracted text only.")
+    : !file ? (zh ? "请重新添加 PDF 以附加页面图片。" : "Reattach the PDF to include a page image.")
     : image?.failed ? (zh ? "无法显示此页图片。" : "Couldn’t render this page.")
     : !onPageImage ? (zh ? "请先移除一个附件。" : "Remove an attachment to make room for this page.")
     : (zh ? "仅支持图片的模型能查看附加的图表或页面。" : "For charts, attach this page if your model supports images.");

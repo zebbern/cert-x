@@ -77,6 +77,7 @@ export class APIModelUnavailableError extends APIStatusError {
 }
 
 function isRetryableError(error, canRetry = () => false) {
+  if (error?.retryDenied) return false;
   return error instanceof APIConnectionError ||
     error instanceof APITimeoutError ||
     error instanceof APIEmptyResponseError
@@ -87,6 +88,8 @@ function isRetryableError(error, canRetry = () => false) {
 }
 var mediaFailures = [/unsupported media type for base64 image/, /invalid data url for image/];
 var imageFailures = [
+  /(?:unsupported|invalid|rejected|cannot decode|could not process) (?:input[ _])?(?:audio|video|pdf|document|file[_ ]data)\b/,
+  /(?:image|audio|video|file|pdf)[ _](?:url|input|data|format).{0,45}not supported/,
   /unsupported image (?:url|format|type)/,
   /does not represent a valid image/,
   /could not (?:process|decode) (?:the |input )?image/,
@@ -95,17 +98,28 @@ var imageFailures = [
   /invalid image(?: data| type| format)?/,
 ];
 var mimeMentioned = /(?:media|mime)_?type/;
+// Decoding failures, payload limits and transport errors can be temporary.
+// Only an explicit unsupported format can change later requests.
+export function unsupportedMediaType(error) {
+  if (!(error instanceof APIStatusError) || ![400,415,422].includes(error.statusCode) ||
+      error instanceof APIContextOverflowError || error instanceof APIRequestTooLargeError ||
+      error instanceof APIContentFilterError) return;
+  const text = error.message.toLowerCase().replaceAll("_"," ");
+  const match = /\bunsupported (?:input )?(image|audio|video|pdf|document|file) (?:format|type)\b/.exec(text) ??
+    /\b(image|audio|video|pdf|document|file) (?:format|type) (?:is )?not supported\b/.exec(text);
+  if (match) return ["document","file","pdf"].includes(match[1]) ? "file" : match[1]+"_url";
+}
 function isMediaError(error) {
   if (error instanceof APIStatusError) {
     if (
       error instanceof APIContextOverflowError ||
       error instanceof APIRequestTooLargeError ||
       error instanceof APIContentFilterError ||
-      error.statusCode !== 400
+      ![400, 415, 422].includes(error.statusCode)
     )
       return false;
     let t = error.message.toLowerCase();
-    return imageFailures.some((e) => e.test(t)) || (mimeMentioned.test(t) && t.includes("image"));
+    return !!unsupportedMediaType(error) || imageFailures.some((e) => e.test(t)) || (mimeMentioned.test(t) && t.includes("image"));
   }
   if (error instanceof ChatProviderError) {
     let t = error.message.toLowerCase();
@@ -132,23 +146,28 @@ var sizeFailures = [
   /content too large/,
   /request (?:body )?too large/,
 ];
-function httpError(status, detail, requestId, retryMs) {
-  return status === 429
+function httpError(status, detail, requestId, headers) {
+  const retryMs = retryAfter(headers);
+  const error = status === 429
     ? new APIRateLimitError(detail, requestId, retryMs)
     : exceedsContext(status, detail)
       ? new APIContextOverflowError(status, detail, requestId, retryMs)
       : tooLarge(status, detail)
         ? new APIRequestTooLargeError(status, detail, requestId, retryMs)
         : new APIStatusError(status, detail, requestId, retryMs);
+  if (headers?.get?.("x-should-retry")?.toLowerCase() === "false") error.retryDenied = true;
+  return error;
 }
-function retryAfter(headers) {
-  let t =
-    typeof headers == "object" && headers && typeof headers.get == "function"
-      ? headers.get("retry-after")
-      : null;
-  if (t == null) return null;
-  let n = Number.parseInt(t, 10);
-  return !Number.isFinite(n) || n < 0 ? null : n * 1e3;
+export function retryAfter(headers, now = Date.now()) {
+  if (!headers?.get) return null;
+  const ms = headers.get("retry-after-ms")?.trim();
+  const seconds = headers.get("retry-after")?.trim();
+  const isDuration = value => /^\d+(?:\.\d+)?$/.test(value) && Number.isFinite(Number(value));
+  if (isDuration(ms)) return Math.ceil(Number(ms));
+  if (isDuration(seconds)) return Math.ceil(Number(seconds) * 1000);
+  if (!seconds || !/[A-Za-z]/.test(seconds)) return null;
+  const until = Date.parse(seconds);
+  return Number.isFinite(until) ? Math.max(0, until - now) : null;
 }
 function exceedsContext(status, detail) {
   if (status !== 400 && status !== 413 && status !== 422) return false;
@@ -156,7 +175,8 @@ function exceedsContext(status, detail) {
   return contextFailures.some((e) => e.test(n));
 }
 function tooLarge(status, detail) {
-  if (status !== 413) return false;
+  if (status === 413) return true;
+  if (status !== 400 && status !== 422) return false;
   let n = detail.toLowerCase();
   return sizeFailures.some((e) => e.test(n));
 }
@@ -200,4 +220,4 @@ function invalidTranscript(error) {
   return transcriptFailures.some((e) => e.test(t));
 }
 
-export { ChatProviderError, APIConnectionError, APIIncompleteResponseError, APITimeoutError, APIStatusError, APIContextOverflowError, APIRequestTooLargeError, APIContentFilterError, APIRateLimitError, APIEmptyResponseError, isRetryableError, isMediaError, httpError, retryAfter, invalidTranscript };
+export { ChatProviderError, APIConnectionError, APIIncompleteResponseError, APITimeoutError, APIStatusError, APIContextOverflowError, APIRequestTooLargeError, APIContentFilterError, APIRateLimitError, APIEmptyResponseError, isRetryableError, isMediaError, httpError, invalidTranscript };

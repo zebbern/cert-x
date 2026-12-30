@@ -29,6 +29,21 @@ test("compaction error codes and retry advice survive the worker boundary", asyn
 function textMessage(role,text) {
   return {role,content:[{type:"text",text}],toolCalls:[]};
 }
+test("a provider receipt includes instructions and tools exactly once, plus any pending input",async()=>{
+  const {ChatCompactor}=await import("../../../background/chat/compaction.mjs");
+  const {Transcript}=await import("../../../background/chat/transcript.mjs");
+  const transcript=new Transcript([textMessage("user","Suggest a title.")]);
+  transcript.appendLoopEvent({type:"step.begin",uuid:"r"});
+  transcript.appendLoopEvent({type:"content.part",stepUuid:"r",part:{type:"text",text:"Emma."}});
+  transcript.appendLoopEvent({type:"step.end",uuid:"r",usage:{inputOther:7600,inputCacheCreation:0,inputCacheRead:150,output:20}});
+  transcript.appendUserMessage([{type:"text",text:"Why?"}]);
+  const planner=new ChatCompactor(transcript,{
+    systemPrompt:"Reader",loopTools:[{name:"list",description:"List books.",parameters:{type:"object"}}],
+    capability:{max_context_tokens:8000,maxOutputTokens:800},
+  });
+  // 7,770 reported plus a 4-character user role and a 4-character question.
+  assert.equal(planner.estimateCurrentRequestTokens(),7772);
+});
 const initial=[textMessage("user","What are we reading?"),textMessage("assistant","Emma.")];
 
 test("a live exchange stays ordered when a second user message arrives during a book lookup",async()=>{
@@ -91,4 +106,49 @@ test("manual compaction keeps the user question, persists the summary, and repla
   assert.match(replay.history[1].content[0].text,/Book club chose Emma\.$/);
   assert.equal(replay.tokenCountWithPending,result.tokensAfter);
   assert.equal(calls.length,1);
+});
+
+test("context planning distinguishes image dimensions, clip duration and PDF pages without counting base64",async()=>{
+  const {messageTokens}=await import("../../../background/chat/context.mjs");
+  const estimate=(type,media,extra={})=>messageTokens({role:"user",content:[{type,media,...extra}],toolCalls:[]});
+  const thumbnail=estimate("image_url",{width:280,height:160});
+  assert.ok(estimate("image_url",{width:1500,height:1000})>thumbnail);
+  assert.ok(estimate("audio_url",{seconds:1})<estimate("audio_url",{seconds:60}));
+  assert.ok(estimate("video_url",{seconds:60})>estimate("audio_url",{seconds:60}));
+  const minutes=estimate("file",{pages:8},{fallback:"Book notes"});
+  assert.ok(minutes>estimate("file",{pages:1},{fallback:"Book notes"}));
+  assert.ok(minutes<estimate("file",{pages:8},{fallback:"Book notes ".repeat(1000)}));
+  assert.equal(estimate("attachment_ref",{seconds:60},{input:"audio"}),estimate("audio_url",{seconds:60}));
+  assert.equal(thumbnail,estimate("image_url",{width:280,height:160},{imageUrl:{url:"data:image/jpeg;base64,"+"A".repeat(200000)}}));
+  assert.ok(Number.isFinite(estimate("audio_url",{seconds:Infinity})));
+  assert.ok(estimate("image_url")>0);
+});
+
+test("a large new video survives automatic summarization and replay without paying to summarize its bytes first",async()=>{
+  const {ChatCompactor}=await import("../../../background/chat/compaction.mjs");
+  const {Transcript}=await import("../../../background/chat/transcript.mjs");
+  const older={role:"user",toolCalls:[],content:[{type:"text",text:"Earlier question"}]};
+  const video={type:"video_url",media:{seconds:120},currentAttachment:true,
+    attachmentName:"movie.webm",videoUrl:{url:"data:video/webm;base64,fixture"}};
+  const message={role:"user",toolCalls:[],content:[video,{type:"text",text:"Describe this video."}]};
+  const history=[older,{role:"assistant",toolCalls:[],content:[{type:"text",text:"The earlier answer."}]},message];
+  const transcript=new Transcript(history);
+  let summarized,record;
+  const compactor=new ChatCompactor(transcript,{
+    provider:{name:"fixture", modelName:"reader",async generate(_,tools,messages){
+      summarized=messages;
+      return {finishReason:"completed",async *[Symbol.asyncIterator](){yield {type:"text",text:"The earlier summary."};}};
+    }},
+    loopTools:[],capability:{max_context_tokens:36000},systemPrompt:"",onCompaction:value=>record=value,
+  });
+  await compactor.beforeStep(new AbortController().signal);
+  assert.ok(record);
+  assert.equal(transcript.messages.flatMap(m=>m.content).filter(part=>part.type==="video_url").length,1);
+  assert.doesNotMatch(JSON.stringify(summarized),/data:video/);
+  assert.match(JSON.stringify(transcript.messages),/Describe this video/);
+  const replay=new Transcript([...history.slice(0,2),{...message,content:[
+    {type:"attachment_ref",input:"video",id:"movie",media:{seconds:120}},message.content[1],
+  ]}]);
+  replay.applyCompaction(record);
+  assert.equal(replay.messages.flatMap(m=>m.content).filter(part=>part.type==="attachment_ref").length,1);
 });

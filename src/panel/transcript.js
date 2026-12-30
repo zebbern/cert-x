@@ -14,13 +14,25 @@ function uO({
   onStartTurnSelect: f,
 }) {
   const p = l ?? currentLanguage();
-  const h = o === "ready" ? aT(e) : null;
+  const h = o === "ready" && !t ? aT(e) : null;
   const g = o === "notice" ? e : oT(e);
   const kiSelections = e.flatMap((row) =>
     row.kind === "user" ? (row.attachments || []).filter((file) => file.kind === "selection") : []
   );
   const kiTimeline = kiReadingTimeline(e);
-  const _ = nr((g === e ? kiTimeline : kiReadingTimeline(g)).map(kiCardRow));
+  const visibleItems = g === e ? kiTimeline : kiReadingTimeline(g);
+  const _ = nr(visibleItems.map(item => {
+    if (kiTruncationNotice(item)) {
+      const active = !t && item.id === e.at(-1)?.id;
+      return {...item,text:translateMessage(p,"run.truncatedLength"),action:active ? item.action : undefined};
+    }
+    if (item.kind === "notice" && item.action && (t || item.id !== e.at(-1)?.id)) {
+      if (item.action === "continueReply")
+        return {...item, action:undefined, level:"info", variant:"status", text:translateMessage(p,"notice.partial")};
+      if (["editTurn","retry","retryConfigured"].includes(item.action)) return {...item,action:undefined};
+    }
+    return kiCardRow(item);
+  }));
   const v = t ? mO(_) : null;
   const y = sT(e, t === true);
   const b = fO(e);
@@ -108,7 +120,7 @@ function uO({
                           n,
                           r,
                           i,
-                          h?.userId ?? null,
+                          h,
                           s,
                           t === true,
                           c,
@@ -188,7 +200,7 @@ function hO(e, t, n, r, i, a, o, s, c, l, d, f, p, cutOff) {
         text: e.text,
         attachments: e.attachments,
         mentionedTabs: e.mentionedTabs,
-        onRetry: e.id === a && i ? () => i("retryConfigured") : undefined,
+        onRetry: e.id === a?.userId && i ? () => i("retryConfigured", a.noticeId) : undefined,
         retryLabel: o,
         retryDisabled: s,
         slashCandidates: c,
@@ -196,6 +208,7 @@ function hO(e, t, n, r, i, a, o, s, c, l, d, f, p, cutOff) {
       });
     case "assistant":
       return jsx(Ww, {
+        receipt: e.replyUsage,
         text: e.text,
         streaming: e.streaming,
         showCopy: t,
@@ -240,7 +253,7 @@ function hO(e, t, n, r, i, a, o, s, c, l, d, f, p, cutOff) {
         text: e.text,
         action: e.action,
         variant: e.variant,
-        onAction: i,
+        onAction: i && (action => i(action, e.id)),
         language: l,
       });
     case "replay":

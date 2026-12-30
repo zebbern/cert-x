@@ -26,15 +26,18 @@ test("enabling saves immediately and preserves saved MCP servers", async () => {
   await page.toggle(true);
   assert.equal(page.stored().enabled, true);
   assert.equal(page.stored().servers, servers);
-  assert.match(page.get("native-access-status").textContent, /On · available next message/);
+  assert.equal(page.get("native-enabled").getAttribute("aria-checked"),"true");
+  assert.equal(page.get("native-access-status").textContent,"");
   assert.equal(page.get("native-enabled").disabled, false);
 });
 test("disabling saves immediately and reports persisted state", async () => {
   const page = await settingsPage({ enabled: true, servers: [] });
-  assert.match(page.get("native-access-status").textContent, /On · available next message/);
+  assert.equal(page.get("native-enabled").getAttribute("aria-checked"),"true");
+  assert.equal(page.get("native-access-status").textContent,"");
   await page.toggle(false);
   assert.equal(page.stored().enabled, false);
-  assert.match(page.get("native-access-status").textContent, /Off · local tools disabled/);
+  assert.equal(page.get("native-enabled").getAttribute("aria-checked"),"false");
+  assert.equal(page.get("native-access-status").textContent,"");
 });
 test("failed enable restores switch and reports failure instead of claiming enabled", async () => {
   const page = await settingsPage({ enabled: false, servers: [] });
@@ -48,7 +51,9 @@ test("failed enable restores switch and reports failure instead of claiming enab
 test("host check is automatic and missing-host setup offers the correct copyable command", async () => {
   const page = await settingsPage({}, "Specified native messaging host not found.");
   assert.equal(page.get("native-status").textContent, "Setup needed");
-  assert.equal(page.get("native-setup").open, true);
+  assert.equal(page.get("native-check").hidden,false);
+  assert.equal(page.get("native-setup").hidden, false);
+  assert.match(page.get("native-error").textContent,/not found/);
   page.get("native-browser").value = "Edge";
   page.get("native-browser").handlers.change();
   await page.get("native-copy").handlers.click();
@@ -56,7 +61,11 @@ test("host check is automatic and missing-host setup offers the correct copyable
   assert.equal(page.get("native-copy-status").textContent, "Copied");
   const connected = await settingsPage({});
   assert.equal(connected.get("native-status").textContent, "Connected");
-  assert.equal(connected.get("native-setup").open, false);
+  assert.equal(connected.get("native-check").hidden,true);
+  assert.equal(connected.get("native-setup").hidden, true);
+  connected.get("native-setup-toggle").handlers.click();
+  assert.equal(connected.get("native-setup").hidden, false);
+  assert.equal(connected.get("native-setup-toggle").getAttribute("aria-expanded"), "true");
 });
 test("setup uses an identified browser in the preview and copied command", async () => {
   for (const [expected, browser] of [

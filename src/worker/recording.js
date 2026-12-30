@@ -276,8 +276,7 @@ async function kD(e, t, n) {
     } catch {}
     let a = await recordingModel(e, wD);
     if (!a) return null;
-    let o = a.capability;
-    if (o && o.image_in === !1 && !Pu(o)) return null;
+    if (supportsInput(a.capability, "image") === false) return null;
     let s = [
         {
           type: `text`,

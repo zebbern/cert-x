@@ -1,3 +1,4 @@
+import { untilAborted, sharedRequest } from "../providers/cancellation.mjs";
 import { kiDialogNote } from "./documents/card-contract.mjs";
 import { createPresentationTools, kiCardDefinitions } from "./documents/presentation-tools.mjs";
 import { kiClearWriting } from "./documents/store.mjs";
@@ -44,14 +45,15 @@ import {
   APIContextOverflowError,
   APIRequestTooLargeError,
   APIContentFilterError,
-  APIRateLimitError,
   APIEmptyResponseError,
   APIModelUnavailableError,
   isMediaError,
+  unsupportedMediaType,
   invalidTranscript,
 } from "./models/errors.mjs";
-import { totalTokens, emptyUsage, mergeUsage } from "./models/usage.mjs";
-import { unknownCapability } from "./models/budget.mjs";
+import { totalTokens, emptyUsage, mergeUsage, addChatSpend } from "./models/usage.mjs";
+import { finishReply, insertCompaction } from "./chat/replies.mjs";
+import { supportsInput, mediaType } from "../providers/model-capabilities.mjs";
 import { requestReply } from "./models/retry.mjs";
 import { ChatCompactor, compactChat } from "./chat/compaction.mjs";
 import {
@@ -65,14 +67,19 @@ import {
   errorMessage,
 } from "./chat/errors.mjs";
 import {
+  requestOverhead,
+  requestBudget,
+  contextSource,
+  textTokens,
   transcriptTokens,
+  keepUserMessage,
   userMessages,
   fitUserMessages,
   contextSummary,
   omissionNotice,
   elisionMarker,
 } from "./chat/context.mjs";
-import { Transcript, resumeMarker, isResumeMarker } from "./chat/transcript.mjs";
+import { Transcript, resumeMarker, isResumeMarker, omittedPart } from "./chat/transcript.mjs";
 import { transcripts } from "./chat/store.mjs";
 import { createJournal, browserSession } from "./chat/journal.mjs";
 import { rateSnapshot } from "./models/usage.mjs";
@@ -90,7 +97,6 @@ import { presetById } from "../providers/providers-catalog.mjs";
 import {
   createModelSettings,
   defaultModelKey,
-  modelSelection,
 } from "../providers/model-settings.mjs";
 import { createChatTabs, createChatId, chatFromGroupTitle } from "./chat/tabs.mjs";
 import { updateStorage } from "../providers/storage.mjs";

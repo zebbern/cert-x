@@ -14,9 +14,10 @@ const server = http.createServer(async (req, res) => {
     let raw = '';
     for await (const chunk of req) raw += chunk;
     if (!raw) return res.writeHead(400).end();
-    const {model,tools}=JSON.parse(raw);
+    const {model,tools,messages}=JSON.parse(raw);
     const summary=tools?.some(tool=>tool.function.name==='emit_skill');
-    if(summary) summaries.push({path:req.url,model});
+    if(summary) summaries.push({path:req.url,model,hasImage:messages.some(m=>Array.isArray(m.content) &&
+      m.content.some(part=>part.type==="image_url" && part.image_url.url.startsWith("data:image/")))});
     const delta = summary ? {tool_calls:[{
       type:'function',index:0,id:'description',function:{
         name:'emit_skill',arguments:JSON.stringify({
@@ -29,7 +30,7 @@ const server = http.createServer(async (req, res) => {
     res.writeHead(200,{'content-type':'text/event-stream'});
     return res.end('data: '+event+'\n\ndata: [DONE]\n\n');
   }
-  if (req.url.endsWith('/models')) { res.setHeader('Content-Type', 'application/json'); return res.end(JSON.stringify({ data: [{ id: 'mock/record', name: 'Record', context_length: 128000 }] })); }
+  if (req.url.endsWith('/models')) { res.setHeader('Content-Type', 'application/json'); return res.end(JSON.stringify({ data: [{ id: 'mock/record', name: 'Record', context_length: 128000, architecture: {input_modalities:['text','image']} }] })); }
   res.setHeader('Content-Type', 'text/html'); res.end('<title>record</title><button>go</button>');
 });
 
@@ -111,11 +112,11 @@ async function main() {
     assert.equal(gate.ok,true,JSON.stringify(gate));
     await recorded.bringToFront();
     await recorded.getByRole('button',{name:'go'}).click();
-    await waitForClick();
+    await waitForStored('recording_session',s=>s?.steps.some(step=>step.type==='click' && step.screenshotRef));
     const stopped=await ext.evaluate(()=>chrome.runtime.sendMessage({type:'STOP_RECORDING'}));
     assert.equal(stopped.ok,true);
     const review=await waitForStored('recording_review',draft=>draft?.status==='ready');
-    assert.deepEqual(summaries,[{path:'/local/v1/chat/completions',model:'mock/record'}]);
+    assert.deepEqual(summaries,[{path:'/local/v1/chat/completions',model:'mock/record',hasImage:true}]);
     assert.equal(review.prompt,'Open the library view');
     console.log('Recording, cancellation, tab changes and profile-selected keyless review passed.');
   } catch (error) {

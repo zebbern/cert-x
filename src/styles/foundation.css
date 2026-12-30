@@ -522,17 +522,6 @@ body {
 .wb-pop-item:disabled .wb-pop-desc {
   opacity: 0.45;
 }
-.wb-context-indicator--action {
-  cursor: pointer;
-  font-family: var(--wb-font);
-  background: 0px 0px;
-  border: 0px;
-  padding: 0px;
-}
-.wb-context-tooltip-hint {
-  color: var(--wb-dim);
-  display: block;
-}
 .wb-model-name {
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -2231,12 +2220,11 @@ details.wb-tool-group[open] > .wb-tool-group-head .wb-tool-group-errors {
 .wb-approval-tip {
   display: none;
 }
-@container wb-stage (width <= 420px) {
+.wb-stage:has(.ki-effort) { --wb-has-effort: 1; }
+@container wb-stage (width <= 420px) or ((width <= 640px) and style(--wb-has-effort: 1)) {
   .wb-approval-toggle[aria-expanded="false"] .wb-approval-tip {
     display: block;
   }
-}
-@container wb-stage (width <= 420px) {
   .wb-approval-toggle .wb-approval-label {
     clip: rect(0px, 0px, 0px, 0px);
     white-space: nowrap;
@@ -2248,8 +2236,6 @@ details.wb-tool-group[open] > .wb-tool-group-head .wb-tool-group-errors {
     position: absolute;
     overflow: hidden;
   }
-}
-@container wb-stage (width <= 420px) {
   .wb-approval-toggle .wb-approval-chevron {
     display: none;
   }

@@ -1,39 +1,129 @@
-function contextIndicator(modelSelection, contextUsage, translate) {
+function draftFileBudget(files, nativePdf) {
+  let draft = 0, media = 0;
+  for (const file of files) {
+    if (file.status !== "ready") continue;
+    const mime = file.kind === "file" && mediaType(file.fileName,file.mimeType);
+    if (file.kind === "image") media += mediaTokens("image",file.media);
+    else if (mime) media += mediaTokens(mime.split("/")[0],file.media);
+    else if (nativePdf && (file.kiPdf || file.nativePdf)) media += mediaTokens("file",file.media,file.text);
+    else {
+      draft += textTokens(file.text ?? "");
+      if (file.context && file.context.trim() !== file.text?.trim()) draft += textTokens(file.context);
+    }
+  }
+  return {draft,media};
+}
+
+function useContextPreview({chatId, model, revision, skills, running, draft, mentionedTabs, attachments, nativePdf}) {
+  const [overhead,setOverhead] = React.useState(null);
+  const textOnly = model?.capabilities?.tools === false;
+  const files = React.useMemo(()=>draftFileBudget(attachments,nativePdf),[attachments,nativePdf]);
+  const text = React.useMemo(()=>textTokens(referenceText(withoutMentions(draft.trim()),mentionedTabs)),[draft,mentionedTabs]);
+  const pending = !!(text || files.draft || files.media);
+  // File parsing and keystrokes never fetch a catalog or estimate remotely.
+  React.useEffect(()=>{
+    if (!chatId || !pending || running) return;
+    let live = true;
+    function refresh() {
+      KiContextRequest("estimate",{session:chatId,textOnly}).then(value=>{
+        if (live) setOverhead({chatId,textOnly,revision,value});
+      }).catch(()=>{ if (live) setOverhead(null); });
+    }
+    function changed(changes, area) {
+      if (area === "local" && (changes.ki_tool_permissions || changes.ki_native_settings || changes.ki_mcp_servers)) refresh();
+    }
+    refresh();
+    chrome.storage.onChanged.addListener(changed);
+    return ()=>{live=false;chrome.storage.onChanged.removeListener(changed);};
+  },[chatId,pending,running,revision,skills,textOnly]);
+  if (!pending) return null;
+  const current = overhead?.chatId === chatId && overhead.textOnly === textOnly && overhead.revision === revision;
+  return {...(current && overhead.value),draft:files.draft + text,media:files.media};
+}
+
+function reportedCost(amount, priced, requests, language) {
+  const currency = amount.toLocaleString(language,{style:"currency",currency:"USD",maximumFractionDigits:10});
+  return currency + (priced < requests ? ` (${priced}/${requests})` : "");
+}
+
+function chatSpendDetails(spend, language) {
+  if (!spend?.priced) return "";
+  const zh = language === "zh-CN";
+  const lines = [(zh ? "会话合计" : "Conversation") + " · " +
+    reportedCost(spend.cost, spend.priced, spend.requests, language)];
+  if (spend.summariesPriced) lines.push((zh ? "其中摘要" : "Summaries") + " · " +
+    reportedCost(spend.summaryCost, spend.summariesPriced, spend.summaries, language));
+  return lines.join("\n");
+}
+
+function replyDetails(receipt, language) {
+  if (!receipt) return "";
+  const {counts, model, requests, priced} = receipt;
+  const zh = language === "zh-CN";
+  const format = number => number.toLocaleString(language);
+  const lines = [zh ? `上次回复 · ${requests} 次请求` : `Last reply · ${requests} request${requests > 1 ? "s" : ""}`, model];
+  if (counts.inputCacheRead) lines.push(format(counts.inputCacheRead) + (zh ? " 个缓存令牌" : " cached tokens"));
+  if (counts.inputCacheCreation) lines.push(format(counts.inputCacheCreation) + (zh ? " 个写入缓存的令牌" : " tokens written to cache"));
+  if (counts.reasoningTokens !== undefined) lines.push(format(counts.reasoningTokens) + (zh ? " 个推理令牌" : " reasoning tokens"));
+  if (priced) {
+    lines.push((zh ? "已报告费用 " : "Reported cost ") + reportedCost(counts.cost, priced, requests, language));
+  }
+  return lines.filter(Boolean).join("\n");
+}
+
+function contextIndicator(modelSelection, contextUsage, translate, preview, language) {
   const contextSize =
     modelSelection?.maxContextTokens && modelSelection.maxContextTokens > 0
       ? modelSelection.maxContextTokens
-      : contextUsage.maxTokens;
-  const usedTokens = Math.max(0, contextUsage.tokens);
-  const usedPercent = contextSize > 0 ? percentOf(clampRatio(usedTokens / contextSize)) : null;
-  const remainingPercent = usedPercent === null ? null : 100 - usedPercent;
-  const usedLabel = formatTokens(usedTokens);
-  const limitLabel = formatTokens(contextSize);
+      : modelSelection ? 0 : contextUsage.maxTokens;
+  const measured = modelSelection && contextUsage.receiptSource === contextSource(modelSelection);
+  const usedTokens = Math.max(0, measured ? contextUsage.tokens : contextUsage.historyTokens ?? contextUsage.tokens);
+  const current = contextSize > 0 ? percentOf(clampRatio(usedTokens / contextSize)) : null;
+  const inputs = measured ? {history:usedTokens,draft:preview?.draft,media:preview?.media}
+    : {history:contextUsage.historyTokens ?? usedTokens,...preview};
+  const budget = requestBudget(inputs,
+    contextSize,modelSelection?.capabilities?.maxOutputTokens);
+  const usedPercent = preview && contextSize > 0 ? percentOf(clampRatio(budget.input / contextSize)) : current;
+  const format = value => value.toLocaleString(language);
   const contextTooltip =
-    usedPercent === null
+    current === null
       ? translate("composer.contextUnknownTitle")
-      : usedLabel && limitLabel
-        ? translate("composer.contextDetail", {
-            percent: usedPercent,
-            used: usedLabel,
-            total: limitLabel,
+      : usedTokens > 0
+        ? translate(measured ? "composer.contextDetail" : "composer.estimatedHistory", {
+            percent: current,
+            used: format(usedTokens),
+            total: format(contextSize),
           })
         : translate("composer.contextTitle", {
-            percent: usedPercent,
+            percent: current,
           });
   const contextTone =
-    remainingPercent === null
+    usedPercent === null
       ? "unknown"
-      : remainingPercent <= 15
+      : budget.nearLimit || usedPercent === 100
         ? "critical"
-        : remainingPercent <= 30
+        : usedPercent >= 70
           ? "warn"
           : "ok";
-  const contextLabel = usedPercent === null ? translate("composer.contextUnknown") : contextTooltip;
+  const lines = [];
+  if (preview) {
+    const count = format(budget.input);
+    lines.push(contextSize > 0
+      ? translate("composer.projected",{percent:percentOf(budget.input/contextSize),count,total:format(contextSize)})
+      : translate("composer.projectedUnknown",{count}));
+    if (contextSize && budget.input > contextSize)
+      lines.push(translate("composer.overWindow",{count:format(budget.input-contextSize)}));
+    else if (budget.nearLimit) lines.push(translate("composer.lowRoom"));
+    if (preview.media) lines.push(translate("composer.draftMedia",{count:format(preview.media)}));
+    if (!measured && preview.instructions) lines.push(translate("composer.overhead",{count:format(preview.instructions+preview.tools)}));
+  }
+  const contextLabel = current === null ? translate("composer.contextUnknown") : contextTooltip;
   return {
     usedPercent,
     contextTone,
     contextLabel,
     contextTooltip,
+    draftEstimate:lines.join("\n"),
   };
 }
 function AttachmentCarousel({
@@ -46,6 +136,7 @@ function AttachmentCarousel({
   setImagePreview,
   language,
   kiPageImage,
+  nativePdf,
 }) {
   const attachmentStrip = React.useRef(null);
   const lastAttachmentCount = React.useRef(0);
@@ -138,6 +229,7 @@ function AttachmentCarousel({
                       jsx(KiPdfReview, {
                         item: e,
                         lang: language,
+                        nativePdf,
                         onPageImage: kiPageImage,
                       }),
                     parsingText: e.kiProgress
@@ -181,7 +273,7 @@ function AttachmentCarousel({
     ],
   });
 }
-function QueuedMessages({ translate, queuedMessages, chat }) {
+function QueuedMessages({ translate, queuedMessages, running, chat }) {
   return jsxs("div", {
     className: "wb-queue",
     "aria-label": translate("queue.aria"),
@@ -189,12 +281,17 @@ function QueuedMessages({ translate, queuedMessages, chat }) {
       jsxs("div", {
         className: "wb-queue-head",
         children: [
-          translate("queue.label"),
-          " · ",
+          running && translate("queue.label"),
+          running && " · ",
           jsx("b", {
             children: translate("queue.pending", {
               count: queuedMessages.length,
             }),
+          }),
+          !running && jsx("button",{
+            type:"button",className:"wb-btn wb-btn--secondary wb-btn--26",
+            onClick:()=>chat.resumeQueue(queuedMessages[0].id),
+            children:translate("queue.resume"),
           }),
         ],
       }),

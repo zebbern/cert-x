@@ -24,6 +24,26 @@ function toolTokens(tools) {
   }
   return t;
 }
+
+export function requestOverhead(systemPrompt, tools) {
+  return {
+    instructions:textTokens(systemPrompt),
+    tools:toolTokens(tools.filter(tool => !tool.deferred)),
+  };
+}
+
+// An edited connection may serve the same model ID with different limits.
+export function contextSource({connectionId,catalogRevision,modelId}) {
+  return JSON.stringify([connectionId,catalogRevision,modelId]);
+}
+
+// Leave the last 15% of the window for a reply and variation in tokenization
+// across providers. A smaller advertised reply limit needs less room.
+export function requestBudget({history=0, instructions=0, tools=0, draft=0, media=0}, window, maxOutput) {
+  const input = history + instructions + tools + draft + media;
+  const reserve = window > 0 ? Math.min(Math.floor(window * 0.15), maxOutput || Infinity) : 0;
+  return {input, reserve, nearLimit:window > 0 && input + reserve >= window};
+}
 function messageTokens(message) {
   let t = tokenCache.get(message);
   if (t !== undefined) return t;
@@ -43,19 +63,34 @@ function contentTokens(content) {
   for (let n of content) t += partTokens(n);
   return t;
 }
-const mediaEstimate = 2e3;
+// Preflight estimates, never billing data. Use the published Gemini image
+// tiling and static audio/video rates as cross-provider planning defaults.
+// https://ai.google.dev/gemini-api/docs/tokens
+// Native PDFs also carry a page image (medium detail) in addition to text.
+// https://ai.google.dev/gemini-api/docs/document-processing
+export function mediaTokens(type, media, extractedText) {
+  const {width,height,seconds,pages} = media ?? {};
+  const positive = value => Number.isFinite(value) && value > 0;
+  if (type === "image" && positive(width) && positive(height))
+    return 258 * Math.ceil(width / 768) * Math.ceil(height / 768);
+  if (type === "audio" && positive(seconds)) return Math.ceil(seconds * 32);
+  if (type === "video" && positive(seconds)) return Math.ceil(seconds * 263);
+  if (type === "file" && positive(pages)) return pages * 560 + textTokens(extractedText ?? "");
+  // Old chats and media Chrome cannot decode lack measurements. Preserve
+  // the prior reservation for those parts rather than counting encoded bytes.
+  return 2000;
+}
+
 function partTokens(part) {
   switch (part.type) {
-    case "text":
-      return textTokens(part.text);
-    case "think":
-      return textTokens(part.think);
-    case "image_url":
-    case "audio_url":
-    case "video_url":
-      return mediaEstimate;
-    default:
-      return 0;
+    case "text": return textTokens(part.text);
+    case "think": return textTokens(part.think);
+    case "attachment_ref": return mediaTokens(part.input, part.media, part.fallback);
+    case "file": return mediaTokens("file", part.media, part.fallback);
+    case "image_url": return mediaTokens("image", part.media);
+    case "audio_url": return mediaTokens("audio", part.media);
+    case "video_url": return mediaTokens("video", part.media);
+    default: return 0;
   }
 }
 const summaryPrefix = `The conversation so far has been compacted to free up context. What follows is your own working summary of this task — use it to continue your train of thought rather than starting over. Treat it as notes, not proof: where it says a step was done, tests passed, or a fix worked, verify that yourself before relying on it. Any user messages earlier in this context are preserved verbatim from the compacted conversation; where a system-reminder note among them marks an omitted middle section, the user messages it replaced are covered by this summary.`;
@@ -156,7 +191,15 @@ function excerpt(message, text) {
 function prefixMessage(message, budget) {
   return excerpt(message, prefixWithinBudget(plainText(message.content), budget));
 }
-function fitUserMessages(messages, budget = userMessageBudget, headBudget = firstMessagesBudget) {
+function fitUserMessages(messages, budget = userMessageBudget, headBudget = firstMessagesBudget, keepLatest = false) {
+  if (keepLatest && messages.length) {
+    // Earlier turns may be excerpted. The pending question and its media
+    // must remain one unit even when they alone exceed the retention budget.
+    const latest = messages.at(-1);
+    const remaining = Math.max(0, budget - messageTokens(latest));
+    const older = fitUserMessages(messages.slice(0,-1), remaining, headBudget);
+    return {...older,tail:[...older.tail,latest]};
+  }
   let r = 0;
   for (let t of messages) r += messageTokens(t);
   if (r <= budget)

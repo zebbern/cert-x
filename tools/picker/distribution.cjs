@@ -40,8 +40,8 @@ function buildDist(source,dest) {
 
 module.exports = {buildDist};
 if (require.main === module) {
-  if (process.env.KI_TEST_HOOKS || process.env.KI_FAKE_EFFORT)
-    throw Error("Unset KI_TEST_HOOKS and KI_FAKE_EFFORT before building a distribution.");
+  if (process.env.KI_TEST_HOOKS)
+    throw Error("Unset KI_TEST_HOOKS before building a distribution.");
   require("./apply-picker.js").buildCheckout().then(()=>{
     const dest = path.join(root,"dist");
     buildDist(root,dest);

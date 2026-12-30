@@ -260,14 +260,13 @@ async function sD(e, t, n) {
 const recordingSummaryTimeoutMs = 45_000;
 async function cD(e, t = {}) {
   let n = await recordingModel(e.sessionName, ud);
-  if (!n)
+  if (!n || n.capability?.tools === false)
     return {
       draft: null,
       failure: `no-model`,
       usedImages: !1,
     };
-  let r = n.capability,
-    i = !t.forceTextOnly && (!r || r.image_in !== !1 || Pu(r)),
+  let i = !t.forceTextOnly && supportsInput(n.capability, "image") !== false,
     a = await sD(e, await eD(e), i),
     o = a.some((e) => e.type === `image_url`),
     s = new AbortController(),

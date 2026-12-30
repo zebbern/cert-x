@@ -89,6 +89,8 @@ async function rI(records, options = {}) {
           e.push({
             id: r.id,
             kind: r.kind,
+            ...(r.nativePdf && {nativePdf:true}),
+            ...(r.media && {media:r.media}),
             ...(r.fileName === undefined
               ? {}
               : {
@@ -154,6 +156,8 @@ async function rI(records, options = {}) {
           type: "compaction",
           id: t.itemId ?? `cmp-r${i}`,
           summary: t.result.summary,
+          automatic: t.result.automatic,
+          pendingQuestion: t.result.pendingQuestion,
           tokensBefore: t.result.tokensBefore,
           tokensAfter: t.result.tokensAfter ?? 0,
           compactedCount: t.result.compactedCount,
@@ -196,6 +200,15 @@ function iI(e, t) {
           o.push(i);
         }
         break;
+      case "context.append_loop_event":
+        // A checkpoint can only survive if Chrome closed before the
+        // provider finished. A completed text part replaces it on disk.
+        if (s.checkpoint) {
+          const notice = failureNotice({cls:"partial-reply"});
+          r.push({...notice,id:failureNoticeId(s.event.turnId),level:"error",afterRecord:i});
+          a = -1;
+        }
+        break;
       case "context.undo": {
         let e;
         for (let t = 0; t < s.count; t += 1) {
@@ -218,17 +231,11 @@ function iI(e, t) {
       case "turn.ended":
         a = -1;
         if (s.reason === `aborted`)
-          r.push({
-            id: `n-r${i}`,
-            level: `info`,
-            text: k(n, `run.stopped`),
-            variant: `status`,
-            afterRecord: i,
-          });
+          r.push({...stoppedReplyNotice(s.turnId ?? i,s.partial),afterRecord:i});
         else if (s.reason === `failed` && s.failure !== void 0) {
           const e = failureNotice(s.failure, t);
           r.push({
-            id: `n-r${i}`,
+            id: failureNoticeId(s.turnId ?? i),
             level: `error`,
             text: e.text,
             ...(e.action === void 0
@@ -240,18 +247,12 @@ function iI(e, t) {
           });
         }
         break;
-      case "context.apply_compaction":
+      case "context.apply_compaction": {
+        const pending = s.result.pendingQuestion && o.at(-1);
         o.length = 0;
-        r.push({
-          id: `n-r${i}`,
-          level: "info",
-          text: k(n, s.instruction === undefined ? "bg.compactedAuto" : "bg.compactedManual", {
-            before: s.result.tokensBefore,
-            after: s.result.tokensAfter ?? 0,
-          }),
-          afterRecord: i,
-        });
+        if (pending) o.push(pending);
         break;
+      }
       case "full_compaction.cancel":
         r.push({
           id: `n-r${i}`,
@@ -280,6 +281,8 @@ function iI(e, t) {
   return r;
 }
 var aI = {
+  "provider.usage": true,
+  "media.omitted": true,
   "step.begin": true,
   "step.end": true,
   "content.part": true,

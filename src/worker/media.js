@@ -25,8 +25,7 @@ async function Ju(e, t, n, r = []) {
   };
   if (!e.trim()) return i;
   try {
-    let a = t.capability,
-      o = !a || a.image_in !== !1 || Pu(a),
+    let o = supportsInput(t.capability, "image") !== false,
       s = [
         {
           type: `text`,

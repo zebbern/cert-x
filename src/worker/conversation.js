@@ -5,11 +5,22 @@ async function runConversation(e) {
     await ka(e.conversationId);
   }
 }
+// Setup can be shared by several tabs. Detach an interrupted turn without
+// cancelling another chat's refresh or starting later work on its behalf.
+async function prepareChatTools(chatId, signal) {
+  for (const load of [() => kiMcpRefresh(chatId,signal), kiPtkLoad, kiDastLoad, kiAuthzLoad]) {
+    signal.throwIfAborted();
+    await untilAborted(load(),signal);
+  }
+}
+
 async function runConversationLoop(e) {
+  e.signal.throwIfAborted();
+  const withoutTools = isTextOnlyProfile(e.turnProfile) || e.llm.capability?.tools === false;
   const kiView = (e.profile ?? "main") === "main" ? new Map() : null;
-  let t = e.skills ?? createSkillRegistry(await readSavedSkills()),
-    n = new Transcript(e.initialMessages),
-    r = (e) => omitOlderScreenshots(omitOlderSnapshots(e)),
+  let t = e.skills ?? createSkillRegistry(await untilAborted(readSavedSkills(),e.signal)),
+    n = new Transcript(e.initialMessages,e.previousReceipt),
+    r = messages => compatibleImages(omitOlderScreenshots(omitOlderSnapshots(messages)), e.llm.capability),
     i = () => r(n.messages),
     a = AM({
       appendTranscriptRecord: async (e) => {
@@ -29,34 +40,16 @@ async function runConversationLoop(e) {
   }
   let c = (e) => {
       if (o === null) return;
-      let t = o;
-      ((o = null), !isContentFilterFailure(e) && a(t));
+      const interrupted = o;
+      o = null;
+      // File failures already carry the specific remedy and edit action.
+      if (!(e instanceof AttachmentUnavailable) && !isContentFilterFailure(e)) a(interrupted);
     },
-    u = (n) =>
-      isTextOnlyProfile(e.turnProfile)
-        ? []
-        : BP(
-            e.conversationId,
-            n,
-            t,
-            {
-              kiView,
-              ...(e.onChildEvent === void 0
-                ? {}
-                : {
-                    onChildEvent: e.onChildEvent,
-                  }),
-            },
-            e.profile
-          ),
-    d = isTextOnlyProfile(e.turnProfile)
+    u = (n) => BP(e.conversationId, n, t, {kiView, onChildEvent:e.onChildEvent}, e.profile),
+    d = withoutTools
       ? []
-      : (kiContextTurns.has(kiContextOwner(e.conversationId)) || (await kiContextPrepare(e.conversationId)),
-        await kiMcpRefresh(e.conversationId),
-        await kiPtkLoad(),
-        await kiDastLoad(),
-        await kiAuthzLoad(),
-        await kiBrowseLoad(),
+      : (kiContextTurns.has(kiContextOwner(e.conversationId)) || (await untilAborted(kiContextPrepare(e.conversationId,e.signal),e.signal)),
+        await prepareChatTools(e.conversationId,e.signal),
         u(e.llm)),
     p = !e.chatProvider ? null : new ChatCompactor(n, {
       provider: e.chatProvider,
@@ -66,13 +59,15 @@ async function runConversationLoop(e) {
       loopTools: d,
       canRetry: kiRetryable,
       onCompaction: e.onCompaction,
+      onSummaryUsage: e.onSummaryUsage,
     });
   try {
-    if (e.includeBrowserContext) await appendBrowserContext(e.conversationId, n, e.onContextMessage);
-  } catch (e) {
-    console.warn(`[cert-x] Could not add browser context`, e);
+    if (e.includeBrowserContext) await appendBrowserContext(e.conversationId, n, e.onContextMessage, e.signal);
+  } catch (error) {
+    e.signal.throwIfAborted();
+    console.warn("[cert-x] Could not add browser context", error);
   }
-  const m = crypto.randomUUID();
+  const m = e.turnId ?? crypto.randomUUID();
   for (;;)
     try {
       return {

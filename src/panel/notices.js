@@ -10,7 +10,7 @@ function iT({ item: e, language: t }) {
         children: jsxs("span", {
           className: "wb-compaction-label",
           children: [
-            r("compact.notice", {
+            r(e.automatic ? "bg.compactedAuto" : "bg.compactedManual", {
               before: e.tokensBefore,
               after: e.tokensAfter,
             }),
@@ -33,6 +33,7 @@ function iT({ item: e, language: t }) {
   });
 }
 function aT(e) {
+  if (!e.at(-1)?.collapseWhenReady) return null;
   let t = -1;
   for (let n = e.length - 1; n >= 0; --n)
     if (e[n]?.kind === "user") {

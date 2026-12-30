@@ -18,6 +18,7 @@ async function $F(e, t) {
           }
         : {
             type: "image_url",
+            media:n.media,
             imageUrl: {
               url: i,
             },

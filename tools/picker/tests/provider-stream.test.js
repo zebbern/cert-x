@@ -68,6 +68,131 @@ test("interleaved book lookups retain their own identity and arguments", async t
   }
 });
 
+test("a provider can decline a retry, and Stop immediately interrupts a long cooldown",async t=>{
+  const {createModel}=await import("../../../background/models/client.mjs");
+  const {requestReply}=await import("../../../background/models/retry.mjs");
+  const {rateSnapshot}=await import("../../../background/models/usage.mjs");
+  const now = Date.parse("2026-01-01T00:00:00Z");
+  const date = new Headers({"retry-after":"Thu, 01 Jan 2026 00:00:20 GMT"});
+  assert.equal(rateSnapshot(date,429,now).waitUntil,now+20000);
+  const requests=[];
+  let headers={"x-should-retry":"false","retry-after-ms":"1"};
+  t.mock.method(globalThis,"fetch",async()=>{
+    requests.push(headers);
+    return Response.json({error:{message:"Busy."}},{status:503,headers});
+  });
+  const {llm}=createModel(connection);
+  const controller=new AbortController();
+  const params=ask({signal:controller.signal});
+  const run=dispatchEvent=>requestReply({llm,params,dispatchEvent});
+  await assert.rejects(run(()=>{}),{statusCode:503});
+  assert.equal(requests.length,1);
+  headers={"retry-after":"60"};
+  let delay;
+  await assert.rejects(run(event=>{delay=event.delayMs; controller.abort();}),{name:"AbortError"});
+  assert.equal(delay,60000);
+  assert.equal(requests.length,2);
+});
+
+test("three attempts means three HTTP requests for either API, and a provider delay reaches the panel",async t=>{
+  const {createModel}=await import("../../../background/models/client.mjs");
+  const {requestReply}=await import("../../../background/models/retry.mjs");
+  const sent=[];
+  t.mock.method(globalThis,"fetch",async (url,init)=>{
+    sent.push(JSON.parse(init.body).model);
+    return Response.json({error:{type:"overloaded_error",message:"Busy."}},{
+      status:503,headers:{"retry-after-ms":"5","retry-after":"0.005"},
+    });
+  });
+  for (const route of ["chat-completions","messages"]) {
+    sent.length=0;
+    const notices=[];
+    const {llm}=createModel({...connection,route});
+    await assert.rejects(requestReply({llm,params:ask({signal:new AbortController().signal}),
+      dispatchEvent:notice=>notices.push([notice.nextAttempt,notice.delayMs,sent.length])}),{statusCode:503});
+    assert.equal(sent.length,3,route);
+    assert.deepEqual(notices,[[2,5,1],[3,5,2]]);
+  }
+});
+
+test("provider accounting keeps the served model, cache writes, reasoning subset and exact reported cost", async t => {
+  const {createModel} = await import("../../../background/models/client.mjs");
+  const {totalTokens,mergeUsage} = await import("../../../background/models/usage.mjs");
+  const usage = {prompt_tokens:1000,completion_tokens:60,cost:0.000345,
+    prompt_tokens_details:{cached_tokens:300,cache_write_tokens:100},
+    completion_tokens_details:{reasoning_tokens:40},cost_details:{upstream_inference_cost:99}};
+  t.mock.method(globalThis,"fetch",async()=>events(
+    {model:"library/edition-1",choices:[{index:0,delta:{content:"Dune."},finish_reason:"stop"}]},
+    {choices:[],usage},"[DONE]"));
+  const {llm}=createModel({...connection,model:"~library/latest"});
+  const reply=await llm.chat(ask());
+  assert.equal(reply.responseModel,"library/edition-1");
+  assert.deepEqual(reply.usage,{inputOther:600,inputCacheRead:300,inputCacheCreation:100,
+    output:60,reasoningTokens:40,cost:0.000345});
+  assert.equal(totalTokens(reply.usage),1060,"reasoning is part of output, not a second charge");
+  const two=mergeUsage(reply.usage,reply.usage);
+  assert.equal(two.cost,0.00069);
+  assert.equal(two.reasoningTokens,80);
+});
+
+test("Chat Completions replays opaque tool continuations only on the originating model and connection", async t => {
+  const {createModel} = await import("../../../background/models/client.mjs");
+  const {generateReply} = await import("../../../background/models/stream.mjs");
+  const sent = [];
+  const blocks = [
+    {type:"reasoning.encrypted",id:"block-a",index:0,data:"fixture-A",format:"unknown"},
+    {type:"reasoning.encrypted",id:"block-b",index:1,data:"fixture-B",format:"unknown"},
+  ];
+  t.mock.method(globalThis,"fetch",async (url,init)=>{
+    sent.push(JSON.parse(init.body));
+    return sent.length === 1 ? events(
+      choice({reasoning_details:[blocks[0]]}),
+      choice({reasoning_details:[blocks[1]],tool_calls:[{
+        index:0,id:"book",type:"function",function:{name:"lookup_book",arguments:"{}"},
+      }]},"tool_calls"),"[DONE]") : events(choice({content:"Dune."},"stop"),"[DONE]");
+  });
+  const config = {...connection,connectionId:"reader",catalogRevision:"one"};
+  const reply = await generateReply(createModel(config).provider,"",[],[question]);
+  assert.deepEqual(reply.message.content,[],"metadata must not become chat text");
+  const next = [question,reply.message,{role:"tool",toolCallId:"book",content:[{type:"text",text:"Dune"}],toolCalls:[]}];
+  for (const override of [{},{model:"other"},{connectionId:"other"},{catalogRevision:"two"}]) {
+    await generateReply(createModel({...config,...override}).provider,"",[],next);
+  }
+  assert.deepEqual(sent[1].messages[1].reasoning_details,blocks);
+  for (const body of sent.slice(2)) assert.doesNotMatch(JSON.stringify(body),/reasoning_details|fixture-[AB]/);
+});
+
+test("Messages honors advertised effort on aliased models without clamping or forcing manual thinking",async t=>{
+  const {createModel}=await import("../../../background/models/client.mjs");
+  const sent=[];
+  t.mock.method(globalThis,"fetch",async(url,init)=>{
+    sent.push(JSON.parse(init.body));
+    const events=[
+      {type:"message_start",message:{id:"reply",model:"alias",usage:{input_tokens:1}}},
+      {type:"content_block_start",index:0,content_block:{type:"text",text:"Done."}},
+      {type:"content_block_stop",index:0},
+      {type:"message_delta",delta:{stop_reason:"end_turn"},usage:{output_tokens:1}},
+      {type:"message_stop"},
+    ];
+    return new Response(events.map(e=>"event: "+e.type+"\ndata: "+JSON.stringify(e)+"\n\n").join(""),
+      {headers:{"content-type":"text/event-stream"}});
+  });
+  for (const [reasoningFormat,thinkingLevel,type,effort] of [
+    ["adaptive","xhigh","adaptive","xhigh"],
+    ["adaptive","off","disabled",undefined],
+    ["adaptive","on","adaptive",undefined],
+    ["effort","high",undefined,"high"],
+  ]) {
+    const {llm}=createModel({...connection,route:"messages",model:"alias",reasoningFormat,thinkingLevel});
+    assert.equal((await llm.chat(ask())).providerFinishReason,"completed");
+    const body=sent.pop();
+    assert.equal(body.thinking?.type,type);
+    assert.equal(body.thinking?.budget_tokens,undefined);
+    assert.deepEqual(body.output_config,effort ? {effort} : undefined);
+    assert.equal(body.reasoning_effort,undefined);
+  }
+});
+
 test("Messages sends the selected model and restores the signed reasoning and cache usage",async t=>{
   const {createModel}=await import("../../../background/models/client.mjs");
   const calls=[];
@@ -177,4 +302,30 @@ test("a silent Messages response aborts the SDK fetch before retry",async t=>{
   const {llm}=createModel({...connection,route:"messages",baseUrl:"https://library.invalid",streamIdleTimeoutMs:30});
   await assert.rejects(llm.chat(ask()),error=>error.name==="APITimeoutError" && llm.isRetryableError(error));
   assert.equal(wire.aborted,true,"the timed-out HTTP request must not remain open");
+});
+
+test("Chat Completions sends only the selected provider's reasoning controls",async t=>{
+  const {createModel}=await import("../../../background/models/client.mjs");
+  const bodies=[];
+  t.mock.method(globalThis,"fetch",async(url,init)=>{
+    bodies.push(JSON.parse(init.body));
+    return events(choice({content:"Done."},"stop"),"[DONE]");
+  });
+  for (const [reasoningFormat,thinkingLevel,expected] of [
+    ["openrouter",undefined,{}],
+    ["openrouter","on",{reasoning:{enabled:true}}],
+    ["openrouter","off",{reasoning:{enabled:false}}],
+    ["openrouter","xhigh",{reasoning:{effort:"xhigh"}}],
+    ["openrouter","minimal",{reasoning:{effort:"minimal"}}],
+    ["thinking","on",{thinking:{type:"enabled"}}],
+    ["thinking","off",{thinking:{type:"disabled"}}],
+    ["thinking","max",{thinking:{type:"enabled"},reasoning_effort:"max"}],
+    [undefined,"medium",{reasoning_effort:"medium"}],
+    [undefined,"off",{reasoning_effort:"none"}],
+  ]) {
+    const {llm}=createModel({...connection,reasoningFormat,thinkingLevel});
+    assert.equal((await llm.chat(ask())).providerFinishReason,"completed");
+    const {model,messages,stream,stream_options,...controls}=bodies.pop();
+    assert.deepEqual(controls,expected,`${reasoningFormat} ${thinkingLevel}`);
+  }
 });

@@ -74,7 +74,12 @@ function syncRefresh() {
   timer = setInterval(refresh, 2000);
 }
 $("job-output-close").onclick = () => { selected = null; $("job-output-panel").hidden = true; };
-section.addEventListener("toggle", syncRefresh);
+$("jobs-open").onclick = () => {
+  section.showModal();
+  syncRefresh();
+};
+$("jobs-close").onclick = () => section.close();
+section.addEventListener("close", stopRefresh);
 document.addEventListener("visibilitychange", syncRefresh);
 window.addEventListener("pagehide", stopRefresh);
 window.addEventListener("pageshow", syncRefresh);

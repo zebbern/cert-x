@@ -23,7 +23,7 @@ function fixture() {
     chatModelCatalog: async () => ({ models: [{ connectionId: "provider", modelId: "fixture", label: "Fixture", apiKey: "DO-NOT-EXPOSE" }] }),
     XB: { snapshot: async () => ({ state: "disconnected" }) },
   });
-  Object.assign(context, require("../../../background/mcp/protocol.mjs"), {
+  Object.assign(context, require("../../../providers/cancellation.mjs"), require("../../../background/mcp/protocol.mjs"), {
     kiJobRecords:require("../../../background/local/jobs.mjs"),
     kiLocalRecords:require("../../../background/local/records.mjs"),
     kiNativeSpecs:require("../../../background/local/catalog.mjs").kiNativeSpecs,

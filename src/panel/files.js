@@ -142,15 +142,55 @@ function jF(e, t) {
     fileSize: e.size,
   };
 }
+// Read just the local container metadata. Unsupported codecs can still be
+// sent to a compatible provider, without requiring local playback.
+function measureClip(file, type) {
+  const clip = document.createElement(type.startsWith("video/") ? "video" : "audio");
+  const url = URL.createObjectURL(file);
+  clip.preload = "metadata";
+  return new Promise(resolve => {
+    function finish() {
+      const seconds = clip.duration;
+      resolve(Number.isFinite(seconds) && seconds > 0 ? {seconds} : undefined);
+    }
+    clip.onerror = clip.onabort = finish;
+    clip.onloadedmetadata = () => {
+      // Some WebM recordings have no duration header. A seek to the end
+      // lets Chrome derive it from the last sample without playing sound.
+      if (clip.duration !== Infinity) return finish();
+      clip.ondurationchange = clip.onseeked = finish;
+      clip.currentTime = Number.MAX_SAFE_INTEGER;
+    };
+    clip.src = url;
+  }).finally(() => {
+    clip.onerror = clip.onabort = clip.onloadedmetadata = clip.ondurationchange = clip.onseeked = null;
+    clip.removeAttribute("src");
+    clip.load();
+    URL.revokeObjectURL(url);
+  });
+}
 async function MF(e, t = bF, kiRead) {
   if (e.type === "image/svg+xml") throw new mF(e.name);
+  const media = mediaType(e.name, e.type);
+  if (media) {
+    // Each original crosses the extension port once, as a separate base64
+    // message. Chrome limits a message to 64 MiB including the JSON envelope.
+    const item = jF(e, "");
+    const envelope = {kind:"stageOriginal",id:item.id,original:{name:e.name,type:e.type,data:""}};
+    const overhead = new TextEncoder().encode(JSON.stringify(envelope)).length;
+    const limit = 3 * Math.floor((64 * 1024 * 1024 - overhead) / 4);
+    if (e.size > limit) throw new yF(e.name, e.size, limit, "bytes");
+    if (!e.size) throw new vF(e.name);
+    return {...item, mimeType:media, media:await measureClip(e, media)};
+  }
   if (wF(e)) {
     if (e.size > 20971520) throw new yF(e.name, e.size, dF, "bytes");
-    const { data: t, mimeType: n } = await iF(await kF(e), e.type);
+    const { data: t, mimeType: n, width, height } = await iF(await kF(e), e.type);
     return {
       id: OF(),
       kind: "image",
       imageUrl: `data:${n};base64,${t}`,
+      media:{width,height},
       fileName: e.name,
       mimeType: n,
       fileSize: e.size,
@@ -174,6 +214,7 @@ async function MF(e, t = bF, kiRead) {
       ? {
           ...jF(e, n.text),
           kiPdf: n.kiPdf,
+          media:{pages:n.kiPdf.pages.length},
         }
       : jF(e, n);
   }
@@ -239,6 +280,9 @@ function useChatPort(e, t, n) {
         case "action":
           i.current.onAction(t.action);
           return;
+        case "editTurn":
+          i.current.onEditTurn(t);
+          return;
         case "running":
           i.current.onRunning(t.running, t.activity ?? null);
           return;
@@ -261,7 +305,10 @@ function useChatPort(e, t, n) {
       const i = chrome.runtime.connect({
         name: NM,
       });
-      i.onMessage.addListener(e);
+      const session = o.current;
+      i.onMessage.addListener(message => {
+        if (r.current === i && a.current === n && o.current === session) e(message);
+      });
       i.onDisconnect.addListener(() => {
         if (r.current === i) {
           r.current = null;
@@ -280,7 +327,7 @@ function useChatPort(e, t, n) {
         i.postMessage({
           kind: "subscribe",
           tabId: n,
-          session: o.current,
+          session,
         });
       } catch {
         r.current = null;
@@ -351,14 +398,9 @@ function useChatPort(e, t, n) {
       f.post({
         kind: "stop",
       }),
-    retry: () =>
-      f.post({
-        kind: "retry",
-      }),
-    undoTurn: () =>
-      f.post({
-        kind: "undoTurn",
-      }),
+    recover: (action, noticeId, session) => f.post({kind:"recover",action,noticeId,session}),
+    editReady: (noticeId, session) => f.post({kind:"recover",action:"editTurn",noticeId,session,editReady:true}),
+    resumeQueue: id => f.post({kind:"queueResume",id,session:o.current}),
     queueRemove: (e) =>
       f.post({
         kind: "queueRemove",

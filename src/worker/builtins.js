@@ -8,7 +8,6 @@ var mP = {
   highlight_region: new va(),
   clear_highlight: new ya(),
   save_file: new kiSaveFileTool(),
-  browse: new kiBrowseTool(),
   navigate: new Kt(),
   find_tab: new Xt(),
   evaluate: new pn(),

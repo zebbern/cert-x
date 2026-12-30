@@ -3,23 +3,47 @@ async function request(op, args = {}) {
   if (!response?.ok) throw Error(response?.error || "Could not update CSP controls.");
   return response.result;
 }
-export function initCsp(container) {
+export function initCsp(container, help) {
   container.replaceChildren();
-  const heading = document.createElement("h3"), select = document.createElement("select"), row = document.createElement("div"), label = document.createElement("span"), toggle = document.createElement("button"), knob = document.createElement("span"), status = document.createElement("p"), reload = document.createElement("button"), help = document.createElement("details"), summary = document.createElement("summary"), explanation = document.createElement("p");
-  heading.textContent = "CSP Unblock"; select.setAttribute("aria-label", "CSP tab"); select.style.maxWidth = "100%";
-  row.className = "toolbar"; label.textContent = "Unblock CSP";
-  toggle.type = "button"; toggle.className = "wb-toggle wb-toggle--sm"; toggle.setAttribute("role", "switch"); toggle.setAttribute("aria-label", "Unblock CSP"); toggle.setAttribute("aria-checked", "false"); toggle.append(knob);
-  knob.className = "wb-toggle-thumb"; knob.setAttribute("aria-hidden", "true"); row.append(label, toggle); status.className = "hint"; status.setAttribute("role", "status");
-  reload.type = "button"; reload.textContent = "Reload to apply"; reload.hidden = true;
-  summary.textContent = "Details"; explanation.className = "hint"; explanation.textContent = "Removes CSP response headers for this origin in this tab. Reload after changing it. Meta policies and service-worker responses may still apply. Resets when the tab leaves this origin or the browser closes."; help.append(summary, explanation);
-  container.append(heading, select, row, status, reload, help);
+  const select = document.createElement("select"), origin = document.createElement("span");
+  const row = document.createElement("div"), label = document.createElement("div");
+  const toggle = document.createElement("button"), knob = document.createElement("span");
+  const status = document.createElement("p"), reload = document.createElement("button");
+  const zh = document.documentElement.lang === "zh-CN";
+  const title = zh ? "解除 CSP 限制" : "Unblock CSP";
+  select.setAttribute("aria-label", zh ? "CSP 标签页" : "CSP tab");
+  select.hidden = true;
+  origin.className = "page-origin";
+  row.className = "toolbar";
+  label.className = "label-with-help";
+  label.textContent = title;
+  if (help) label.append(help);
+  toggle.type = "button";
+  toggle.className = "wb-toggle wb-toggle--sm";
+  toggle.setAttribute("role", "switch");
+  toggle.setAttribute("aria-label", title);
+  toggle.setAttribute("aria-checked", "false");
+  toggle.disabled = true;
+  knob.className = "wb-toggle-thumb";
+  knob.setAttribute("aria-hidden", "true");
+  toggle.append(knob);
+  row.append(label, toggle);
+  status.className = "hint";
+  status.setAttribute("role", "status");
+  reload.type = "button";
+  reload.textContent = zh ? "重新加载以应用" : "Reload to apply";
+  reload.hidden = true;
+  container.append(row, origin, select, status, reload);
   let tabs = [], busy = false, timer, disposed = false;
   const selected = () => tabs.find(tab => tab.tabId === Number(select.value));
   const render = () => {
     const tab = selected(); toggle.disabled = busy || !tab; select.disabled = busy || !tabs.length; reload.disabled = busy;
     toggle.setAttribute("aria-checked", String(!!tab?.enabled)); toggle.classList.toggle("is-on", !!tab?.enabled);
+    select.hidden = tabs.length < 2;
+    origin.hidden = tabs.length !== 1;
+    origin.textContent = tabs.length === 1 ? tab.origin : "";
     reload.hidden = !tab?.needsReload;
-    status.textContent = !tab ? "Open an HTTP or HTTPS page to use this control." : tab.enabled ? tab.needsReload ? "On · reload to apply" : "CSP headers unblocked · " + tab.origin : tab.needsReload ? "Off · reload to restore page policy" : "Off";
+    status.textContent = !tab ? "Open an HTTP or HTTPS page to use this control." : tab.enabled ? tab.needsReload ? "On · reload to apply" : "CSP headers unblocked · " + tab.origin : tab.needsReload ? "Off · reload to restore page policy" : "";
   };
   const refresh = async () => {
     if (disposed || !container.isConnected || busy) return;

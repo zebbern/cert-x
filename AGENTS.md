@@ -104,7 +104,7 @@ the next action, not for a human debugger.
   IDs, not through bigger dumps.
 - **Intent over primitives.** If a composite tool captures the intent, build
   it instead of making the model chain primitives: `set_checked` over click,
-  `browse(goal, values)` over per-field fill and click calls, macro record/replay
+  macro record/replay
   over re-driving a login flow each time, `waitForIdle` over poll loops.
 - **Determinism over model.** The model is non-deterministic and slow; code is
   exact and fast. Anything mechanical — encoding, reference resolution,
@@ -256,15 +256,15 @@ when updating an existing worker adapter.
 
 | Name | What it is | Called by |
 |---|---|---|
-| `E` | `E(tabId, method, params)` sends one CDP command and returns its result; throws while a JavaScript dialog is open on the tab | `ki-background.js`, `ki-browse.js` |
-| `D` | `D(tabId?)` returns the tab an id names, else the last tab it resolved, else the active tab | `ki-background.js`, `ki-browse.js` |
+| `E` | `E(tabId, method, params)` sends one CDP command and returns its result; throws while a JavaScript dialog is open on the tab | `ki-background.js`, `src/worker/tools.js` |
+| `D` | `D(tabId?)` returns the tab an id names, else the last tab it resolved, else the active tab | `ki-background.js`, `src/worker/tools.js` |
 | `Tt` | `Tt(chatId)` returns the chat's session record, which holds `primaryTabId` | `ki-background.js`, `ki-dast.js`, `ki-ptk.js`, `ki-security.js` |
 | `UI` | a Map from chatId to its live run (`running`, `timeline`, `ports`) | `ki-background.js`, `src/worker/events.js`, `src/worker/tools.js`, `ki-workspace.js` |
 | `Q` | `Q(run, action)` applies an action to a run's timeline and bumps its version | `ki-background.js`, `src/worker/tools.js`, `ki-workspace.js` |
 | `KN` | the permission-request registry (`request`, `listPending`) | `ki-background.js`, `ki-native.js`, `ki-permissions.js`, `ki-security.js` |
 | `pP` | the tool schema table: name to `description` and `parameters` | `ki-permissions.js`, `src/worker/tools.js`, `ki-upload.js` |
-| `mP` | the tool executors: name to the instance whose `execute` runs it | `ki-browse.js`, `ki-dast.js` |
-| `ae` | the ARIA roles that count as interactive | `ki-background.js`, `ki-browse.js` |
+| `mP` | the tool executors: name to the instance whose `execute` runs it | `src/worker/tools.js`, `ki-dast.js` |
+| `ae` | the ARIA roles that count as interactive | `ki-background.js`, `src/worker/tools.js` |
 | `activeHistoryChats` | `activeHistoryChats()` returns the chats with a live run or an open panel, whose history is kept | `ki-archive-worker.js`, `ki-history-worker.js` |
 | `XB` | the browser-controller client (`connect`, `disconnect`, `snapshot`) | `ki-browser-control.js`, `ki-workspace.js` |
 | `readConnections`, `connectionHost` | configured providers and their effective endpoints in `src/providers/model-directory.mjs` | model picker, worker, scheduled writing, selection toolbar |

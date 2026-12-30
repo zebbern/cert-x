@@ -8,14 +8,6 @@ globalThis.kiTest = {
   get tools() {
     return mP;
   },
-  setBrowseDecide(f) {
-    kiBrowseDecide = f;
-  },
-  browseRun: kiBrowseRun,
-  async browseReady() {
-    await kiBrowseLoad();
-    return kiBrowseReady();
-  },
   setStreamIdle(ms) {
     streamIdleTimeoutMs = ms;
   },

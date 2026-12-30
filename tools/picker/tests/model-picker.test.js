@@ -60,3 +60,12 @@ test("query refresh never substitutes the same model ID at a different provider"
   assert.equal(view(two, key(other), "maple", false, saved).options[0].m, other);
   assert.notEqual(key(make("b::c", "Blue", "a")), key(make("c", "Blue", "a::b")));
 });
+
+test("OpenRouter's own routes share the provider name and keep custom connection labels", () => {
+  const direct = make("openrouter/auto", "Auto Router");
+  const second = make("openrouter/auto", "Auto Router", "two");
+  const list = catalog([direct, second], [{id:"one",label:"OpenRouter"},{id:"two",label:"Library"}], x => x.label);
+  assert.equal(list.rows[0].vendor, list.rows[0].conn);
+  assert.equal(list.rows[1].vendor, "OpenRouter");
+  assert.equal(list.rows[1].conn, "Library");
+});

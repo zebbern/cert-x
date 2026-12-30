@@ -50,16 +50,6 @@ function clampRatio(e) {
 function percentOf(e) {
   return Math.max(0, Math.ceil(e * 100 - 1e-6));
 }
-function formatTokens(e) {
-  if (typeof e != "number" || !Number.isFinite(e) || e <= 0) return "";
-  const t = 1e6;
-  if (e >= t) {
-    const n = e / t;
-    const r = Math.round(n * 10) / 10;
-    return `${Number.isInteger(r) ? r.toFixed(0) : r}M`;
-  }
-  return `${Math.max(1, Math.round(e / 1024))}k`;
-}
 function cssZoom(element) {
   return element.currentCSSZoom || 1;
 }

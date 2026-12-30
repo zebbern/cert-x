@@ -150,17 +150,33 @@ export async function initContexts(section) {
       pending.dataset.modelPending = "";
       return pending;
     }
-    return models.length || draft.model || modelError
-      ? modelEditor(draft.model, value => { draft.model = value; }) : document.createDocumentFragment();
+    if (!models.length && !draft.model) return modelError ? node("p", modelError, "error") : document.createDocumentFragment();
+    return modelEditor(draft.model, value => { draft.model = value; });
   }
-  function inheritedControl(container, property, factory, fallback) {
-    if (!workspaceMode) { factory(container); return; }
-    const picker = select([["inherit", "Use profile settings"], ["custom", "Customize for this workspace"]], draft[property] == null ? "inherit" : "custom", property + " settings");
+  function preferenceGroup(property, title, customize, render) {
+    if (!workspaceMode) {
+      const section = disclosure(title);
+      render(section);
+      return section;
+    }
+    const section = node("div", null, "context-override");
+    const row = node("div", null, "context-setting-row");
     const body = node("div", null, "context-custom");
-    container.append(picker, body);
-    const render = () => { body.replaceChildren(); body.hidden = draft[property] == null; if (!body.hidden) factory(body); };
-    picker.onchange = () => { draft[property] = picker.value === "inherit" ? null : clone(fallback()); render(); };
-    render();
+    // Keep the unsaved override in this editor, even if the user temporarily
+    // switches to the profile default to compare settings.
+    let custom = draft[property];
+    const update = enabled => {
+      if (enabled && !custom) {
+        custom = clone(selectedProfile()?.[property] || { groups: {}, tools: {} });
+      }
+      draft[property] = enabled ? custom : null;
+      body.hidden = !enabled;
+      if (enabled && !body.childElementCount) render(body);
+    };
+    row.append(node("span", customize), toggle(customize, !!custom, update));
+    section.append(row, body);
+    update(!!custom);
+    return section;
   }
   function selectedProfile() { return state.profiles.find(profile => profile.id === draft.profileId) || state.profiles.find(profile => profile.id === "default"); }
   function toolSettings(container) {
@@ -188,12 +204,14 @@ export async function initContexts(section) {
     const choices = [["all", zh ? "所有服务器" : "All servers"], ["selected", zh ? "选定的服务器" : "Selected servers"]];
     if (workspaceMode) choices.unshift(["inherit", zh ? "沿用配置文件" : "Profile default"]);
     const mode = Array.isArray(draft.mcp) ? "selected" : workspaceMode && draft.mcp == null ? "inherit" : "all";
-    const picker = select(choices, mode, label);
+    const group = node("fieldset", null, "connection-choice");
+    const buttons = node("div", null, "connection-options");
+    group.append(node("legend", label), buttons);
     const body = node("div", null, "context-servers");
-    container.append(field(label, picker), body);
+    container.append(group, body);
     let selected = Array.isArray(draft.mcp) ? draft.mcp : [];
     const render = () => {
-      body.replaceChildren(); body.hidden = picker.value !== "selected"; if (body.hidden) return;
+      body.replaceChildren(); body.hidden = !Array.isArray(draft.mcp); if (body.hidden) return;
       const groups = inventory.groups.filter(group => group.parent === "mcp");
       for (const id of selected) if (!groups.some(group => group.id === id)) groups.push({ id, label: "Unavailable server" });
       for (const group of groups) {
@@ -206,10 +224,20 @@ export async function initContexts(section) {
       }
       if (!groups.length) body.append(node("p", "No servers configured. Add one in MCP servers.", "hint"));
     };
-    picker.onchange = () => {
-      draft.mcp = picker.value === "selected" ? selected : workspaceMode && picker.value === "all" ? "all" : null;
-      render();
-    };
+    for (const [value, text] of choices) {
+      const choice = node("label");
+      const radio = node("input");
+      radio.type = "radio";
+      radio.name = "mcp-access";
+      radio.value = value;
+      radio.checked = value === mode;
+      radio.onchange = () => {
+        draft.mcp = value === "selected" ? selected : workspaceMode && value === "all" ? "all" : null;
+        render();
+      };
+      choice.append(radio, node("span", text));
+      buttons.append(choice);
+    }
     render();
   }
   function permissionSettings(container) {
@@ -252,6 +280,10 @@ export async function initContexts(section) {
     };
     fileActions.append(file, button("Pin file", addFile));
     const tabPicker = select([["", "Choose an open page"]], "", "Page to pin"), tabActions = node("div", null, "context-inline");
+    const pageLabel = node("span", "", "context-page-label");
+    const pinPage = button(zh ? "固定页面" : "Pin page", addPage);
+    tabPicker.hidden = pinPage.hidden = true;
+    tabPicker.onchange = () => { pinPage.disabled = !tabPicker.value; };
     let tabs = [], revision = 0;
     const refreshTabs = async () => {
       const request = ++revision;
@@ -263,9 +295,16 @@ export async function initContexts(section) {
         tabPicker.replaceChildren(node("option", "Choose an open page")); tabPicker.firstChild.value = "";
         for (const tab of tabs) {
           const option = node("option", tab.title || tab.url); option.value = String(tab.id);
-          option.selected = selected?.id === tab.id && selected.url === tab.url;
+          option.selected = tabs.length === 1 || (selected?.id === tab.id && selected.url === tab.url);
           tabPicker.append(option);
         }
+        tabPicker.hidden = tabs.length < 2;
+        pageLabel.hidden = tabs.length > 1;
+        pageLabel.textContent = tabs.length ? tabs[0].title || tabs[0].url
+          : (zh ? "先在浏览器中打开要固定的页面。" : "Open a web page to pin it here.");
+        pageLabel.title = tabs.length === 1 ? tabs[0].url : "";
+        pinPage.hidden = !tabs.length;
+        pinPage.disabled = !tabPicker.value;
       } catch (error) { if (revision === request) message(error.message, true); }
     };
     const changed = (_id, info) => { if (info.url || info.title) void refreshTabs(); };
@@ -283,14 +322,15 @@ export async function initContexts(section) {
       chrome.tabs.onUpdated.addListener(changed);
       void refreshTabs();
     };
-    tabActions.append(tabPicker, button("Pin page", () => {
+    function addPage() {
       const tab = tabs.find(tab => String(tab.id) === tabPicker.value); if (!tab) return;
       if (!draft.pins.some(pin => pin.kind === "page" && pin.url === tab.url)) {
         if (draft.pins.length >= 50) { message("A workspace supports up to 50 pinned references.", true); return; }
         draft.pins.push({ kind: "page", url: tab.url, title: tab.title || tab.url });
       }
       render();
-    }));
+    }
+    tabActions.append(pageLabel, tabPicker, pinPage);
     container.append(list, fileActions, tabActions, node("p", "References are shared. Contents are read only when needed.", "hint")); render();
   }
   async function outputSettings(container, workspaceId) {
@@ -381,10 +421,10 @@ export async function initContexts(section) {
       const instructions = node("textarea"); instructions.value = draft.instructions || ""; instructions.rows = 6; instructions.maxLength = 12000; instructions.oninput = () => { draft.instructions = instructions.value; };
       editor.append(field("Instructions", instructions));
     }
-    const tools = disclosure("Tools"), permissions = disclosure("Permission preferences");
-    inheritedControl(tools, "tools", toolSettings, () => selectedProfile()?.tools || { groups: {}, tools: {} });
-    inheritedControl(permissions, "permissions", permissionSettings, () => selectedProfile()?.permissions || { groups: {}, tools: {} });
-    editor.append(tools, permissions);
+    editor.append(
+      preferenceGroup("tools", zh ? "工具" : "Tools", zh ? "自定义工具" : "Customize tools", toolSettings),
+      preferenceGroup("permissions", zh ? "权限偏好" : "Permission preferences", zh ? "自定义权限" : "Customize permissions", permissionSettings)
+    );
     if (workspaceMode && draft.id) {
       const outputs = disclosure("Workspace outputs"); let loaded = false;
       outputs.ontoggle = () => { if (outputs.open && !loaded) { loaded = true; outputSettings(outputs, draft.id).catch(error => { loaded = false; message(error.message, true); }); } };

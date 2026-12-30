@@ -31,8 +31,9 @@ function lastBrowserReminder(history) {
   }
 }
 
-async function appendBrowserContext(chatId, transcript, onContextMessage) {
-  const reminder = browserReminder(await getBrowserContext(chatId));
+async function appendBrowserContext(chatId, transcript, onContextMessage, signal) {
+  const reminder = browserReminder(await untilAborted(getBrowserContext(chatId),signal));
+  signal?.throwIfAborted();
   if (lastBrowserReminder(transcript.history) === reminder) return;
   const index = transcript.history.length;
   transcript.appendSystemReminder(reminder, { kind: "injection", variant: "browser_environment" });

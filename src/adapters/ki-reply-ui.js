@@ -93,6 +93,7 @@ function KiDiagram({ source, lang, children }) {
 // Only the explicit user-facing cutoff warning belongs with the reply. Other
 // notices can contain unrelated diagnostics and must stay out of the export.
 function kiTruncationNotice(item) {
+  if (item.finishReason) return item.kind === "notice" && item.finishReason === "max_tokens";
   return item.kind === "notice" && item.level === "warn" &&
     (item.text === f("en", "run.truncatedLength") || item.text === f("zh-CN", "run.truncatedLength"));
 }
@@ -101,8 +102,12 @@ function kiCutOffReplies(items) {
   let answer;
   for (const item of items) {
     if (item.kind === "user") answer = undefined;
-    if (item.kind === "assistant" && item.text.trim()) answer = item.id;
-    if (answer && kiTruncationNotice(item)) ids.add(answer);
+    if (item.kind === "assistant" && item.text.trim()) {
+      answer = item.id;
+      if (item.finishReason === "max_tokens") ids.add(answer);
+    }
+    // Older saved timelines only have a localized warning.
+    if (answer && !item.finishReason && kiTruncationNotice(item)) ids.add(answer);
   }
   return ids;
 }

@@ -48,9 +48,7 @@ function workerSettings() {
 
 const assets = packageAssets();
 const panel = [
-  ...parts("src/panel", "imports"),
-  read(process.env.KI_FAKE_EFFORT ? "tools/picker/tests/model-efforts.js" : "src/panel/model-efforts.js"),
-  ...parts("src/panel", "platform icons preferences status"),
+  ...parts("src/panel", "imports model-efforts platform icons preferences status"),
   ...parts("src/adapters", "ki-history-ui"),
   ...parts("src/panel", "activity text-formatting highlighting rich-text typewriter"),
   ...parts("src/panel", "messages export notices permission-requests"),
@@ -77,7 +75,7 @@ const worker = [
   ...parts("src/adapters", "ki-provider-compat"),
   ...parts("src/security/compat", "dast-inputs"),
   ...parts("src/adapters", "ki-context ki-telemetry ki-graph ki-csp ki-security ki-ptk ki-dast-transport"),
-  ...parts("src/adapters", "ki-dast ki-authz ki-permissions ki-background ki-browse ki-native ki-browser-control"),
+  ...parts("src/adapters", "ki-dast ki-authz ki-permissions ki-background ki-native ki-browser-control"),
   ...parts("src/adapters", "ki-workspace"),
   ...parts("src/worker", "events references connection storage sessions page-state"),
   ...parts("src/worker", "page-content documents browser interactions actions timeline recording-state"),

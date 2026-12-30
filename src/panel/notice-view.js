@@ -1,4 +1,5 @@
 const noticeActions = {
+  continueReply: "notice.action.continueReply",
   compact: "notice.action.compact",
   retry: "notice.action.retry",
   retryConfigured: "notice.action.resend",

@@ -1,4 +1,4 @@
-// Build a copy of the tracked source with no Git metadata, dependencies or local runtime.
+// Start with the tracked source only. Reinstall from the npm cache without the network.
 const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
@@ -25,6 +25,11 @@ try {
   assert.equal(fs.existsSync(path.join(directory, 'providers/ptk-connection.json')), false);
   assert.equal(fs.existsSync(path.join(directory, 'tools/picker/original')), false);
   assert.equal(fs.existsSync(path.join(directory, 'tools/picker/compile-legacy.cjs')), false);
+  const npm = process.env.npm_execpath || (process.platform === 'win32'
+    ? path.join(path.dirname(process.execPath),'node_modules/npm/bin/npm-cli.js') : null);
+  execFileSync(npm ? process.execPath : 'npm', [
+    ...(npm ? [npm] : []), 'ci', '--offline', '--ignore-scripts', '--no-audit', '--no-fund',
+  ], {cwd:directory,windowsHide:true,stdio:'inherit'});
   const expected = hashes(root);
   const expectedFiles = inventory(root).files;
   for (const {name} of expectedFiles) {

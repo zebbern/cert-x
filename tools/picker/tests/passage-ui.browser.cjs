@@ -12,8 +12,7 @@ function fixture() {
     '<div id="root"></div><script type="module">'+
     'import {kiArticleUrl,kiReadingTimeline,kiPassageHref,kiPassageMatch,kiQuotedSource,kiReadingMatches} from "/pages/documents/references.mjs";'+
     'import {kiWritingWords} from "/background/documents/revisions.mjs";'+
-    'import {o as wrap} from "/chunks/chunk-vqPEJQhX.js"; import {i as dom,o as react,t as jsx} from "/chunks/globals-Ckd05O8u.js";'+
-    'const _=wrap(react()),A=jsx(),views=wrap(dom(),1);'+
+    'import {React as _, jsxRuntime as A, ReactDOM as views} from "/chunks/ui.mjs";'+
     'const listeners=new Set(); const chrome={storage:{onChanged:{addListener:l=>listeners.add(l),removeListener:l=>listeners.delete(l)},local:{'+
     'get:async key=>({[key]:JSON.parse(localStorage.getItem(key))}),set:async m=>{for(const [key,value] of Object.entries(m)){localStorage.setItem(key,JSON.stringify(value));for(const f of listeners)f({[key]:{newValue:value}},"local")}}}}};'+
     'window.opened=[];window.open=url=>window.opened.push(url); document.addEventListener("click",e=>{const a=e.target.closest("a");if(a){e.preventDefault();window.opened.push(a.href)}});'+
@@ -42,7 +41,7 @@ async function run() {
       if (origin !== "https://reading.test") {errors.push("unexpected request");return route.abort();}
       if (pathname === "/") return route.fulfill({ contentType:"text/html",body:fixture() });
       if (pathname === "/background/documents/revisions.mjs" || pathname === "/pages/documents/references.mjs") return route.fulfill({contentType:"text/javascript",path:path.join(root,pathname.slice(1))});
-      if (/^\/(chunks\/[\w.-]+\.js|src\/adapters\/ki-(present-reading|passage-ui)\.css)$/.test(pathname)) return route.fulfill({path:path.join(root,pathname.slice(1))});
+      if (/^\/(chunks\/ui\.mjs|src\/adapters\/ki-(present-reading|passage-ui)\.css)$/.test(pathname)) return route.fulfill({path:path.join(root,pathname.slice(1))});
       return route.abort();
     });
     const button = (parent,name) => parent.getByRole("button",{name,exact:true});

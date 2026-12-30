@@ -1,24 +1,25 @@
 const grammars = {
-  tsx: () => import("../../chunks/tsx-DRgoVYEr.js"),
-  javascript: () => import("../../chunks/javascript-CUg7gO7X.js"),
-  json: () => import("../../chunks/json-DbMgWfhA.js"),
-  shellscript: () => import("../../chunks/shellscript-iPdBN8fO.js"),
-  python: () => import("../../chunks/python-BU4stCFe.js"),
-  go: () => import("../../chunks/go-DhweDubO.js"),
-  rust: () => import("../../chunks/rust-CyIcFyaj.js"),
-  java: () => import("../../chunks/java-BfKR8Fjr.js"),
-  kotlin: () => import("../../chunks/kotlin-BS7yGPAe.js"),
-  c: () => import("../../chunks/c-CZwg5h7S.js"),
-  html: () => import("../../chunks/html-COWog9dg.js"),
-  css: () => import("../../chunks/css-9JmoqiY7.js"),
-  xml: () => import("../../chunks/xml-CP468xIx.js"),
-  sql: () => import("../../chunks/sql-BomcGqxW.js"),
-  yaml: () => import("../../chunks/yaml-Dj2uvhY5.js"),
-  toml: () => import("../../chunks/toml-D4MUHoKO.js"),
-  markdown: () => import("../../chunks/markdown-B7qse5gj.js"),
-  diff: () => import("../../chunks/diff-DfqCHP-E.js"),
-  dockerfile: () => import("../../chunks/dockerfile-FWg-oUEu.js"),
+  tsx: () => import("../../chunks/languages/tsx.mjs"),
+  javascript: () => import("../../chunks/languages/javascript.mjs"),
+  json: () => import("../../chunks/languages/json.mjs"),
+  shellscript: () => import("../../chunks/languages/shellscript.mjs"),
+  python: () => import("../../chunks/languages/python.mjs"),
+  go: () => import("../../chunks/languages/go.mjs"),
+  rust: () => import("../../chunks/languages/rust.mjs"),
+  java: () => import("../../chunks/languages/java.mjs"),
+  kotlin: () => import("../../chunks/languages/kotlin.mjs"),
+  c: () => import("../../chunks/languages/c.mjs"),
+  html: () => import("../../chunks/languages/html.mjs"),
+  css: () => import("../../chunks/languages/css.mjs"),
+  xml: () => import("../../chunks/languages/xml.mjs"),
+  sql: () => import("../../chunks/languages/sql.mjs"),
+  yaml: () => import("../../chunks/languages/yaml.mjs"),
+  toml: () => import("../../chunks/languages/toml.mjs"),
+  markdown: () => import("../../chunks/languages/markdown.mjs"),
+  diff: () => import("../../chunks/languages/diff.mjs"),
+  dockerfile: () => import("../../chunks/languages/dockerfile.mjs"),
 };
+export const syntaxLanguages = Object.freeze(Object.keys(grammars));
 const aliases = {
   ts: "tsx",
   typescript: "tsx",
@@ -63,15 +64,8 @@ const languages = new Map();
 let engine;
 
 async function createEngine() {
-  const [{createHighlighterCore}, {createJavaScriptRegexEngine}, light, dark] = await Promise.all([
-    import("../../chunks/core-By4hnOTU.js"),
-    import("../../chunks/engine-javascript-IWMBLZng.js"),
-    import("../../chunks/vitesse-light-CEhswLLl.js"),
-    import("../../chunks/vitesse-dark-CCCx5_o-.js"),
-  ]);
-  return createHighlighterCore({
-    themes:[light.default,dark.default], langs:[], engine:createJavaScriptRegexEngine(),
-  });
+  const highlighting = await import("../../chunks/highlighting.mjs");
+  return highlighting.createEngine();
 }
 
 async function loadLanguage(language) {

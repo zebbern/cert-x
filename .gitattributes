@@ -2,6 +2,8 @@
 /src/** text=auto eol=lf
 /vendor/** text=auto eol=lf linguist-vendored=true -diff
 /vendor/README.md text eol=lf -linguist-vendored diff
+/package-lock.json text eol=lf linguist-generated=true
+/package.json text eol=lf
 /docs/references/** text=auto eol=lf
 /tools/picker/*.cjs text eol=lf
 /tools/picker/tests/** text=auto eol=lf

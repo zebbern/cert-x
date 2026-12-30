@@ -37,14 +37,10 @@ import {
 import * as kiDocuments from "../pages/documents/attachments.mjs";
 import * as kiPdfReader from "../pages/documents/pdf.mjs";
 import { kiSettingsDirectory } from "../providers/settings-directory.js";
-import { o as interopDefault } from "./chunk-vqPEJQhX.js";
 import {
-  a as loadPortals,
-  i as loadReactDOM,
-  n as mergeClasses,
-  o as loadReact,
-  t as loadJSX,
-} from "./globals-Ckd05O8u.js";
+  React, ReactDOM, jsxRuntime as A, createPortal, flushSync, mergeClasses,
+  Markdown, githubMarkdown, hardBreaks, mathPlugin, renderMath, visit,
+} from "./ui.mjs";
 import { syntaxLanguage, cachedTokens, highlightTokens } from "../pages/panel/highlighting.mjs";
 import {
   initializeLanguage,
@@ -76,21 +72,6 @@ import {
   matchingReferences,
   referenceText,
 } from "../pages/panel/mentions.mjs";
-import {
-  commaSeparated as sr,
-  isWhiteSpace as pr,
-  propertyInfo as Ur,
-  html as Kr,
-  svg as qr,
-  spaceSeparated as Yr,
-  visit as Uc,
-  Markdown,
-  count as Jl,
-  gfm as githubMarkdown,
-  breaks as hardBreaks,
-  math as mathPlugin,
-  renderMath,
-} from "../pages/libraries/markup.mjs";
 import {
   readConnections,
   onConnectionsChange,

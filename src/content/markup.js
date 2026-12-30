@@ -1,3 +1,5 @@
+import selectionMath from "katex";
+
 function escapedAt(e, t) {
   let n = 0;
   for (; t > 0 && e[--t] === "\\";) n++;

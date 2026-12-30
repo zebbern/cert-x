@@ -4,7 +4,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { execFileSync } = require("node:child_process");
 const inventory = require("./build-inventory.cjs");
-const {extensionFiles} = require("./extension-files.cjs");
+const {extensionFiles,generated} = require("./extension-files.cjs");
 const check = require("./check-extension.cjs");
 const outputs = require("./outputs.cjs");
 const root = path.resolve(__dirname,"../..");
@@ -23,7 +23,7 @@ function buildDist(source,dest) {
         if (!tracked.has(input)) throw Error("Untracked extension resource: "+input+". Track it or move it outside the runtime folders.");
       }
     }
-    for (const output of Object.values(outputs)) if (output !== outputs.build) inputs.set(output,output);
+    for (const output of generated) if (output !== outputs.build) inputs.set(output,output);
     for (const [name,input] of inputs) {
       const file = path.join(next,name);
       fs.mkdirSync(path.dirname(file),{recursive:true});
@@ -42,8 +42,9 @@ module.exports = {buildDist};
 if (require.main === module) {
   if (process.env.KI_TEST_HOOKS || process.env.KI_FAKE_EFFORT)
     throw Error("Unset KI_TEST_HOOKS and KI_FAKE_EFFORT before building a distribution.");
-  require("./apply-picker.js");
-  const dest = path.join(root,"dist");
-  buildDist(root,dest);
-  if (process.argv.includes("--zip")) archive(dest,path.join(root,"cert-x.zip"));
+  require("./apply-picker.js").buildCheckout().then(()=>{
+    const dest = path.join(root,"dist");
+    buildDist(root,dest);
+    if (process.argv.includes("--zip")) archive(dest,path.join(root,"cert-x.zip"));
+  }).catch(error=>{ console.error(error); process.exitCode = 1; });
 }

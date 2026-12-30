@@ -1,5 +1,3 @@
-var ReactDOM = interopDefault(loadReactDOM(), 1);
-var React = interopDefault(loadReact());
 var _ = React;
 var settingsRequestPrefix = "panel_settings_request:";
 function onSettingsRequest(e, t) {

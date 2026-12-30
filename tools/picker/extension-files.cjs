@@ -3,15 +3,10 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const outputs = require("./outputs.cjs");
+const {libraryOutputs} = require("./library-files.cjs");
+const generated = [...Object.values(outputs), ...libraryOutputs];
 
 const direct = ["_locales","assets","background","icon","media","pages","providers","security"];
-const libraries = {
-  assets: "assets",
-  chunks: "chunks",
-  icons: "icon/vendors",
-  models: "background/libraries",
-  pages: "pages/libraries",
-};
 
 function* filesUnder(directory, prefix = "") {
   for (const entry of fs.readdirSync(directory, {withFileTypes:true})) {
@@ -36,11 +31,11 @@ function extensionFiles(project) {
     }
   }
   for (const dir of direct) mount("src/"+dir,dir);
-  for (const [dir,target] of Object.entries(libraries)) mount("vendor/"+dir,target);
-  for (const name of Object.values(outputs)) {
+  mount("vendor/avatars","icon/vendors");
+  for (const name of generated) {
     if (files.has(name)) throw Error("Source would overwrite a generated file: " + files.get(name));
   }
   return files;
 }
 
-module.exports = {extensionFiles,filesUnder};
+module.exports = {extensionFiles,filesUnder,generated};

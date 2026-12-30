@@ -6,7 +6,7 @@ function sC(e, t) {
 function cC() {
   return (e, t) => {
     const n = typeof t?.value == "string" ? t.value : "";
-    Uc(e, "link", (e, t) => {
+    visit(e, "link", (e, t) => {
       const r = e;
       const i = r.children.length === 1 ? r.children[0] : undefined;
       if (i?.type !== "text" || typeof i.value != "string") return;

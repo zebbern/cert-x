@@ -6,6 +6,10 @@ const path = require("node:path");
 const { createHash } = require("node:crypto");
 const { execFileSync } = require("node:child_process");
 const outputs = require("./outputs.cjs");
+const {notices} = require("./library-files.cjs");
+const {bundleModules,contentScript,packageAssets} = require("./build-libraries.cjs");
+const {mathStyles,utilities} = require("./build-styles.cjs");
+const {libraryNotices} = require("./library-notices.cjs");
 const { specs, tabCapable } = require("../../src/adapters/ki-tools.js");
 const root = path.resolve(__dirname, "../..");
 const read = name => fs.readFileSync(path.join(root, name), "utf8").trim();
@@ -42,6 +46,7 @@ function workerSettings() {
   ].join("\n");
 }
 
+const assets = packageAssets();
 const panel = [
   ...parts("src/panel", "imports"),
   read(process.env.KI_FAKE_EFFORT ? "tools/picker/tests/model-efforts.js" : "src/panel/model-efforts.js"),
@@ -55,7 +60,8 @@ const panel = [
   ...parts("src/panel", "model-directory conversation draft selection-dom attachment-store recordings"),
   ...parts("src/panel", "commands skill-editor recording-view skills dialog-focus images files thread-export"),
   ...parts("src/panel", "composer composer-controls scroll-state"),
-  ...parts("src/adapters", "ki-vendor-icons ki-components ki-live ki-panel-ui ki-kept-drafts ki-archive"),
+  "const kiVendorIcons = "+JSON.stringify(assets.icons)+";",
+  ...parts("src/adapters", "ki-components ki-live ki-panel-ui ki-kept-drafts ki-archive"),
   ...parts("src/adapters", "ki-settings ki-context-ui ki-csp-ui ki-ptk-ui ki-dast-ui ki-outputs ki-attachments"),
   ...parts("src/adapters", "ki-attachments-pdf ki-reply-boundary ki-reply-ui ki-chat-cards ki-present-data"),
   ...parts("src/adapters", "ki-present-writing ki-present-reading ki-passage-ui ki-packet ki-writing-library"),
@@ -97,37 +103,19 @@ const worker = [
   ...parts("src/worker", "launch"),
 ].join("\n\n");
 
-// Pages cannot fetch extension fonts directly. Feed the same font sources
-// to both the panel's stylesheet and the isolated selection UI.
-const fonts = require("../../src/styles/math-fonts.json");
-const mathFonts = fonts.map(({family, style, weight, file}) => ({
-  family, style, weight, data: fs.readFileSync(path.join(root, "vendor/assets", file)).toString("base64"),
-}));
-const record = [
-  "(() => {",
-  read("vendor/content/rrweb.js"),
-  read("src/content/record.js"),
-  "initializeRecorder();",
-  "})();",
-].join("\n\n");
-
+const math = mathStyles(assets.files);
+const recorder = [read("src/content/record.js"), "initializeRecorder();"].join("\n\n");
 const selection = [
-  "(() => {",
-  "const mathFonts = " + JSON.stringify(mathFonts) + ";",
-  "const mathStyles = " + JSON.stringify(read("src/content/math.css")) + ";",
-  read("vendor/content/katex.js"),
+  "const mathFonts = " + JSON.stringify(math.fonts) + ";",
+  "const mathStyles = " + JSON.stringify(math.selection) + ";",
   ...parts("src/content", "runtime selection math markup card excerpt languages toolbar start"),
   "startToolbar();",
-  "})();",
 ].join("\n\n");
 
 const styles = [
-  ...fonts.map(({family, style, weight, file}) => [
-    "@font-face {", "  font-display: block;", "  font-family: "+family+";",
-    "  font-style: "+style+";", "  font-weight: "+weight+";",
-    "  src: url(/assets/"+file+") format(\"woff2\");", "}",
-  ].join("\n")),
-  ...parts("src/styles", "math panel", "css"),
+  ...parts("src/styles","foundation","css"),
+  math.panel,
+  read("src/styles/panel.css"),
   ...parts("src/adapters", "ki-picker ki-attachments ki-history-ui ki-archive ki-reply-ui ki-chat-extras", "css"),
   ...parts("src/providers", "security", "css"),
   ...parts("src/adapters", "ki-chat-cards ki-present-data ki-present-writing ki-present-reading ki-passage-ui", "css"),
@@ -144,10 +132,21 @@ for (const [name,source] of [[outputs.worker,worker],[outputs.panel,panel]]) {
   }
 }
 
-module.exports = {
-  [outputs.record]:record+"\n",
-  [outputs.selection]:selection+"\n",
-  [outputs.worker]:worker+"\n",
-  [outputs.panel]:panel+"\n",
-  [outputs.styles]:styles+"\n"
+module.exports = async function buildApplication() {
+  const [libraries,record,toolbar,base] = await Promise.all([
+    bundleModules(),
+    contentScript(outputs.record,recorder),
+    contentScript(outputs.selection,selection),
+    utilities(panel),
+  ]);
+  return {
+    ...assets.files,
+    ...libraries.files,
+    [notices]:libraryNotices([...libraries.inputs,...record.inputs,...toolbar.inputs]),
+    [outputs.record]:record.code,
+    [outputs.selection]:toolbar.code,
+    [outputs.worker]:worker+"\n",
+    [outputs.panel]:panel+"\n",
+    [outputs.styles]:base+"\n"+styles+"\n",
+  };
 };

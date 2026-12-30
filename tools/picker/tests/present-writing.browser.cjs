@@ -11,11 +11,9 @@ const html = `<!doctype html><meta charset=utf-8>
 <link rel="stylesheet" href="/src/adapters/ki-present-writing.css">
 <div id="root"></div>
 <script type="module">
-  import {o as wrap} from "/chunks/chunk-vqPEJQhX.js";
-  import {i as dom, o as react, t as jsx} from "/chunks/globals-Ckd05O8u.js";
+  import {React as _, jsxRuntime as A, ReactDOM as views} from "/chunks/ui.mjs";
   import {kiWritingPrefix, kiWritingMetaPrefix, kiWritingRead as read, kiWritingCommit as commit, kiWritingMoveMarks} from "/background/documents/store.mjs";
   import {kiWritingWords, kiWritingDiff, kiWritingMerge, kiWritingExpected, kiWritingProposalText, kiWritingFind} from "/background/documents/revisions.mjs";
-  const _ = wrap(react()), A = jsx(), views = wrap(dom(), 1);
   const listeners = new Set();
   const chrome = { storage: {
     onChanged:{ addListener: fn => listeners.add(fn), removeListener: fn => listeners.delete(fn) },
@@ -67,7 +65,7 @@ async function run() {
       if (!name) return route.fulfill({contentType:"text/html", body:html});
       if (name === "background/documents/store.mjs" || name === "background/documents/revisions.mjs")
         return route.fulfill({contentType:"text/javascript",path:path.join(root,name)});
-      if (name === "src/adapters/ki-present-writing.css" || /^chunks\/[\w.-]+\.js$/.test(name))
+      if (name === "src/adapters/ki-present-writing.css" || name === "chunks/ui.mjs")
         return route.fulfill({ path:path.join(root,name) });
       return route.abort();
     });

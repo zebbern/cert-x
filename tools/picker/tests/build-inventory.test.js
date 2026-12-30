@@ -23,7 +23,7 @@ test("the inventory identifies built resources and excludes local state, project
   assert.equal(bytes - saved, [...unique.values()].reduce((n, size) => n + size, 0));
 });
 
-test("first-party and vendored inputs keep their installed paths and bytes", () => {
+test("first-party and offline inputs keep their installed paths and bytes", () => {
   const root = path.resolve(__dirname,"../../..");
   const installed = new Set(inventory().files.map(file=>file.name));
   for (const [source, output] of [
@@ -32,10 +32,9 @@ test("first-party and vendored inputs keep their installed paths and bytes", () 
     ["src/background/entry.js", "background/entry.js"],
     ["src/providers/providers.js", "providers/providers.js"],
     ["src/assets/pdf-ocr/worker.js", "assets/pdf-ocr/worker.js"],
-    ["vendor/assets/pdf-ocr/tesseract-core-lstm.wasm", "assets/pdf-ocr/tesseract-core-lstm.wasm"],
-    ["vendor/models/openai.mjs", "background/libraries/openai.mjs"],
-    ["vendor/pages/markup.mjs", "pages/libraries/markup.mjs"],
-    ["vendor/chunks/preload-helper-BQFdpyiu.js", "chunks/preload-helper-BQFdpyiu.js"],
+    ["vendor/avatars/anthracite.png", "icon/vendors/anthracite.png"],
+    ["node_modules/tesseract.js-core/tesseract-core-lstm.wasm", "assets/pdf-ocr/tesseract-core-lstm.wasm"],
+    ["node_modules/@lobehub/icons-static-svg/icons/openai.svg", "icon/vendors/openai.svg"],
   ]) {
     assert.ok(installed.has(output), output);
     assert.ok(fs.readFileSync(path.join(root,source)).equals(fs.readFileSync(path.join(root,output))),source);

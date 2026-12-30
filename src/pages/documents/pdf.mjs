@@ -8,8 +8,8 @@ const imageEdge = 1568;
 const rasterMiB = (imageEdge * 2) ** 2 * 4 / (1024 ** 2);
 
 export async function openPdf(file) {
-  const pdf = await import("../../chunks/pdf-D28fd1ry.js");
-  pdf.GlobalWorkerOptions.workerSrc = "/assets/pdf.worker.min-CrMmvqMo.mjs";
+  const pdf = await import("../../chunks/pdf.mjs");
+  pdf.GlobalWorkerOptions.workerSrc = "/assets/pdf.worker.mjs";
   const task = pdf.getDocument({ data: new Uint8Array(await file.arrayBuffer()), isEvalSupported: false, useWasm: false });
   try { return await task.promise; }
   catch (error) {

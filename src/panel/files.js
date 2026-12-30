@@ -81,7 +81,12 @@ var yF = class extends Error {
 };
 var bF = {
   ".pdf": kiExtractPdf,
-  ".docx": async file => (await import("./docx-C_snaDnT.js")).extractDocx(file),
+  ".docx": async file => {
+    const {extractDocx} = await import("./docx.mjs");
+    const text = await extractDocx(file);
+    if (!text) throw new gF(file.name);
+    return text;
+  },
 };
 var xF = {
   ".pdf": uF,

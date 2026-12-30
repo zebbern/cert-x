@@ -1030,7 +1030,6 @@ var dt = k("x", [
     },
   ],
 ]);
-var A = loadJSX();
 const { jsx, jsxs, Fragment } = A;
 function ft(e) {
   return jsxs("svg", {

@@ -9,9 +9,8 @@ function fixture(lang) {
   const form = read("providers/providers.html").match(/<section id="browser-section"[\s\S]*?<\/section>/)[0];
   const settings = read("src/adapters/ki-settings.js");
   return '<!doctype html><html lang="'+lang+'"><meta charset="utf-8"><div id="home"></div>'+form+'<script type="module">'+
-    'import {o as wrap} from "/chunks/chunk-vqPEJQhX.js"; import {i as dom,o as react,t as jsx} from "/chunks/globals-Ckd05O8u.js";'+
+    'import {React as _, jsxRuntime as A, ReactDOM as views} from "/chunks/ui.mjs";'+
     'import {kiSettingsDirectory} from "/providers/settings-directory.js";'+
-    'const _=wrap(react()),A=jsx(),views=wrap(dom(),1);'+
     'const NO=()=>undefined,LO=async()=>false,zO=()=>()=>{},f=(lang,id)=>id,ht=()=>null,_t=ht,yt=ht,vt=ht,bt=ht,xk=ht,qe=ht,MO=ht,Sk=ht,Ht=ht;'+
     'window.tick=[];window.setInterval=f=>tick.push(f);window.reads=[];window.calls=[];window.mode="fail";'+
     'const chrome=window.chrome;chrome.runtime={onMessage:{addListener(){},removeListener(){}},sendMessage:msg=>{'+
@@ -33,7 +32,7 @@ async function check(browser,lang){
     if(url.origin!=="https://status.test")return route.abort();
     if(url.pathname==="/")return route.fulfill({contentType:"text/html",body:fixture(lang)});
     if(url.pathname==="/providers/permission-requests.js")return route.fulfill({contentType:"text/javascript",body:""});
-    if(/^\/(chunks\/[\w.-]+|providers\/(?:browser-control|settings-directory))\.js$/.test(url.pathname))
+    if(/^\/(chunks\/ui\.mjs|providers\/(?:browser-control|settings-directory)\.js)$/.test(url.pathname))
       return route.fulfill({path:path.join(root,url.pathname.slice(1))});
     return route.abort();
   });

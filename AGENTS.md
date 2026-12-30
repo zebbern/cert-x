@@ -164,14 +164,15 @@ a pass; when a check itself was wrong or obsolete, fix it and say so.
 
 ## Map of the tree
 
-Run `npm run build` before tests or loading a fresh checkout. Edit extension code under `src/`. The build writes `dist/` and refreshes the ignored runtime files at the repository root for existing Chrome installations. Keep an unpacked installation at its original path to retain the extension ID and storage.
+Run `npm ci --ignore-scripts` on a fresh checkout or after a lockfile change, then `npm run build` before testing or loading the extension. Edit extension code under `src/`. The build writes `dist/` and refreshes the ignored runtime files at the repository root for existing Chrome installations. Keep an unpacked installation at its original path to retain the extension ID and storage.
 
 | Path | Kind | Rule |
 |---|---|---|
 | `src/panel/`, `src/worker/`, `src/content/`, `src/styles/`, `src/adapters/` | Entry points | `tools/picker/build-application.cjs` lists the private declarations and styles in load order. Each `ki-*` adapter shares the scope of its entry point. |
 | `src/manifest.json`, `src/_locales/`, `src/background/`, `src/pages/`, `src/providers/`, `src/security/` | Installed code | Use standalone ES modules for independently testable behavior. Imports and extension URLs resolve from their installed paths. |
 | `src/assets/`, `src/icon/`, `src/media/` | Extension resources | Keep the OCR worker, cert-x icons and welcome media here. |
-| `vendor/` | Third-party libraries and assets | `vendor/README.md` maps dependencies to their installed locations. Keep third-party distributions separate from application logic. Never edit or read minified libraries. |
+| `src/libraries/`, `tools/picker/build-libraries.cjs`, `tools/picker/library-files.cjs` | Browser dependencies | Use named package imports and stable output names. Refresh the lockfile when updating a version. Never read or hand-edit minified libraries. |
+| `vendor/`, `package.json`, `package-lock.json` | Dependency records | `vendor/README.md` lists each dependency's version, purpose, source and license. Keep only the standalone avatars and required license copies in `vendor/`. |
 | `src/security/ptk/` | Maintained upstream fork | PTK 10.0.0 is edited directly. `src/security/provenance.json` holds the original hashes. |
 | `docs/references/` | Reference documents | The originals stay in the checkout. The extension uses the derived data. |
 | `tools/`, `docs/` | Development files | `tools/picker/` builds and tests the extension. `tools/host/` is the native host. `tools/security/` and `tools/ptk/` hold import scripts and tests. |
@@ -185,7 +186,7 @@ Run `npm run build` before tests or loading a fresh checkout. Edit extension cod
 
 From the repo root, run `node tools/picker/live-chat.cjs` for one paid
 OpenRouter check in visible Chrome. It defaults to `openai/gpt-4.1-mini`
-and the reading club signup. Use Node 22+ and set `OPENROUTER_API_KEY` in
+and the reading club signup. Use Node 24 and set `OPENROUTER_API_KEY` in
 the environment or ignored `.env.local`. The key stays in the Node relay.
 The runner uses `tools/playwright-module.cjs` and `tools/chromium-path.cjs`.
 Set `PLAYWRIGHT_MODULE` to the Playwright module and `CHROMIUM_PATH` to

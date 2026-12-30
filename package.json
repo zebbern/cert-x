@@ -1,12 +1,52 @@
 {
   "name": "cert-x",
   "private": true,
-  "engines": { "node": ">=22.0.0" },
+  "engines": {
+    "node": ">=22.13.0"
+  },
   "scripts": {
     "build": "node tools/picker/distribution.cjs",
     "package": "node tools/picker/distribution.cjs --zip",
-    "test:build": "node --test tools/picker/tests/naming.test.js tools/picker/tests/build-inventory.test.js tools/picker/tests/distribution.test.js tools/picker/tests/source-build.test.js tools/picker/tests/language.test.js tools/picker/tests/model-settings.test.js tools/picker/tests/model-discovery.test.js tools/picker/tests/chat-bindings.test.js tools/picker/tests/chat-compaction.test.js tools/picker/tests/chat-journal.test.js tools/picker/tests/provider-stream.test.js tools/picker/tests/panel-preferences.test.js && node tools/security/tests/clean-build.cjs",
+    "test:build": "node --test tools/picker/tests/dependencies.test.js tools/picker/tests/naming.test.js tools/picker/tests/build-inventory.test.js tools/picker/tests/distribution.test.js tools/picker/tests/source-build.test.js tools/picker/tests/language.test.js tools/picker/tests/model-settings.test.js tools/picker/tests/model-discovery.test.js tools/picker/tests/chat-bindings.test.js tools/picker/tests/chat-compaction.test.js tools/picker/tests/chat-journal.test.js tools/picker/tests/provider-stream.test.js tools/picker/tests/panel-preferences.test.js && node tools/security/tests/clean-build.cjs",
     "test:dist": "node tools/picker/tests/distribution-suite.cjs",
     "test:zip": "node tools/picker/tests/distribution-suite.cjs --zip"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "0.95.2",
+    "@dagrejs/dagre": "1.1.8",
+    "@dagrejs/graphlib": "2.2.4",
+    "@lobehub/icons-static-svg": "1.107.0",
+    "@rrweb/record": "2.4.2",
+    "@shikijs/core": "4.8.3",
+    "@shikijs/engine-javascript": "4.8.3",
+    "@shikijs/langs": "4.8.3",
+    "@shikijs/themes": "4.8.3",
+    "@tesseract.js-data/eng": "1.0.0",
+    "beautiful-mermaid": "0.1.3",
+    "clsx": "2.1.1",
+    "katex": "0.19.5",
+    "mammoth": "1.13.1",
+    "openai": "6.41.0",
+    "pdfjs-dist": "6.5.438",
+    "react": "19.2.4",
+    "react-dom": "19.2.4",
+    "react-markdown": "10.1.0",
+    "rehype-katex": "7.0.1",
+    "remark-breaks": "4.0.0",
+    "remark-gfm": "4.0.1",
+    "remark-math": "6.0.0",
+    "tailwindcss": "4.3.5",
+    "tesseract.js-core": "6.0.0",
+    "unist-util-visit": "5.2.0",
+    "xychart": "npm:beautiful-mermaid@1.1.3"
+  },
+  "devDependencies": {
+    "acorn": "8.19.2",
+    "esbuild": "0.28.2",
+    "playwright-core": "1.59.1",
+    "postcss": "8.5.35"
+  },
+  "overrides": {
+    "katex": "$katex"
   }
 }

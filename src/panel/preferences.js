@@ -1,4 +1,3 @@
-const { createPortal, flushSync } = loadPortals();
 var defaultApproval = "approve_for_me";
 var approvalKey = "sidepanel_approval_mode";
 function asApprovalMode(e) {

@@ -9,18 +9,20 @@ cert-x is an AI assistant in Chrome’s side panel. Ask it to read open tabs, wo
 3. Open `chrome://extensions`, turn on **Developer mode**, choose **Load unpacked**, and select that folder.
 4. Open cert-x from the toolbar. Choose **Add a provider** and select a model. Provider keys and MCP tokens are stored in your Chrome profile.
 
-**Updating an existing installation** — Use the same folder and click **Reload** on the extension card. Loading a new folder can change the extension ID, separating the new installation from your history and native host registration. If you already load the repository root, run `npm run build` there before reloading.
+**Updating an existing installation** — Use the same folder and click **Reload** on the extension card. Loading a new folder can change the extension ID, separating the new installation from your history and native host registration. If you already load the repository root, follow the source build steps below before reloading.
 
 ## Build from source
 
-Use Node.js 24 and npm. From a source ZIP or a Git checkout, run these commands at the repository root. Building works offline without installing packages or entering credentials.
+Use Node.js 24 and npm. From a Git checkout or source ZIP, install the locked dependencies once and repeat the install after lockfile changes.
 
-```text
+```sh
+npm ci --ignore-scripts
 npm run build
-npm run package
 ```
 
-Load `dist/` in Chrome, or share `cert-x.zip`. The build also refreshes the developer checkout in place. Packaging uses Windows tar or Unix zip. GitHub Actions checks the ZIP on pull requests and pushes to main. Published [releases](https://github.com/zebbern/cert-x/releases) receive a `cert-x.zip` asset.
+The first install normally needs network access. After installation the build runs offline, with no API keys. If your npm cache already contains the packages, use `npm ci --offline --ignore-scripts`.
+
+Run `npm run package` to build and create a ZIP. Load `dist/` in Chrome, or share `cert-x.zip`. The build also refreshes the developer checkout in place. Packaging uses Windows tar or Unix zip. GitHub Actions checks the ZIP on pull requests and pushes to main. Published [releases](https://github.com/zebbern/cert-x/releases) receive a `cert-x.zip` asset.
 
 For development in a Git checkout, track new runtime files before packaging. Run `npm run test:build` to check the inventory, exercise the model and storage interfaces, and verify two clean rebuilds.
 
@@ -29,11 +31,11 @@ Edit the extension under [src/](src/). Rebuilding replaces the installed copies 
 | Directory | Contents |
 |---|---|
 | [src/](src/) | Extension code, Chrome manifest, translations and first-party assets |
-| [vendor/](vendor/) | Offline dependencies, fonts, provider logos and bundled libraries |
+| [vendor/](vendor/) | [Dependency versions, sources and licenses](vendor/README.md), avatar images and license copies |
 | [tools/](tools/) | Build scripts, tests and the optional native host |
 | [docs/](docs/) | Developer guides and [reference documents](docs/references/) |
 
-Click the version in Settings to copy the version and build ID. Each rebuild writes `pages/build.json`. Run `node tools/picker/build-inventory.cjs` to print the matching file list, sizes, hashes and duplicate groups. The inventory covers extension resources and leaves tests, local connection data, development tools and evidence in the checkout.
+Click the version in Settings to copy the version and build ID. Each rebuild writes `pages/build.json`. Run `node tools/picker/build-inventory.cjs` to print the matching file list, sizes, hashes and duplicate groups. The inventory covers extension resources and leaves tests, local connection data, development tools and evidence in the checkout. The package includes third-party notices at `assets/THIRD_PARTY_NOTICES.txt`.
 
 See the [source and migration notes](docs/extension-migration.md) for the module map, saved-profile compatibility and Chrome tests.
 
@@ -236,7 +238,7 @@ The legacy companion does **not** authenticate individual agents. Endpoint autho
 
 ## Validation
 
-Build before running the tests. The build checks each panel and worker module for duplicate top-level names with `tools/picker/scope-check.mjs`.
+Install dependencies and build before running the tests. The build checks each panel and worker module for duplicate top-level names with `tools/picker/scope-check.mjs`.
 
 ```text
 node tools/picker/apply-picker.js

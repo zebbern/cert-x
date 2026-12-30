@@ -4,9 +4,6 @@ module.exports = Object.freeze({
   selection: "content-scripts/selection.js",
   worker: "background/background.js",
   panel: "chunks/sidepanel.js",
-  // Lazy syntax modules still import this URL. Re-export the same module
-  // so the panel initializes just once, including on a cold load.
-  panelAlias: "chunks/sidepanel-CUbsl7eV.js",
   styles: "assets/sidepanel.css",
   build: "pages/build.json",
 });

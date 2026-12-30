@@ -1,3 +1,5 @@
+import {record as recordPage} from "@rrweb/record";
+
 function selectorFor(element) {
   const t = element.getAttribute("id");
   if (t) return `#${CSS.escape(t)}`;

@@ -4,7 +4,7 @@ const repo=path.resolve(__dirname,'../..');
 const source=path.resolve(process.argv[2]||path.resolve(repo,'../insp/pentestkit-10.0.0-release'));
 const previous=path.resolve(process.argv[3]||path.resolve(repo,'../insp/pentestkit-9.9.9'));
 const prepared=path.join(process.env.LOCALAPPDATA,'cert-x/ptk/v10/src/ptk');
-const dest=path.join(repo,'security/ptk');
+const dest=path.join(repo,'src/security/ptk');
 if(fs.existsSync(dest))throw Error('Owned runtime already exists; edit it directly rather than reimporting.');
 const sha=b=>crypto.createHash('sha256').update(b).digest('hex');
 const sourceRoot=path.join(source,'src/ptk');
@@ -37,6 +37,6 @@ const oldOnly=b.modules.filter(m=>!a.modules.some(x=>x.id===m.id));v9Comparison.
 }
 for(const engine of ['dast','sast','iast']){const rel='background/'+engine+'/modules/modules_pro_metadata.json',d=JSON.parse(fs.readFileSync(path.join(sourceRoot,rel)));for(const m of d.modules)if(!modules.some(x=>x.engine===engine.toUpperCase()&&x.id===m.moduleId))metadataOnly.push({engine:engine.toUpperCase(),id:m.moduleId,name:m.name,source:rel,executable:false,reason:'metadata_only_in_standard_rulepacks'});}
 const capabilities=['DAST','IAST','SAST','SCA','capture','replay','macros','jwt','reconnaissance','port_probe','encode','decode','report_export','macro_import','macro_export'];
-fs.writeFileSync(path.join(repo,'security/capabilities.json'),JSON.stringify({schema:1,baseline:'PTK 10.0.0',capabilities:capabilities.map(id=>({id,verification:'pending'})),modules,metadataOnly,v9Comparison},null,2)+'\n');
-fs.writeFileSync(path.join(repo,'security/provenance.json'),JSON.stringify({schema:1,baseline:'10.0.0',license:'AGPL-3.0-only',sourcePackageLockSha256:sha(fs.readFileSync(path.join(source,'package-lock.json'))),files:inventory.sort((a,b)=>a.path.localeCompare(b.path))},null,2)+'\n');
+fs.writeFileSync(path.join(repo,'src/security/capabilities.json'),JSON.stringify({schema:1,baseline:'PTK 10.0.0',capabilities:capabilities.map(id=>({id,verification:'pending'})),modules,metadataOnly,v9Comparison},null,2)+'\n');
+fs.writeFileSync(path.join(repo,'src/security/provenance.json'),JSON.stringify({schema:1,baseline:'10.0.0',license:'AGPL-3.0-only',sourcePackageLockSha256:sha(fs.readFileSync(path.join(source,'package-lock.json'))),files:inventory.sort((a,b)=>a.path.localeCompare(b.path))},null,2)+'\n');
 console.log(JSON.stringify({files:inventory.length,modules:modules.length,metadataOnly:metadataOnly.length,v9Comparison}));

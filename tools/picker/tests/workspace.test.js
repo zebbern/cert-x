@@ -2,7 +2,7 @@ const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs"), path = require("node:path"), vm = require("node:vm");
 const kiJobRecords = require("../../../background/local/jobs.mjs");
-const source = fs.readFileSync(path.join(__dirname, "../src/ki-workspace.js"), "utf8");
+const source = fs.readFileSync(path.join(__dirname, "../../../src/adapters/ki-workspace.js"), "utf8");
 function fixture() {
   const data = { ki_native_settings: { enabled: true, servers: [] }, ki_mcp_servers: [{ url: "https://example.com", token: "PRIVATE-TOKEN" }], sidepanel_connections: [{ apiKey: "PRIVATE-KEY" }] };
   let host = { version: 1, revision: 2, features: ["command_jobs"], node: "v24", platform: "win32" };

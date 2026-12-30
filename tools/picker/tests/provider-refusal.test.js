@@ -4,7 +4,7 @@
 // streams, SSE comments (OpenRouter's keep-alive) become liveness events.
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const { kiRefusalFetchWrapper, kiRefusalError, kiSubagentFailure, KI_ALIVE_EVENT } = require("../src/ki-provider-compat.js");
+const { kiRefusalFetchWrapper, kiRefusalError, kiSubagentFailure, KI_ALIVE_EVENT } = require("../../../src/adapters/ki-provider-compat.js");
 
 const sse = parts => new Response(
   new ReadableStream({

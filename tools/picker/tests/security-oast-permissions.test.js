@@ -4,7 +4,7 @@ function fixture(){
  const selected={tools:{groups:{local:true,mcp:true,ptk:true},tools:{}},permissions:{groups:{},tools:{}},mcp:[]},approvals=[];
  const event={addListener(){},removeListener(){}},chrome={runtime:{onMessage:event,id:'fixture',getURL:file=>'chrome-extension://fixture/'+file},storage:{onChanged:event,local:{get:async keys=>Object.fromEntries((Array.isArray(keys)?keys:[keys]).map(key=>[key,data[key]])),set:async value=>Object.assign(data,value)}}};
  const c=vm.createContext({chrome,crypto:webcrypto,TextEncoder,console,setTimeout,clearTimeout,AbortController,kiWorkspaceOwner:x=>x,kiContextResolve:async()=>selected,kiContextFor:()=>selected,KN:{request:async value=>{approvals.push(value);return 'allow_once';}}});
- const source=name=>fs.readFileSync(path.join(__dirname,'../src',name),'utf8');
+ const source=name=>fs.readFileSync(path.join(__dirname,'../../../src/adapters',name),'utf8');
  vm.runInContext(source('ki-permissions.js'),c);vm.runInContext(source('ki-native.js'),c);vm.runInContext(source('ki-security.js'),c);
  const contexts=source('ki-context.js');vm.runInContext(contexts.slice(contexts.indexOf('function kiContextAllows('),contexts.indexOf('function kiContextArgs(')),c);
  const context={owner:'chat',session:'chat',workspaceId:'work',runId:'run',recheck:async()=>{},signal:new AbortController().signal};

@@ -1,7 +1,7 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs"), vm = require("node:vm"), path = require("node:path");
-const source = fs.readFileSync(path.join(__dirname, "../src/ki-permissions.js"), "utf8");
+const source = fs.readFileSync(path.join(__dirname, "../../../src/adapters/ki-permissions.js"), "utf8");
 const flush = () => new Promise(resolve => setImmediate(resolve));
 function fixture() {
   const data = { sidepanel_approval_mode: "full_access", ki_native_settings: { enabled: true, servers: [] }, ki_mcp_servers: [] };

@@ -1,7 +1,7 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict"), vm = require("node:vm"), fs = require("node:fs"), path = require("node:path");
 
-const read = name => fs.readFileSync(path.join(__dirname, "../src/" + name + ".js"), "utf8");
+const read = name => fs.readFileSync(path.join(__dirname, "../../../src/adapters/" + name + ".js"), "utf8");
 const backupFormat = require("../../../background/documents/backup.mjs");
 const documents = require("../../../background/documents/store.mjs");
 const {createChatArchive} = require("../../../background/documents/archive.mjs");

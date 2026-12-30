@@ -48,7 +48,7 @@ test("a clean package includes only installed resources and the generated build 
   const names = fs.readdirSync(dest,{recursive:true}).map(n => n.replaceAll("\\","/"));
   for (const name of [...outputs,...modules,"pages/libraries/markup.mjs","pages/options.js","pages/install-welcome.js","providers/settings-page.js"])
     assert.ok(names.includes(name),name);
-  assert.deepEqual(names.filter(n => /^(\.|tools|docs|checkbox|src\b)|\/ptk-connection|\.test\.|^chunks\/options-|^assets\/install-welcome-/.test(n)),[]);
+  assert.deepEqual(names.filter(n => /^(\.|tools|docs|checkbox|src\b|vendor\b)|\/ptk-connection|\.test\.|^chunks\/options-|^assets\/install-welcome-/.test(n)),[]);
   assert.deepEqual(names.filter(name=>/^security\/[^/]+\.md$/.test(name)),[]);
   assert.ok(names.includes("security/skills/security-testing.md"));
   const id = () => JSON.parse(fs.readFileSync(path.join(dest,"pages/build.json"),"utf8"));

@@ -4,7 +4,7 @@ async function fixture(){
  const {OPERATION_SCHEMAS}=await import('../../../security/engine/operation-arguments.mjs');
  const event={addListener(){}},service={operationSchemas:OPERATION_SCHEMAS,describe:async()=>({...manifest,version:'10.0.0',configuration:{preset:'thorough'},transport:{http:true},acquisitionSupport:{SCA:'bounded'},targetScope:{configured:true}})};
  const context=vm.createContext({console,URL,TextEncoder,AbortController,setTimeout,clearTimeout,KI_POLICY_CONTEXT:Symbol('policy'),kiWorkspaceOwner:x=>x,certXSecurity:service,chrome:{runtime:{onMessage:event,id:'fixture',getURL:x=>'chrome-extension://fixture/'+x},storage:{onChanged:event}}});
- vm.runInContext(fs.readFileSync(path.join(__dirname,'../src/ki-security.js'),'utf8'),context);
+ vm.runInContext(fs.readFileSync(path.join(__dirname,'../../../src/adapters/ki-security.js'),'utf8'),context);
  context.kiSecurityContext=async()=>({owner:'chat'});context.kiSecurityLocalAvailability=async()=>({ready:false,reason:'Local access disabled'});
  return {context,call:args=>context.kiSecurityOperate('capabilities',args,'chat'),health:()=>context.kiSecurityHealth('chat'),tool:context.kiSecurityToolDefs('chat').find(tool=>tool.name==='security_start_scan'),agentResult:(op,args,result)=>context.kiSecurityAgentResult(op,args,result),surfaceMap:(tabId,scope)=>context.kiSecuritySurfaceMap(tabId,scope)};
 }

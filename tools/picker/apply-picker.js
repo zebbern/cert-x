@@ -4,7 +4,18 @@ const path = require("node:path");
 const { execFileSync } = require("node:child_process");
 const root = path.resolve(__dirname, "../..");
 const outputs = require("./outputs.cjs");
+const {extensionFiles} = require("./extension-files.cjs");
 const resources = require("./build-application.cjs");
+
+// Refresh just the installed files. Never clear a developer's existing
+// extension directory or overwrite unrelated local configuration.
+for (const [name, input] of extensionFiles(root)) {
+  const source = path.join(root,input);
+  const dest = path.join(root,name);
+  if (fs.existsSync(dest) && fs.readFileSync(source).equals(fs.readFileSync(dest))) continue;
+  fs.mkdirSync(path.dirname(dest), {recursive:true});
+  fs.copyFileSync(source,dest);
+}
 for (const [name, content] of Object.entries(resources)) {
   const file = path.join(root, name);
   fs.mkdirSync(path.dirname(file), {recursive:true});

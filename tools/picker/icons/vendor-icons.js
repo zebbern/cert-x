@@ -1,11 +1,11 @@
-// Builds icon/vendors/* and ki-vendor-icons.js from @lobehub/icons-static-svg (MIT)
+// Builds vendor/icons/* and ki-vendor-icons.js from @lobehub/icons-static-svg (MIT)
 // plus Hugging Face org avatars. Run vendor-avatars.js first to fetch them into %TEMP%\kiicons.
 const fs = require("fs");
 const path = require("path");
 const { chromium } = require("../../playwright-module.cjs");
 
 const src = path.join(process.env.TEMP, "kiicons");
-const out = path.join(__dirname, "..", "..", "..", "icon", "vendors");
+const out = path.join(__dirname, "../../..", "vendor", "icons");
 
 const lobe = {
   openai: "openai", google: "google-color", gemini: "gemini-color", qwen: "qwen-color", anthropic: "claude-color", claude: "claude-color",
@@ -57,7 +57,7 @@ const avatars = {
     }
     map[k] = { f: f + ".png", img: 1 };
   }
-  fs.writeFileSync(path.join(__dirname, "..", "src", "ki-vendor-icons.js"), "var kiVendorIcons=" + JSON.stringify(map) + ";\n");
+  fs.writeFileSync(path.join(__dirname, "../../../src/adapters/ki-vendor-icons.js"), "var kiVendorIcons=" + JSON.stringify(map) + ";\n");
 
   const files = [...new Set(Object.values(map).map((v) => v.f))];
   const cell = (f) => {

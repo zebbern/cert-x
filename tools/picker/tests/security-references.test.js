@@ -5,7 +5,7 @@ const test=require('node:test'),assert=require('node:assert/strict'),fs=require(
 async function fixture(runs,startError){
  const calls=[],service={operationSchemas:{},describe:async()=>({version:'10.0.0'}),handle:async(op,args,context)=>{calls.push({op,args:JSON.parse(JSON.stringify(args||{}))});if(op==='runs')return{runs:runs.filter(run=>run.owner===context.owner).map(({owner,...run})=>run)};if(op==='start'&&startError)throw startError;return{op,runId:args?.runId}}};
  const event={addListener(){}},context=vm.createContext({console,URL,TextEncoder,AbortController,setTimeout,clearTimeout,KI_POLICY_CONTEXT:Symbol('policy'),kiWorkspaceOwner:x=>x,certXSecurity:service,chrome:{runtime:{onMessage:event,id:'fixture',getURL:x=>'chrome-extension://fixture/'+x},storage:{onChanged:event,local:{get:async()=>({})},session:{get:async()=>({})}}}});
- vm.runInContext(fs.readFileSync(path.join(__dirname,'../src/ki-security.js'),'utf8'),context);
+ vm.runInContext(fs.readFileSync(path.join(__dirname,'../../../src/adapters/ki-security.js'),'utf8'),context);
  // The start path's browser work is stubbed; what matters here is what reaches the service.
  context.kiSecurityContext=async()=>({owner:'chat',scope:{origins:['https://target.test']}});
  context.kiSecurityTargetArgs=args=>({...args});context.kiSecurityTargetTab=async()=>({id:7,url:'https://target.test/app'});context.kiSecurityScopeAllows=()=>true;context.kiSecuritySurfaceMap=async()=>({routes:[]});

@@ -4,7 +4,7 @@ const fs = require("node:fs"), path = require("node:path"), vm = require("node:v
 const scope = vm.createContext({...require("../../../background/documents/store.mjs"),
   ...require("../../../background/documents/card-contract.mjs")});
 for (const file of ["ki-chat-cards.js","ki-present-data.js", "ki-packet.js"])
-  vm.runInContext(fs.readFileSync(path.join(__dirname, "../src", file), "utf8"), scope);
+  vm.runInContext(fs.readFileSync(path.join(__dirname, "../../../src/adapters", file), "utf8"), scope);
 
 test("running cards wait for readiness and questions wait for registration", () => {
   const question={kind:"tool",status:"running",name:"ask_user",args:{question:"Day?"}};

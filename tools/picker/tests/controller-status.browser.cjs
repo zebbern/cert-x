@@ -7,7 +7,7 @@ const read = name => fs.readFileSync(path.join(root,name),"utf8");
 
 function fixture(lang) {
   const form = read("providers/providers.html").match(/<section id="browser-section"[\s\S]*?<\/section>/)[0];
-  const settings = read("tools/picker/src/ki-settings.js");
+  const settings = read("src/adapters/ki-settings.js");
   return '<!doctype html><html lang="'+lang+'"><meta charset="utf-8"><div id="home"></div>'+form+'<script type="module">'+
     'import {o as wrap} from "/chunks/chunk-vqPEJQhX.js"; import {i as dom,o as react,t as jsx} from "/chunks/globals-Ckd05O8u.js";'+
     'import {kiSettingsDirectory} from "/providers/settings-directory.js";'+

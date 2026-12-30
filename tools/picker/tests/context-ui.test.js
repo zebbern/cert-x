@@ -3,14 +3,14 @@ const test = require("node:test"), assert = require("node:assert/strict"), fs = 
 function settingsScope() {
   const scope = vm.createContext({});
   vm.runInContext(fs.readFileSync(path.join(__dirname, "../../../providers/settings-directory.js"), "utf8").replace("export const", "const"), scope);
-  vm.runInContext(fs.readFileSync(path.join(__dirname, "../src/ki-settings.js"), "utf8"), scope);
+  vm.runInContext(fs.readFileSync(path.join(__dirname, "../../../src/adapters/ki-settings.js"), "utf8"), scope);
   return scope;
 }
 test("empty workspace filters clear to all chats and focus the filter", () => {
   let focused = false;
   const scope = vm.createContext({ A: { jsx: (_, props) => props, jsxs: (_, props) => props },
     document: { querySelector: name => name === ".ki-history-filter" && { focus() { focused = true; } } } });
-  vm.runInContext(fs.readFileSync(path.join(__dirname, "../src/ki-context-ui.js"), "utf8"), scope);
+  vm.runInContext(fs.readFileSync(path.join(__dirname, "../../../src/adapters/ki-context-ui.js"), "utf8"), scope);
   const value = { filter: "example", setFilter(filter) { this.filter = filter; } };
   const [message, reset] = scope.KiEmptyHistory({ value, lang: "en" }).children;
   assert.equal(message.children, "No chats in this workspace.");
@@ -22,7 +22,7 @@ test("empty workspace filters clear to all chats and focus the filter", () => {
 test("a missing preferred model offers a choice without changing the selection", () => {
   let chosen = false;
   const scope = vm.createContext({ A: { jsx: (_, props) => props, jsxs: (_, props) => props } });
-  vm.runInContext(fs.readFileSync(path.join(__dirname, "../src/ki-context-ui.js"), "utf8"), scope);
+  vm.runInContext(fs.readFileSync(path.join(__dirname, "../../../src/adapters/ki-context-ui.js"), "utf8"), scope);
   const props = { state: {}, missing: { connectionId: "mine", modelId: "missing" },
     models: [{ connectionId: "other", modelId: "missing" }], lang: "en", onChoose() { chosen = true; } };
   assert.equal(scope.KiModelNotice(props), null, "Wait until discovery finishes");
@@ -69,7 +69,7 @@ test("a missing selection default never falls through to another provider or mod
     chatModelCatalog: async () => ({models:[other]}), modelSelection: model => model,
     discoverModels: async connection => { assert.equal(connection.id, "chosen"); return [{ modelId: "different" }]; },
   });
-  vm.runInContext(fs.readFileSync(path.join(__dirname, "../src/ki-selection-model.js"), "utf8"), scope);
+  vm.runInContext(fs.readFileSync(path.join(__dirname, "../../../src/adapters/ki-selection-model.js"), "utf8"), scope);
   assert.equal(await scope.kiSelectionModel(), null);
   preferred = { connectionId: "chosen", modelId: "reader" };
   assert.equal(await scope.kiSelectionModel(), null);
@@ -83,7 +83,7 @@ test("model inheritance uses app default instead of stale per-chat automatic pin
       assert.notEqual(key,"sidepanel_session_models","stale automatic pins cannot override the default");
       return {sidepanel_last_model_v2:{connectionId:"mock",modelId:"current-default"}};
     }}}) });
-  vm.runInContext(fs.readFileSync(path.join(__dirname, "../src/ki-context-ui.js"), "utf8"), scope);
+  vm.runInContext(fs.readFileSync(path.join(__dirname, "../../../src/adapters/ki-context-ui.js"), "utf8"), scope);
   const models = [{ connectionId: "mock", modelId: "old-chat-model", route:"messages" }, { connectionId: "mock", modelId: "current-default", route:"messages" }];
   assert.equal((await scope.KiResolveChatModel("chat", models)).model.modelId, "current-default");
   preference = { connectionId: "mock", modelId: "old-chat-model" };

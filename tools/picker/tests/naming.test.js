@@ -1,6 +1,6 @@
 // Enforces the AGENTS.md map of the tree and its vocabulary so neither drifts
 // from the repo: every tracked top-level folder is labeled, every path and
-// term named there still exists, tools/picker/src holds only ki-* modules,
+// term named there still exists, src/adapters holds only ki-* modules,
 // and a globalThis hook cert-x defines is certX<Thing>.
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
@@ -35,19 +35,18 @@ function exists(token) {
 }
 
 // First-party source only — no tests, docs, data files, generated bundles or
-// security/ptk — so a term passes only while real code still uses it.
-const source = [
-  "src", "tools/picker/src", "providers", "tools/host", "security/compat", "security/engine",
-  "background/chat", "background/models", "background/documents", "background/browser", "background/local", "background/mcp",
-  "pages/documents", "pages/i18n", "pages/panel"
-].flatMap(function walk(dir) {
+// src/security/ptk — so a term passes only while real code still uses it.
+const source = ["src", "tools/host"].flatMap(function walk(dir) {
   return fs.readdirSync(path.join(root, dir), { withFileTypes: true }).flatMap(entry => {
     const name = dir + "/" + entry.name;
-    if (entry.isDirectory()) return /\/(?:tests?|libraries)$/.test(name) ? [] : walk(name);
+    if (entry.isDirectory()) {
+      if (name === "src/security/ptk" || /\/(tests?|libraries|node_modules)$/.test(name)) return [];
+      return walk(name);
+    }
+    if (/\.test\.[cm]?js$/.test(name)) return [];
     return /\.(js|mjs|cjs|css|html|ps1|cmd)$/.test(name) ? [name] : [];
   });
-}).concat("tools/picker/apply-picker.js", "tools/picker/build-application.cjs", "background/entry.js", "background/security-bootstrap.mjs", "pages/startup.js",
-  fs.readdirSync(path.join(root, "security")).filter(name => /\.mjs$/.test(name)).map(name => "security/" + name));
+}).concat("tools/picker/apply-picker.js", "tools/picker/build-application.cjs");
 const corpus = source.map(file => fs.readFileSync(path.join(root, file), "utf8")).join("\n");
 const fileNames = source.map(file => path.basename(file)).join("\n");
 
@@ -74,8 +73,8 @@ test("every term in the vocabulary is still in the code", () => {
   assert.deepEqual(gone, [], "these vocabulary terms in AGENTS.md no longer appear in first-party code; rename the term there or restore the code");
 });
 
-test("tools/picker/src holds only ki-* modules", () => {
-  const odd = fs.readdirSync(path.join(root, "tools/picker/src")).filter(name => !/^ki-[a-z0-9-]+\.(js|mjs|css)$/.test(name));
+test("src/adapters holds only ki-* modules", () => {
+  const odd = fs.readdirSync(path.join(root, "src/adapters")).filter(name => !/^ki-[a-z0-9-]+\.(js|mjs|css)$/.test(name));
   assert.deepEqual(odd, [], "Use ki-<topic>.<ext> for an entry point adapter");
 });
 

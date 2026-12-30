@@ -17,7 +17,7 @@ global.chrome = {
 };
 const realSetTimeout = global.setTimeout;
 global.setTimeout = () => 0;
-const telemetry = require("../src/ki-telemetry.js");
+const telemetry = require("../../../src/adapters/ki-telemetry.js");
 global.setTimeout = realSetTimeout;
 
 test("a failed tab-reference error embeds the open tabs for immediate retry", async () => {

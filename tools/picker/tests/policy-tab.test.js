@@ -2,7 +2,7 @@
 // different tabs or with no tab overlap, a call aborted while it waits leaves
 // the queue at once, and a failing call does not block the next.
 const test = require("node:test"), assert = require("node:assert/strict"), fs = require("node:fs"), path = require("node:path"), vm = require("node:vm");
-const code = fs.readFileSync(path.join(__dirname, "../src/ki-permissions.js"), "utf8");
+const code = fs.readFileSync(path.join(__dirname, "../../../src/adapters/ki-permissions.js"), "utf8");
 const scope = vm.createContext({ console, crypto: { randomUUID: () => "id", subtle: {} }, chrome: { storage: { onChanged: { addListener() {} } }, runtime: { id: "test", getURL: file => "chrome-extension://test/" + file, onMessage: { addListener() {} } } } });
 vm.runInContext(code, scope);
 const tab = scope.kiPolicyTab;

@@ -19,7 +19,7 @@ function fixture() {
       } }
     }
   });
-  vm.runInContext(fs.readFileSync(path.join(__dirname, '../src/ki-security.js'), 'utf8'), sandbox);
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '../../../src/adapters/ki-security.js'), 'utf8'), sandbox);
   sandbox.kiSecurityContext = async () => ({ owner: 'chat', scope: { origins: [], excludePaths: [] } });
   sandbox.kiPolicyState = async () => ({ parentEnabled: true, rule: 'allow' });
   const call = (op, args) => sandbox.kiSecurityOperate(op, args, 'chat');

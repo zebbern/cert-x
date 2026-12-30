@@ -11,7 +11,7 @@ withProfile(open => open(false, async (page, reply, requests) => {
   await page.setViewportSize({ width: 320, height: 760 });
   const trackDraft = () => page.evaluate(() => chrome.storage.session.onChanged.addListener(changes => {
     for (const { newValue } of Object.values(changes)) {
-      if (Array.isArray(newValue?.attachments)) window.testSavedFiles = newValue.attachments.map(x => x.status).join();
+      if (Array.isArray(newValue?.attachments)) window.testSavedFiles = newValue.attachments;
     }
   }));
   await trackDraft();
@@ -84,7 +84,13 @@ withProfile(open => open(false, async (page, reply, requests) => {
   assert.match(await dialog.locator("pre").innerText(), /No text detected/);
   await dialog.locator("img").waitFor();
   await dialog.press("Escape");
-  await page.waitForFunction(() => window.testSavedFiles === "error");
+  // An in-progress parse is saved as an error without the final OCR reason.
+  // Wait for the exact file and its recovery message before simulating reload.
+  await page.waitForFunction(name => {
+    const files = window.testSavedFiles;
+    return files?.length === 1 && files[0].fileName === name && files[0].status === "error" &&
+      files[0].error?.en?.includes("Reattach the PDF to review pages");
+  }, blank.name);
   await page.reload();
   await failures.getByText(/Reattach the PDF to review pages/).waitFor();
   assert.equal(await review(blank.name).count(), 0);
@@ -108,7 +114,11 @@ withProfile(open => open(false, async (page, reply, requests) => {
   await chart.waitFor();
   assert.ok(await dialog.evaluate(node => node.clientWidth >= node.scrollWidth));
   await dialog.getByRole("button", { name: "Attach page image" }).click();
-  await page.waitForFunction(() => window.testSavedFiles === "ready,ready");
+  await page.waitForFunction(name => {
+    const files = window.testSavedFiles;
+    return files?.length === 2 && files.every(file => file.status === "ready") &&
+      files.some(file => file.fileName === name) && files.some(file => file.kind === "image");
+  }, mixed.name);
   await page.reload();
   assert.match(await card.innerText(), /Partial 2\/3/);
   await card.click();

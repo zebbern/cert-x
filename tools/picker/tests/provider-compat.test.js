@@ -1,8 +1,8 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
-const context=vm.createContext({});vm.runInContext(fs.readFileSync(path.join(__dirname,'../src/ki-provider-compat.js'),'utf8'),context);
+const context=vm.createContext({});vm.runInContext(fs.readFileSync(path.join(__dirname,'../../../src/adapters/ki-provider-compat.js'),'utf8'),context);
 test('ordinary browser chat preserves provider batching for every model and honours explicit settings',()=>{
  const chat=vm.createContext({kiCardDefinitions:[{name:"present_table"}]});
- vm.runInContext(fs.readFileSync(path.join(__dirname,'../src/ki-provider-compat.js'),'utf8'),chat);
+ vm.runInContext(fs.readFileSync(path.join(__dirname,'../../../src/adapters/ki-provider-compat.js'),'utf8'),chat);
  const names=['present_table','navigate','read_page'];
  const options=(model,keys=names,override={})=>chat.kiProviderToolOptions({
    model,tools:keys.map(name=>({type:"function",function:{name}})),...override

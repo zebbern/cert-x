@@ -28,7 +28,7 @@ function fixture() {
     kiLocalRecords:require("../../../background/local/records.mjs"),
     kiNativeSpecs:require("../../../background/local/catalog.mjs").kiNativeSpecs,
   });
-  for (const name of ["ki-context.js", "ki-permissions.js", "ki-background.js", "ki-native.js"]) vm.runInContext(fs.readFileSync(path.join(__dirname, "../src", name), "utf8"), context);
+  for (const name of ["ki-context.js", "ki-permissions.js", "ki-background.js", "ki-native.js"]) vm.runInContext(fs.readFileSync(path.join(__dirname, "../../../src/adapters", name), "utf8"), context);
   context.kiMcpList = async server => { discoveries.push("remote:" + server.id); return [{ name: "echo", inputSchema: { type: "object" } }]; };
   context.kiNativeRpc = async (op, args) => {
     if (op === "mcp_list") { discoveries.push("local:" + args.server.command); return { tools: [{ name: "echo", inputSchema: { type: "object" } }] }; }
@@ -43,7 +43,7 @@ function fixture() {
     saveWorkspace: async (id, patch = {}) => mutate({ op: "save_workspace", workspace: { id, name: id, profileId: "default", ...patch } }),
     assign: async (session, patch) => mutate({ op: "assign_chat", session, ...patch }),
     run: async (name = "local_run_command", args = { command: "echo test" }, session = "chat") => context.kiPolicyWrap(context.kiNativeTool(context.kiNativeSpecs.find(spec => spec.name === name), session), session).resolveExecution(args).execute({ signal: new AbortController().signal, toolCallId: "fixture" }),
-    workspaceModule: () => vm.runInContext(fs.readFileSync(path.join(__dirname, "../src/ki-workspace.js"), "utf8"), context),
+    workspaceModule: () => vm.runInContext(fs.readFileSync(path.join(__dirname, "../../../src/adapters/ki-workspace.js"), "utf8"), context),
   };
 }
 

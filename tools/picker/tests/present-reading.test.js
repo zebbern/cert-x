@@ -2,7 +2,7 @@ const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs"), path = require("node:path"), vm = require("node:vm");
 const source = ["ki-present-reading.js", "ki-passage-ui.js"]
-  .map(file => fs.readFileSync(path.join(__dirname, "../src", file), "utf8")).join("\n");
+  .map(file => fs.readFileSync(path.join(__dirname, "../../../src/adapters", file), "utf8")).join("\n");
 
 const device = { name: "Offline English", lang: "en-US", voiceURI: "local", localService: true };
 const remote = { name: "Other English", lang: "en-US", voiceURI: "other", localService: false };

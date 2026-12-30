@@ -3,7 +3,7 @@ const assert = require("node:assert/strict");
 const vm = require("node:vm");
 const fs = require("node:fs");
 const path = require("node:path");
-const source = fs.readFileSync(path.join(__dirname, "../../picker/src/ki-native.js"), "utf8");
+const source = fs.readFileSync(path.join(__dirname, "../../../src/adapters/ki-native.js"), "utf8");
 function bridge() {
   const listeners = [], storageListeners = [], sent = [], approvals = [];
   let settings = { enabled: true, servers: [] }, mode, decision = "allow_once", response = { ok: true, result: { exitCode: 0 } }, onDecision, onRead;

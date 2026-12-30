@@ -1,7 +1,7 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs"), path = require("node:path"), vm = require("node:vm");
-const source = fs.readFileSync(path.join(__dirname, "../src/ki-reply-ui.js"), "utf8");
+const source = fs.readFileSync(path.join(__dirname, "../../../src/adapters/ki-reply-ui.js"), "utf8");
 const scope = vm.createContext({f: (lang, key) => lang + "." + key});
 vm.runInContext(source, scope);
 
@@ -29,7 +29,7 @@ test("the packaged diagram renderer draws labeled local images and rejects incom
 });
 
 test("a broken reply falls back to unchanged text and local retry reuses the original children", () => {
-  const content = fs.readFileSync(path.join(__dirname, "../src/ki-reply-boundary.js"), "utf8");
+  const content = fs.readFileSync(path.join(__dirname, "../../../src/adapters/ki-reply-boundary.js"), "utf8");
   const element = (type, props) => ({type, props});
   const Boundary = vm.runInNewContext(content + "\nKiReplyBoundary", {
     _: {createContext: () => ({Provider:"stream"}), Component: class {

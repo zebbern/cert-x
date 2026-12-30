@@ -1,20 +1,7 @@
-# The extension inventory and generated bundle fingerprints use file bytes.
-# Keep build inputs and installed text resources identical on Windows and Unix.
-/manifest.json text eol=lf
-/_locales/** text=auto eol=lf
-/assets/** text=auto eol=lf
-/background/** text=auto eol=lf
-/checkbox/** text=auto eol=lf
-/chunks/** text=auto eol=lf linguist-vendored=true -diff
-/icon/** text=auto eol=lf
-/media/** text=auto eol=lf
-/pages/** text=auto eol=lf
+# Runtime hashes use raw bytes. Keep text identical on Windows and Unix.
 /src/** text=auto eol=lf
-/providers/** text=auto eol=lf
-/security/** text=auto eol=lf
-/background/libraries/** text=auto eol=lf linguist-vendored=true -diff
-/pages/libraries/** text=auto eol=lf linguist-vendored=true -diff
-/src/content/libraries/** text=auto eol=lf linguist-vendored=true -diff
+/vendor/** text=auto eol=lf linguist-vendored=true -diff
+/vendor/README.md text eol=lf -linguist-vendored diff
+/docs/references/** text=auto eol=lf
 /tools/picker/*.cjs text eol=lf
-/tools/picker/src/** text=auto eol=lf
 /tools/picker/tests/** text=auto eol=lf

@@ -6,9 +6,9 @@ const root = path.resolve(__dirname, "../../..");
 
 function fixture() {
   const source = ["ki-present-reading", "ki-passage-ui"]
-    .map(name => fs.readFileSync(path.join(__dirname, "../src",name+".js"),"utf8")).join("\n");
+    .map(name => fs.readFileSync(path.join(__dirname, "../../../src/adapters",name+".js"),"utf8")).join("\n");
   return '<!doctype html><meta charset="utf-8"><style>*{box-sizing:border-box}body{font:14px system-ui;--wb-blue:#2460bb;--wb-text:#222;--wb-bg:white;--wb-mid:#666;--wb-fill-1:#eee;--wb-line:#ccc;--wb-font:system-ui}.wb-scroll{height:510px;overflow:auto}.space{height:550px}</style>'+
-    '<link rel="stylesheet" href="/tools/picker/src/ki-present-reading.css"><link rel="stylesheet" href="/tools/picker/src/ki-passage-ui.css">'+
+    '<link rel="stylesheet" href="/src/adapters/ki-present-reading.css"><link rel="stylesheet" href="/src/adapters/ki-passage-ui.css">'+
     '<div id="root"></div><script type="module">'+
     'import {kiArticleUrl,kiReadingTimeline,kiPassageHref,kiPassageMatch,kiQuotedSource,kiReadingMatches} from "/pages/documents/references.mjs";'+
     'import {kiWritingWords} from "/background/documents/revisions.mjs";'+
@@ -42,7 +42,7 @@ async function run() {
       if (origin !== "https://reading.test") {errors.push("unexpected request");return route.abort();}
       if (pathname === "/") return route.fulfill({ contentType:"text/html",body:fixture() });
       if (pathname === "/background/documents/revisions.mjs" || pathname === "/pages/documents/references.mjs") return route.fulfill({contentType:"text/javascript",path:path.join(root,pathname.slice(1))});
-      if (/^\/(chunks\/[\w.-]+\.js|tools\/picker\/src\/ki-(present-reading|passage-ui)\.css)$/.test(pathname)) return route.fulfill({path:path.join(root,pathname.slice(1))});
+      if (/^\/(chunks\/[\w.-]+\.js|src\/adapters\/ki-(present-reading|passage-ui)\.css)$/.test(pathname)) return route.fulfill({path:path.join(root,pathname.slice(1))});
       return route.abort();
     });
     const button = (parent,name) => parent.getByRole("button",{name,exact:true});

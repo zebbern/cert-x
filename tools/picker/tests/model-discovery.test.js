@@ -31,7 +31,7 @@ test("install cleanup cannot overwrite a newly saved first provider with an obso
 });
 test("a pending refresh immediately drops removed and reconfigured connections",()=>{
   const env=vm.createContext({sameConnection});
-  vm.runInContext(fs.readFileSync(path.resolve(__dirname,"../src/ki-context-ui.js"),"utf8"),env);
+  vm.runInContext(fs.readFileSync(path.resolve(__dirname,"../../../src/adapters/ki-context-ui.js"),"utf8"),env);
   const previous={connections:[a,b,{id:"third"}],models:[{connectionId:"first"},{connectionId:"second"},{connectionId:"third"}]};
   const pending=env.kiRefreshingModels(previous,[{...b},{...a,host:"changed"}]);
   assert.deepEqual(pending.models,[{connectionId:"second"}]);
@@ -101,7 +101,7 @@ test("the turn uses the picker's preference, including after an explicit choice 
     chatModelCatalog:async options=>{reads.push(options);return {models:[first,second],failures:[]};},
     modelSettings:createModelSettings({local:{get:async()=>({sidepanel_last_model_v2:fallback})}}),
   });
-  vm.runInContext(fs.readFileSync(path.resolve(__dirname,"../src/ki-context.js"),"utf8"),env);
+  vm.runInContext(fs.readFileSync(path.resolve(__dirname,"../../../src/adapters/ki-context.js"),"utf8"),env);
   env.kiContextPrepare=async()=>({model:preference});
   const choose=async()=> (await env.kiSelectTurnModel("club")).selection;
   assert.deepEqual(await choose(),first);

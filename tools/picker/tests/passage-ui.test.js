@@ -1,6 +1,6 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict"), path = require("node:path"), fs = require("node:fs"), vm = require("node:vm");
-const source = ["ki-present-reading.js", "ki-passage-ui.js"].map(f => fs.readFileSync(path.join(__dirname, "../src", f),"utf8")).join("\n");
+const source = ["ki-present-reading.js", "ki-passage-ui.js"].map(f => fs.readFileSync(path.join(__dirname, "../../../src/adapters", f),"utf8")).join("\n");
 const april = { title: "Minutes", url: "https://example.org/april#opening", quote: "A-B, water & tea.\n周六" };
 const may = { ...april, url: "https://example.org/may" };
 

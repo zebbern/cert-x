@@ -1,5 +1,5 @@
 const test = require('node:test'), assert = require('node:assert/strict'), fs = require('node:fs'), vm = require('node:vm'), path = require('node:path'), { webcrypto } = require('node:crypto');
-const source = fs.readFileSync(path.join(__dirname, '../src/ki-dast-transport.js'),'utf8');
+const source = fs.readFileSync(path.join(__dirname, '../../../src/adapters/ki-dast-transport.js'),'utf8');
 function setup({ready=Promise.resolve(),limits={}}={}) {
  const calls=[];let checks=0;const runtime={ready,async invoke(op,payload,context){calls.push({op,payload,context});return {ready:true};}};
  const context=vm.createContext({globalThis:null,Date,Error,crypto:webcrypto,certXSecurityCompatibility:runtime,certXSecurity:{resolveConfig:async()=>({limits})},kiDastScopeAllows:(url,scope)=>scope.origins.includes(new URL(url).origin),chrome:{runtime:{sendMessage(){throw Error('No cross-extension messages allowed');}},scripting:{executeScript(){throw Error('No target-page bridge allowed');}}}});context.globalThis=context;vm.runInContext(source,context);

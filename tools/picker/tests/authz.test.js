@@ -1,6 +1,6 @@
 const test = require("node:test"), assert = require("node:assert/strict"), fs = require("node:fs"), path = require("node:path"), vm = require("node:vm"), { webcrypto } = require("node:crypto");
 const inputCode = fs.readFileSync(path.join(__dirname, "../../../security/compat/dast-inputs.js"), "utf8");
-const code = fs.readFileSync(path.join(__dirname, "../src/ki-dast.js"), "utf8"), plain = value => JSON.parse(JSON.stringify(value));
+const code = fs.readFileSync(path.join(__dirname, "../../../src/adapters/ki-dast.js"), "utf8"), plain = value => JSON.parse(JSON.stringify(value));
 function fixture(initial = {}) {
   const local = structuredClone(initial.local || {}), sessionData = structuredClone(initial.session || {}), events = {}, calls = [], outputs = [], downloads = [], alarms = new Map();
   let disabled = false, failRun = false, loseReply = false, failExport = false, beforeRun, runReply;
@@ -32,7 +32,7 @@ function fixture(initial = {}) {
   });
   vm.runInContext(inputCode, scope);
   vm.runInContext(code, scope);
-  vm.runInContext(fs.readFileSync(path.join(__dirname, "../src/ki-authz.js"), "utf8"), scope);
+  vm.runInContext(fs.readFileSync(path.join(__dirname, "../../../src/adapters/ki-authz.js"), "utf8"), scope);
   const request = (op, extra = {}, sender = { id: "test", url: "chrome-extension://test/pages/sidepanel.html" }) => new Promise(resolve => events.message.forEach(listener => listener({ type: "KI_AUTHZ", op, session: "chat", ...extra }, sender, resolve)));
   async function capture() { await scope.kiDastCapture({ action: "start", tabId: 7, expectedOrigin: "https://target.test" }, "chat"); }
   async function network(raw = {}, eventId = "net-1") {
@@ -72,7 +72,7 @@ test("account snapshots select captured credentials by name and never expose val
 
 test("wrapped agent save preserves private claims while approval shows only the safe preview", async () => {
   const f = fixture(); await f.capture(); const account = await f.account();
-  vm.runInContext(fs.readFileSync(path.join(__dirname, "../src/ki-permissions.js"), "utf8"), f.scope);
+  vm.runInContext(fs.readFileSync(path.join(__dirname, "../../../src/adapters/ki-permissions.js"), "utf8"), f.scope);
   const approvals = []; f.scope.KN = { request: async value => { approvals.push(plain(value)); return "allow_once"; } };
   const tool = f.scope.kiPolicyWrap(f.scope.kiAuthzToolDefs("chat").find(tool => tool.name === "ptk_save_account"), "chat");
   const args = { ...account.args, id: account.id, role: "Reader", tenant: "Workspace A" };

@@ -29,13 +29,13 @@ async function check(page) {
   };
   const empty=()=>[], noop=()=>{};
   const sandbox=vm.createContext({
-    kiAdditionalTabTools:require("../src/ki-tools.js").tabCapable,
+    kiAdditionalTabTools:require("../../../src/adapters/ki-tools.js").tabCapable,
     URL, pP,mP,kiPresentationTools:()=>[{}],kiPolicyTools:t=>t,kiMcpToolDefs:empty,
     kiNativeToolDefs:empty,kiProductTools:empty,kiGraphToolDefs:empty,kiSecurityToolDefs:empty,
     iP:60000,KI_POLICY_CONTEXT:Symbol(),kiPolicyRecheck:noop,TP:noop,EP:noop,
-    Tt:()=>{lookups++;return binding;},Lt:async()=>[other],gP:new Map(),_P:new Map(),
+    Tt:()=>{lookups++;return binding;},groupedTabs:async()=>[other],gP:new Map(),_P:new Map(),
     hP:async()=>target(other),chrome:{tabs:{get:async n=>target(n)}},wP:noop,HN:()=>false,
-    T:noop,Da:noop,SP:()=>false,zt:noop,CP:new Set(),Et:(_,n)=>{binding.primaryTabId=n;},
+    T:noop,Da:noop,SP:()=>false,ensureTabGroup:noop,CP:new Set(),Et:(_,n)=>{binding.primaryTabId=n;},
     kiBrowserAgentResult:async(name,args,value)=>value,DP:async value=>({output:JSON.stringify(value)}),
     D:async n=>target(n),wbExpandClosed:noop,
     E:async(n,method,{expression})=>{

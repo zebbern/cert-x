@@ -2,7 +2,7 @@ const { test } = require("node:test");
 const assert = require("node:assert/strict"), fs = require("node:fs"), vm = require("node:vm"), path = require("node:path");
 const store = require("../../../background/documents/store.mjs");
 const revisions = require("../../../background/documents/revisions.mjs");
-const source = fs.readFileSync(path.join(__dirname, "../src/ki-present-writing.js"), "utf8");
+const source = fs.readFileSync(path.join(__dirname, "../../../src/adapters/ki-present-writing.js"), "utf8");
 function fixture(extra = {}) {
   const ui = vm.createContext({
     ...extra, ...store, ...revisions,

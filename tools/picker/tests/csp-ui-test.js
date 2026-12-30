@@ -13,7 +13,7 @@ async function main() {
   await Promise.all([new Promise(resolve => server.listen(0, "127.0.0.1", resolve)), new Promise(resolve => otherServer.listen(0, "127.0.0.1", resolve))]);
   const origin = `http://127.0.0.1:${server.address().port}`, otherOrigin = `http://127.0.0.1:${otherServer.address().port}`;
   fs.mkdirSync(path.join(extension, "providers"), { recursive: true });
-  fs.copyFileSync(path.join(root, "tools/picker/src/ki-csp.js"), path.join(extension, "background.js"));
+  fs.copyFileSync(path.join(root, "src/adapters/ki-csp.js"), path.join(extension, "background.js"));
   fs.copyFileSync(path.join(root, "providers/csp.js"), path.join(extension, "providers/csp.js"));
   fs.copyFileSync(path.join(root, "providers/providers.css"), path.join(extension, "providers/providers.css"));
   fs.writeFileSync(path.join(extension, "manifest.json"), JSON.stringify({ manifest_version: 3, name: "cert-x CSP test fixture", version: "1.0", background: { service_worker: "background.js" }, permissions: ["tabs", "storage", "webNavigation", "debugger", "declarativeNetRequestWithHostAccess"], host_permissions: ["<all_urls>"] }));

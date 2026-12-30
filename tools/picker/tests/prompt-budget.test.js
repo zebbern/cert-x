@@ -24,7 +24,7 @@ const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs"), path = require("node:path");
 
-const src = file => fs.readFileSync(path.join(__dirname, "../src", file), "utf8");
+const src = file => fs.readFileSync(path.join(__dirname, "../../../src/adapters", file), "utf8");
 
 function registryDescriptions() {
   const source = src("ki-security.js"), start = source.indexOf("var KI_SECURITY_REGISTRY = ["), end = source.indexOf("\n];", start);
@@ -79,7 +79,7 @@ function fastBrowsePromptLength() {
 }
 
 function browserToolDescriptions() {
-  const specs = Object.values(require("../src/ki-tools.js").specs).map(spec => spec.description);
+  const specs = Object.values(require("../../../src/adapters/ki-tools.js").specs).map(spec => spec.description);
   const upload = src("ki-upload.js").match(/pP\.upload\.description = '([^']*)'/);
   const capabilities = src("ki-workspace.js").match(/name: "get_capabilities", description: "((?:[^"\\]|\\.)*)"/);
   assert.ok(specs.length >= 10 && upload && capabilities, "browser tool descriptions not found");

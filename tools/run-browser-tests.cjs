@@ -41,6 +41,7 @@ const tests = [
   ["reading passages", "tools/picker/tests/passage-ui.browser.cjs"],
   ["controller status display", "tools/picker/tests/controller-status.browser.cjs"],
   ["reading tabs", "tools/picker/tests/reading-tabs.browser.cjs"],
+  ["page reading contract", "tools/picker/tests/reading-contract.browser.cjs"],
   ["selection model", "tools/picker/tests/selection-model.browser.cjs"],
   ["csp UI", "tools/picker/tests/csp-ui-test.js"],
   ["targeted DAST (fixtures)", "tools/picker/tests/dast-real-test.js"],

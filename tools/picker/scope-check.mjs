@@ -6,7 +6,7 @@
 //   node tools/picker/scope-check.mjs [--module] < bundle.js
 // Exit 1: a clash (listed on stderr). Exit 2: the bundle could not be checked.
 import { pathToFileURL } from 'node:url';
-import { parse } from '../../security/ptk/background/sast/acorn/acorn.mjs';
+import { parse } from '../../src/security/ptk/background/sast/acorn/acorn.mjs';
 
 const nested = node => /Function|Class|StaticBlock/.test(node.type);
 const unwrap = node => node?.type === 'UnaryExpression' ? node.argument : node?.type === 'SequenceExpression' ? node.expressions.at(-1) : node;

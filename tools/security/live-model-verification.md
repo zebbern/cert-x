@@ -2,11 +2,11 @@
 
 ## Recorded 2026-10-22 runs
 
-The 2026-10-22 command-detection run (`9ad4c72b-6210-41b1-b7b4-49183c804d32`, in-chat report completion) and the public DVWA investigation run (`6737e02b-4771-4551-8f81-1361ad62fa0e`) are recorded in full — evidence, budgets, artifacts, verifier checks, limitations and preserved methodology changes — in [security/advanced-verification.md](../../security/advanced-verification.md). Use the latest retained accounting value from that record for any later bounded live run. These live results do not establish exhaustive DVWA coverage, independent exploitation, or parity with an unmodified PTK run.
+The 2026-10-22 command-detection run (`9ad4c72b-6210-41b1-b7b4-49183c804d32`, in-chat report completion) and the public DVWA investigation run (`6737e02b-4771-4551-8f81-1361ad62fa0e`) are recorded in full — evidence, budgets, artifacts, verifier checks, limitations and preserved methodology changes — in [security/advanced-verification.md](../../src/security/advanced-verification.md). Use the latest retained accounting value from that record for any later bounded live run. These live results do not establish exhaustive DVWA coverage, independent exploitation, or parity with an unmodified PTK run.
 
 ## Latest acquisition follow-up
 
-The final acquisition run passed all 23 checks; its requests, tokens, duration, cost and evidence file are recorded in [security/advanced-verification.md](../../security/advanced-verification.md). Its conservative cumulative accounting was $0.28863408.
+The final acquisition run passed all 23 checks; its requests, tokens, duration, cost and evidence file are recorded in [security/advanced-verification.md](../../src/security/advanced-verification.md). Its conservative cumulative accounting was $0.28863408.
 
 The preceding run exposed explicit empty-page rejection and canonical input mutation failure. Those were fixed; a new verifier assertion proves `q` changed rather than a literal `param:q` parameter being added. The terminal-job check now compares the returned job and execution-run references, because a job ID can be recovered from the execution handle. Prior evidence remains `cert-x-live-model-results.acquisition-first.json`.
 

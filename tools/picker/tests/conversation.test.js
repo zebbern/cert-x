@@ -2,7 +2,7 @@ const test = require("node:test"), assert=require("node:assert/strict");
 const fs=require("node:fs"), path=require("node:path"), vm=require("node:vm");
 function load(extra={}) {
   const env=vm.createContext({URL,Date,Headers, ...extra});
-  vm.runInContext(fs.readFileSync(path.join(__dirname,"../src/ki-prompt-store.js"),"utf8"),env);
+  vm.runInContext(fs.readFileSync(path.join(__dirname,"../../../src/adapters/ki-prompt-store.js"),"utf8"),env);
   return env;
 }
 test("reported provider windows preserve reset time without guessing missing limits",()=>{

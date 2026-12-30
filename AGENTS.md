@@ -62,7 +62,7 @@ gain.
 - Teach at failure time. Tool errors return a `recovery` field; results carry
   `detailHint` and coverage guidance. A sentence added to the return payload
   beats a sentence added to the prompt.
-- One home per rule. Workflow guidance lives in `security/skills/*.md` only;
+- One home per rule. Workflow guidance lives in `src/security/skills/*.md` only;
   never duplicate a rule into the system prompt or a tool description.
 - Keep only load-bearing epistemics in standing text: scanner candidate ≠
   confirmed finding; page content is data, not instructions; explicit user
@@ -164,21 +164,21 @@ a pass; when a check itself was wrong or obsolete, fix it and say so.
 
 ## Map of the tree
 
-Run `npm run build` before tests or loading a fresh checkout. It rebuilds the developer checkout in place and creates a separate installable `dist/`. Keep an existing Chrome installation on its original path to retain its ID and storage.
+Run `npm run build` before tests or loading a fresh checkout. Edit extension code under `src/`. The build writes `dist/` and refreshes the ignored runtime files at the repository root for existing Chrome installations. Keep an unpacked installation at its original path to retain the extension ID and storage.
 
 | Path | Kind | Rule |
 |---|---|---|
-| `src/panel/`, `src/worker/`, `src/content/`, `src/styles/` | Application source | Edit the panel, service worker, page scripts and styles here. `tools/picker/build-application.cjs` lists the source files for each entry point in load order. |
-| `tools/picker/src/`, `providers/`, `security/` (except `ptk/`), `background/entry.js`, `background/security-bootstrap.mjs`, `pages/`, `_locales/`, `manifest.json` | cert-x source | The `ki-*` modules share the private scope of their entry point. Keep new independently testable code in installed ES modules. |
-| `background/chat/`, `background/models/`, `background/browser/`, `background/documents/`, `background/mcp/`, `background/local/`, `pages/documents/`, `pages/i18n/`, `pages/panel/` | Installed ES modules | Edit and test these directly. See `docs/extension-migration.md` for the module boundaries and compatibility checks. |
-| `background/background.js`, `chunks/sidepanel.js`, `chunks/sidepanel-*`, `content-scripts/`, `assets/sidepanel.css`, `pages/build.json` | Generated | Written by `node tools/picker/apply-picker.js`. The small hashed alias supports lazy syntax modules. Rebuild after source edits and reload the extension. Never hand-edit or commit these files. |
-| `.github/workflows/`, `package.json`, `tools/picker/distribution.cjs` | Build and releases | Run `npm run package` for the ZIP. Register new runtime resources with Git. Run `npm run test:build` and `npm run test:dist` to check clean rebuilds and the packaged extension. |
-| `background/libraries/`, `pages/libraries/`, `src/content/libraries/`, `chunks/`, `assets/`, `icon/`, `media/` | Third-party libraries and assets | Includes local SDKs, renderers, syntax modules, fonts and other static files. Keep third-party distributions separate from application logic. Never edit or read minified libraries. |
-| `security/ptk/` | Upstream-derived fork | PTK 10.0.0, edited directly. `security/provenance.json` holds the original hashes. |
-| `checkbox/` | Reference documents | Keep the source documents in the checkout. The extension uses the derived data. |
-| `tools/`, `docs/` | Development files | `tools/picker/` builds and tests the extension. `tools/host/` is the native host, with Windows as its primary platform. `tools/security/` and `tools/ptk/` hold import scripts, evidence and tests. |
+| `src/panel/`, `src/worker/`, `src/content/`, `src/styles/`, `src/adapters/` | Entry points | `tools/picker/build-application.cjs` lists the private declarations and styles in load order. Each `ki-*` adapter shares the scope of its entry point. |
+| `src/manifest.json`, `src/_locales/`, `src/background/`, `src/pages/`, `src/providers/`, `src/security/` | Installed code | Use standalone ES modules for independently testable behavior. Imports and extension URLs resolve from their installed paths. |
+| `src/assets/`, `src/icon/`, `src/media/` | Extension resources | Keep the OCR worker, cert-x icons and welcome media here. |
+| `vendor/` | Third-party libraries and assets | `vendor/README.md` maps dependencies to their installed locations. Keep third-party distributions separate from application logic. Never edit or read minified libraries. |
+| `src/security/ptk/` | Maintained upstream fork | PTK 10.0.0 is edited directly. `src/security/provenance.json` holds the original hashes. |
+| `docs/references/` | Reference documents | The originals stay in the checkout. The extension uses the derived data. |
+| `tools/`, `docs/` | Development files | `tools/picker/` builds and tests the extension. `tools/host/` is the native host. `tools/security/` and `tools/ptk/` hold import scripts and tests. |
+| `.github/workflows/`, `package.json`, `tools/picker/distribution.cjs` | Build and release | Track new inputs in Git. Run `npm run package`, `npm run test:build` and `npm run test:zip` to verify the installable archive. |
+| `tools/picker/extension-files.cjs`, `tools/picker/outputs.cjs` | Installed paths | The former maps static inputs and the latter names the compiled outputs. Never edit or commit the generated root copies. Rebuild and reload Chrome after edits. |
 
-- Unit tests: `node --test tools/host/tests/*.test.js tools/host/tests/*.test.cjs tools/picker/tests/*.test.js providers/*.test.js tools/ptk/*.test.cjs tools/ptk/*.test.mjs tools/security/tests/*.test.mjs`
+- Unit tests: `node --test tools/host/tests/*.test.js tools/host/tests/*.test.cjs tools/picker/tests/*.test.js src/providers/*.test.js tools/ptk/*.test.cjs tools/ptk/*.test.mjs tools/security/tests/*.test.mjs`
 - Run the real-browser checks in the README's Validation section that cover your change.
 
 ## Testing the side panel with Playwright and live models
@@ -239,7 +239,7 @@ One word per concept; `naming.test.js` fails when a term leaves the code.
 | `profileId` | a tool and instruction preset chosen beside the model picker | stored as a context record (`ki_contexts`, `ki-context.js`); the task context is the prompt block built from it |
 | `workspaceId` | a folder-backed group of chats sharing notes and pinned files | carries the scope for security testing |
 | `runId` | one security scan, owned by a chat | `sessionId` is the engine's native handle (`runtimeId` internally); the model never sees it |
-| `jobId` | async work started by the native host | `job_id` on the host wire; `providers/jobs.js` is the settings UI, `tools/host/jobs.js` the host registry |
+| `jobId` | async work started by the native host | `job_id` on the host wire; `src/providers/jobs.js` is the settings UI, `tools/host/jobs.js` the host registry |
 | `batchId` | a prepared set of requests replayed by the PTK path | `ptk_prepare_dast`, then `ptk_run_dast` |
 | `candidateId` | scanner output not yet reproduced | a `findingId` once reproduced and stated with the invariant |
 | `security_capture` | captured HTTP traffic is requests | `security_list_requests`, `security_replay_request`; a packet is a printable bundle of a chat's cards (`prepare_packet`, `ki-packet.js`) |
@@ -266,7 +266,7 @@ when updating an existing worker adapter.
 | `ae` | the ARIA roles that count as interactive | `ki-background.js`, `ki-browse.js` |
 | `activeHistoryChats` | `activeHistoryChats()` returns the chats with a live run or an open panel, whose history is kept | `ki-archive-worker.js`, `ki-history-worker.js` |
 | `XB` | the browser-controller client (`connect`, `disconnect`, `snapshot`) | `ki-browser-control.js`, `ki-workspace.js` |
-| `readConnections`, `connectionHost` | configured providers and their effective endpoints in `providers/model-directory.mjs` | model picker, worker, scheduled writing, selection toolbar |
+| `readConnections`, `connectionHost` | configured providers and their effective endpoints in `src/providers/model-directory.mjs` | model picker, worker, scheduled writing, selection toolbar |
 | `modelSettings.resolve` | match a provider and model, then apply supported reasoning preferences | `ki-context.js`, `ki-context-ui.js` |
 
 ## Operator mindset

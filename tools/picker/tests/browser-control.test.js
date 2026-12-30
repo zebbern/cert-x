@@ -3,7 +3,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const vm = require("node:vm");
 const path = require("node:path");
-const source = fs.readFileSync(path.join(__dirname, "../src/ki-browser-control.js"), "utf8");
+const source = fs.readFileSync(path.join(__dirname, "../../../src/adapters/ki-browser-control.js"), "utf8");
 const url = "ws://127.0.0.1:10086/ws";
 const flush = () => new Promise(resolve => setImmediate(resolve));
 function fixture() {

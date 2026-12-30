@@ -1,5 +1,5 @@
 const { test } = require("node:test"), assert = require("node:assert/strict"), vm = require("node:vm"), fs = require("node:fs"), path = require("node:path");
-const source = fs.readFileSync(path.join(__dirname, "../src/ki-csp.js"), "utf8");
+const source = fs.readFileSync(path.join(__dirname, "../../../src/adapters/ki-csp.js"), "utf8");
 function fixture(initial = {}) {
   const data = structuredClone(initial.data || {}), tabs = initial.tabs || [{ id: 1, url: "https://example.com/page", title: "One", active: true }, { id: 2, url: "https://example.com/other", title: "Two" }];
   let rules = structuredClone(initial.rules || []), failRules = false, failStorage = false, writes = 0;

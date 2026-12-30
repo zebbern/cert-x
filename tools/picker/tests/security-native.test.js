@@ -1,5 +1,5 @@
 const test = require('node:test'), assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path'), vm = require('node:vm'), { webcrypto } = require('node:crypto');
-const source = fs.readFileSync(path.join(__dirname, '../src/ki-native.js'), 'utf8');
+const source = fs.readFileSync(path.join(__dirname, '../../../src/adapters/ki-native.js'), 'utf8');
 const event = () => { const listeners = new Set(); return { addListener: fn => listeners.add(fn), removeListener: fn => listeners.delete(fn), emit: (...args) => { for (const fn of listeners) fn(...args); } }; };
 function harness() {
   const data = { ki_native_settings: { enabled: true, servers: [] }, sidepanel_approval_mode: 'full_access' }, sent = [], approvals = [], admissions = [], lost = [];

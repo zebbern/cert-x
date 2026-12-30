@@ -6,8 +6,7 @@ desktop.ini
 .env.*
 node_modules/
 tools/picker/tests/shots/
-providers/ptk-connection.json
-providers/ptk-connection.json.tmp
+/src/providers/ptk-connection.json*
 .zcode/
 .mimosa/
 # Keep local run reports and machine-specific captures out of Git.
@@ -18,19 +17,21 @@ providers/ptk-connection.json.tmp
 .graphifyignore
 graphify-out/
 
-# Generated development files and release artifacts
-/background/background.js
-/assets/sidepanel.css
-/content-scripts/record.js
-/content-scripts/selection.js
-/chunks/sidepanel.js
-/chunks/sidepanel-CUbsl7eV.js
-/chunks/i18n.js
-/pages/build.json
+# The build refreshes the unpacked extension here for existing Chrome IDs.
+# Edit src/ and vendor/ instead. Only these root paths are generated.
+/manifest.json
+/_locales/
+/assets/
+/background/
+/chunks/
+/content-scripts/
+/icon/
+/media/
+/pages/
+/providers/
+/security/
+
+# Standalone package and its staging directory.
 /dist/
 /dist-??????/
 /cert-x.zip
-
-# Obsolete static entry points from older checkouts
-/assets/install-welcome-BuH5f3OD.css
-/chunks/options-jJgYH937.js

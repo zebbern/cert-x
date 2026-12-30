@@ -7,7 +7,7 @@
 const fs = require("node:fs"), path = require("node:path");
 if (!process.argv[2]) throw Error("Supply the scratch directory containing the pinned packages.");
 const modules = path.resolve(process.argv[2], "node_modules");
-const output = path.join(__dirname, "../../assets/diagrams");
+const output = path.join(__dirname, "../../vendor/assets/diagrams");
 const esbuild = require(path.join(modules, "esbuild"));
 const packages = ["beautiful-mermaid", "xychart", "@dagrejs/dagre", "@dagrejs/graphlib"];
 const notices = packages.map(name => {
@@ -17,7 +17,7 @@ const notices = packages.map(name => {
 });
 
 esbuild.build({
-  entryPoints: [path.join(__dirname, "src/ki-diagram.mjs")],
+  entryPoints: [path.join(__dirname, "../../src/adapters/ki-diagram.mjs")],
   nodePaths: [modules], bundle: true, platform: "browser", format: "esm", minify: true, write: false,
   plugins: [{name: "offline-diagram", setup(build) {
     build.onResolve({filter: /^xychart\//}, ({path: file}) => ({path: path.join(modules, file)}));

@@ -1,7 +1,7 @@
 // Workspace knowledge graph (ki-graph.js) through the three tools the model
 // calls. Storage is an in-memory chrome.storage.local; time is a settable clock.
 const test = require("node:test"), assert = require("node:assert/strict"), fs = require("node:fs"), path = require("node:path"), vm = require("node:vm"), { webcrypto } = require("node:crypto");
-const code = fs.readFileSync(path.join(__dirname, "../src/ki-graph.js"), "utf8"), plain = value => JSON.parse(JSON.stringify(value));
+const code = fs.readFileSync(path.join(__dirname, "../../../src/adapters/ki-graph.js"), "utf8"), plain = value => JSON.parse(JSON.stringify(value));
 
 // owners maps a subagent session to its parent chat; workspaces maps a chat to its workspace id.
 function fixture({ owners = {}, workspaces = {} } = {}) {

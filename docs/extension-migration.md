@@ -24,22 +24,22 @@ The Windows native-host integration check is separate. `node tools/picker/tests/
 
 | Area | Source and responsibility |
 |---|---|
-| Build | `tools/picker/build-application.cjs` lists entry declarations in execution order. `outputs.cjs` names the generated files. `apply-picker.js` writes the loadable checkout. `distribution.cjs` copies the installed inventory and checks its build ID. |
-| Panel | `src/panel/` contains the React interface and hooks. `src/styles/` holds its CSS and font list. `pages/panel/` owns appearance preferences, tab mentions and syntax highlighting. `pages/i18n/` holds the editable English and Chinese catalogs. |
-| Worker | `src/worker/launch.js` starts the services. `panel-requests.js` handles the extension's own messages. Chat coordination, tab state, recording and the existing tool dispatch live in the other worker sources and shared `ki-*` adapters. |
+| Build | `tools/picker/build-application.cjs` lists entry declarations in execution order. `outputs.cjs` names the generated files. `apply-picker.js` writes the loadable checkout. `extension-files.cjs` maps static inputs to installed paths. `distribution.cjs` packages those files and checks the build ID. |
+| Panel | `src/panel/` contains the React interface and hooks. `src/styles/` holds its CSS and font list. `src/pages/panel/` owns appearance preferences, tab mentions and syntax highlighting. `src/pages/i18n/` holds the editable English and Chinese catalogs. |
+| Worker | `src/worker/launch.js` starts the services. `panel-requests.js` handles the extension's own messages. Chat coordination, tab state, recording and the existing tool dispatch live in the other worker sources and the shared `ki-*` modules in `src/adapters/`. |
 | Page scripts | `src/content/` owns the selection toolbar, answer card and the recorder entry point. The panel and selection card share local font sources. |
-| Model connections | `providers/model-directory.mjs`, `model-settings.mjs` and `storage.mjs` share discovery, defaults and per-chat preferences. Each edit changes the provider revision. Pending requests must still match it before sending. `background/models/` owns Chat Completions, Messages, usage, cancellation, retry and stream assembly. |
-| Conversations | `background/chat/` owns IndexedDB, chat titles, tab bindings, retention, ordered writes, transcript projection and context summaries. `src/worker/transcript-store.js` connects the journal to live replies and replay. |
-| Documents | `pages/documents/` handles attachments, PDFs and references. `background/documents/` owns card contracts, saved writing, revisions, archives and restoration. |
-| Browser and local tools | `background/browser/`, `background/mcp/` and `background/local/` own the browser result, dialog, MCP protocol and native job interfaces. The separately installed host stays in `tools/host/`. |
+| Model connections | `src/providers/model-directory.mjs`, `model-settings.mjs` and `storage.mjs` share discovery, defaults and per-chat preferences. Each edit changes the provider revision. Pending requests must still match it before sending. `src/background/models/` owns Chat Completions, Messages, usage, cancellation, retry and stream assembly. |
+| Conversations | `src/background/chat/` owns IndexedDB, chat titles, tab bindings, retention, ordered writes, transcript projection and context summaries. `src/worker/transcript-store.js` connects the journal to live replies and replay. |
+| Documents | `src/pages/documents/` handles attachments, PDFs and references. `src/background/documents/` owns card contracts, saved writing, revisions, archives and restoration. |
+| Browser and local tools | `src/background/browser/`, `src/background/mcp/` and `src/background/local/` own the browser result, dialog, MCP protocol and native job interfaces. The separately installed host stays in `tools/host/`. |
 
-Add runtime files to Git before packaging. Files under `src/` and `tools/` are development inputs. The packaged application imports installed ES modules directly. The private sources listed by the builder share their respective entry point's scope. Imports in those sources resolve from the generated entry point. Use the existing module interfaces for code that can be tested on its own.
+Add runtime files to Git before packaging. The build copies the manifest and installed modules from `src/` and maps the libraries in [vendor/](../vendor/) to their Chrome paths. Only the resulting extension files go into `dist/` and the ZIP. The private sources listed by the builder share their respective entry point's scope. Imports in those sources resolve from the generated entry point. Use the existing module interfaces for code that can be tested on its own.
 
 ## Compatibility and provenance
 
 Parts of the panel, worker, styles and page scripts were recovered from the previous customized extension because the original development checkout was unavailable. Some private identifiers and earlier wire names remain. Application source is now editable directly. The build reads that source and never reconstructs it from the old bundles.
 
-Bundled third-party code remains local, including the OpenAI and Anthropic clients in `background/libraries/`, markup and math support in `pages/libraries/`, KaTeX and rrweb in `src/content/libraries/`, and static React, syntax highlighting, document and OCR dependencies. Some third-party filenames carry upstream hashes. The generated `chunks/sidepanel-CUbsl7eV.js` is a one-line re-export for lazy modules that still import that URL. It loads the same panel instance.
+Third-party code stays local. See the [dependency map](../vendor/README.md) for source and installed paths. Some third-party filenames carry upstream hashes. The generated `chunks/sidepanel-CUbsl7eV.js` is a one-line re-export for lazy modules that still import that URL. It loads the same panel instance.
 
 Existing `ki_*` and `sidepanel_*` keys, the version 1 `webbridge-conversations` database and the `cert-x.chats` backup format are preserved. An older account's locally stored owner ID is read for matching its chats. It is never used to authenticate model requests. History belonging to a separate Chrome profile or extension ID remains separate.
 

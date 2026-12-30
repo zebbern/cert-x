@@ -3,7 +3,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs"), path = require("node:path"), vm = require("node:vm");
 const scope = vm.createContext({...require("../../../background/documents/card-contract.mjs")});
 for (const file of ["ki-chat-cards.js", "ki-present-data.js"])
-  vm.runInContext(fs.readFileSync(path.join(__dirname, "../src",file), "utf8"), scope);
+  vm.runInContext(fs.readFileSync(path.join(__dirname, "../../../src/adapters",file), "utf8"), scope);
 
 test("only an unrequested exact copy of the chart in this response starts folded", () => {
   const card = (name,args) => ({ kind:"tool", status:"success", id:name, toolCallId:name, name, args, kiResponseId:"one" });
@@ -42,7 +42,7 @@ test("a live view follows its other window and ignores delayed echoes, stale rea
       useState(initial){const value=typeof initial==="function"?initial():initial;
         return [value,next=>{if(typeof next==="object")state.push(next.query);}];}},
   });
-  vm.runInContext(fs.readFileSync(path.join(__dirname,"../src/ki-present-data.js"),"utf8"),env);
+  vm.runInContext(fs.readFileSync(path.join(__dirname,"../../../src/adapters/ki-present-data.js"),"utf8"),env);
   const [,update]=env.kiPresentState(key,{query:""});
   assert.equal(typeof listener,"function");
   listener({other:{newValue:{query:"unrelated"}}});

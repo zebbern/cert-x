@@ -1,6 +1,6 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict"), fs = require("node:fs"), path = require("node:path"), vm = require("node:vm");
-const source = fs.readFileSync(path.join(__dirname, "../src/ki-components.js"), "utf8");
+const source = fs.readFileSync(path.join(__dirname, "../../../src/adapters/ki-components.js"), "utf8");
 const { kiPickerCatalog: catalog, kiPickerKey: key, kiPickerView: view } = vm.runInNewContext(
   source + "\n;({kiPickerCatalog,kiPickerKey,kiPickerView})");
 const make = (id, name, connectionId = "one") => ({ modelId: id, connectionId, label: name });

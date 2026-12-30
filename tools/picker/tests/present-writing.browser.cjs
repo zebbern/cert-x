@@ -2,13 +2,13 @@
 const assert = require("node:assert/strict"), fs = require("node:fs"), path = require("node:path");
 const { chromium } = require("../../playwright-module.cjs");
 const root = path.resolve(__dirname, "../../..");
-const js = fs.readFileSync(path.join(__dirname, "../src/ki-present-writing.js"), "utf8");
+const js = fs.readFileSync(path.join(__dirname, "../../../src/adapters/ki-present-writing.js"), "utf8");
 const html = `<!doctype html><meta charset=utf-8>
 <style>
   body { --wb-font: system-ui; --wb-bg: white; --wb-text: #222; --wb-line: #ccc; --wb-mid: #555;
     --wb-fill-1: #eee; --wb-error: #a22; --wb-blue: #36d; }
 </style>
-<link rel="stylesheet" href="/tools/picker/src/ki-present-writing.css">
+<link rel="stylesheet" href="/src/adapters/ki-present-writing.css">
 <div id="root"></div>
 <script type="module">
   import {o as wrap} from "/chunks/chunk-vqPEJQhX.js";
@@ -67,7 +67,7 @@ async function run() {
       if (!name) return route.fulfill({contentType:"text/html", body:html});
       if (name === "background/documents/store.mjs" || name === "background/documents/revisions.mjs")
         return route.fulfill({contentType:"text/javascript",path:path.join(root,name)});
-      if (name === "tools/picker/src/ki-present-writing.css" || /^chunks\/[\w.-]+\.js$/.test(name))
+      if (name === "src/adapters/ki-present-writing.css" || /^chunks\/[\w.-]+\.js$/.test(name))
         return route.fulfill({ path:path.join(root,name) });
       return route.abort();
     });

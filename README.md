@@ -24,7 +24,14 @@ Load `dist/` in Chrome, or share `cert-x.zip`. The build also refreshes the deve
 
 For development in a Git checkout, track new runtime files before packaging. Run `npm run test:build` to check the inventory, exercise the model and storage interfaces, and verify two clean rebuilds.
 
-The panel, service worker, selection toolbar and recorder build from editable source in `src/` and `tools/picker/src/`. English and Chinese UI messages live in `pages/i18n/`. The build uses local third-party libraries and assets. It requires no Kimi installation, account, downloaded extension or patch step. Moonshot remains available as an optional model provider.
+Edit the extension under [src/](src/). Rebuilding replaces the installed copies at the repository root. The build is independent of Kimi. Moonshot remains available as an optional model provider.
+
+| Directory | Contents |
+|---|---|
+| [src/](src/) | Extension code, Chrome manifest, translations and first-party assets |
+| [vendor/](vendor/) | Offline dependencies, fonts, provider logos and bundled libraries |
+| [tools/](tools/) | Build scripts, tests and the optional native host |
+| [docs/](docs/) | Developer guides and [reference documents](docs/references/) |
 
 Click the version in Settings to copy the version and build ID. Each rebuild writes `pages/build.json`. Run `node tools/picker/build-inventory.cjs` to print the matching file list, sizes, hashes and duplicate groups. The inventory covers extension resources and leaves tests, local connection data, development tools and evidence in the checkout.
 
@@ -112,21 +119,21 @@ This is a manual browser control, independent of profiles and Full access. Rules
 
 ## Security testing
 
-The Bug bounty profile includes native security testing derived from PTK v10 — one extension, nothing else to install (setup, companion upgrade notes and limits: [security/README.md](security/README.md)). Open **Settings → Security testing** or use the compact chat panel to select a target, engines, accounts, and scan preset. The agent can run the same capabilities through its security tools and use results for follow-up testing.
+The Bug bounty profile includes native security testing derived from PTK v10 — one extension, nothing else to install (setup, companion upgrade notes and limits: [security documentation](src/security/README.md)). Open **Settings → Security testing** or use the compact chat panel to select a target, engines, accounts, and scan preset. The agent can run the same capabilities through its security tools and use results for follow-up testing.
 
 DAST, IAST, SAST and SCA share cert-x's permissions, browser controls, workspaces, findings and Outputs. Supporting agent tools provide request capture/replay, workflow recording/macros, JWT operations, reconnaissance, codecs and browser port observations. A successful start does not establish coverage; inspect readiness, progress, skips and evidence before drawing conclusions.
 
-**Thorough** and **PTK defaults** — strategies, link discovery, scheduler behavior, per-run overrides, user limits and concise status output — are described in [security/README.md](security/README.md).
+**Thorough** and **PTK defaults** — strategies, link discovery, scheduler behavior, per-run overrides, user limits and concise status output — are described in [security documentation](src/security/README.md).
 
 For an agent-created text payload up to 256 KiB, the browser `upload` tool accepts `generated: { filename, content, mimeType? }` and a CSS file-input selector. It selects an in-memory file without a local download or native-host setup. Existing user attachment IDs and absolute local paths remain supported. Path-based selections return a zero-byte warning when Chrome cannot distinguish a missing source from an intentionally empty file, and a stalled debugger command returns a bounded error rather than holding the agent indefinitely.
 
 Use a browser tab logged into the intended account for IAST/SAST/SCA. Verified saved header/cookie snapshots support DAST, replay and account comparisons; they do not create a separate browser identity. Configure workspace targets and exclusions, inspect protected evidence, and verify identities when comparing accounts. Request status alone does not prove an access-control issue.
 
-Findings and evidence remain owned by their chat and aggregate through workspace outputs. Completed evidence survives worker restart; interrupted scans are not silently replayed. Old companion records and coexistence with existing PTK installations are covered in [security runtime, configuration and validation](security/README.md), along with supported transports, recovery, test evidence and limitations.
+Findings and evidence remain owned by their chat and aggregate through workspace outputs. Completed evidence survives worker restart; interrupted scans are not silently replayed. Old companion records and coexistence with existing PTK installations are covered in [security runtime, configuration and validation](src/security/README.md), along with supported transports, recovery, test evidence and limitations.
 
 ## Knowledge graph
 
-Recon and findings build a persistent map of the target, stored per workspace and shared across its chats (a chat outside a workspace keeps its own). `graph_write` adds typed nodes (origins, routes, params, tech, roles, accounts, findings, observations, evidence) and edges; `graph_find` filters or traverses; `graph_digest` returns the decision summary — coverage counts, unvisited routes, untested inputs, chainable findings and playbook suggestions. Playbook seeds distilled from common methodology (sources: `checkbox/bugbounty.html`, the file-upload attack map and the Agentic AI Red Team Checklist in `checkbox/`; file-upload chains, SQLi through WAF bypass, LFI wrappers, XXE, OAuth/2FA takeover, IDOR, business logic, SSRF, deserialization, agentic-AI/LLM attacks) are matched against the frontier on demand, never stored in the prompt. The map survives restarts and holds up to 500 nodes; past 2 MiB the oldest observations are dropped first. `graph_write` with `reset:true` clears it.
+Recon and findings build a persistent map of the target, stored per workspace and shared across its chats (a chat outside a workspace keeps its own). `graph_write` adds typed nodes (origins, routes, params, tech, roles, accounts, findings, observations, evidence) and edges; `graph_find` filters or traverses; `graph_digest` returns the decision summary — coverage counts, unvisited routes, untested inputs, chainable findings and playbook suggestions. Playbook seeds distilled from common methodology (sources: the [reference documents](docs/references/); file-upload chains, SQLi through WAF bypass, LFI wrappers, XXE, OAuth/2FA takeover, IDOR, business logic, SSRF, deserialization, agentic-AI/LLM attacks) are matched against the frontier on demand, never stored in the prompt. The map survives restarts and holds up to 500 nodes; past 2 MiB the oldest observations are dropped first. `graph_write` with `reset:true` clears it.
 
 cert-x stores tool call counts, error counts, and which tools succeeded after an error in local Chrome storage. The agent can read a summary through `get_capabilities` under `telemetry` to identify repeated failures.
 
@@ -233,7 +240,7 @@ Build before running the tests. The build checks each panel and worker module fo
 
 ```text
 node tools/picker/apply-picker.js
-node --test tools/host/tests/*.test.js tools/host/tests/*.test.cjs tools/picker/tests/*.test.js providers/*.test.js tools/ptk/*.test.cjs tools/ptk/*.test.mjs tools/security/tests/*.test.mjs
+node --test tools/host/tests/*.test.js tools/host/tests/*.test.cjs tools/picker/tests/*.test.js src/providers/*.test.js tools/ptk/*.test.cjs tools/ptk/*.test.mjs tools/security/tests/*.test.mjs
 ```
 
 After `npm run build`, use `npm run test:dist` to load only the packaged files in disposable Chrome profiles. After `npm run package`, use `npm run test:zip` to check the archive byte for byte and run the same tests on the extracted extension. Run `node tools/picker/tests/options.browser.cjs` for the options page's theme, language, saved grants and side-panel checks.
@@ -283,4 +290,4 @@ node tools/host/tests/security-browser-workers.test.cjs
 
 The native-host test checks same-conversation tool enablement, Full access, approval overrides, files, commands, local/remote MCP, jobs and outputs. It uses temporary Chromium host registration and refuses to replace an existing registration. Chrome/Edge registrations are unaffected. Browser control tests use a local WebSocket fixture, never the user's running controller.
 
-Browser checks load Playwright through `tools/playwright-module.cjs` (`PLAYWRIGHT_MODULE` names a module outright; otherwise the repository's `node_modules`, then the Windows global npm install, `npm i -g playwright`) and find Chromium with `tools/chromium-path.cjs` (the newest build Playwright has installed; `CHROMIUM_PATH` overrides); three unit files (`providers/authz.test.js`, `providers/security.test.js`, `tools/security/tests/detectors-analysis.test.mjs`) launch Chromium too; provision a build with `npx playwright install chromium`. `dast-differential.test.mjs` and `investigation-api.test.mjs` also need the pinned upstream reference beside the repository; see [verification references](tools/security/reference/README.md) for the exact commit. The expanded targeted fixtures also require Node's SQLite support and Python with Jinja2. Security detector tests include isolated browser execution; see [security verification](security/README.md) for the independent PTK reference and per-engine parity commands.
+Browser checks load Playwright through `tools/playwright-module.cjs` (`PLAYWRIGHT_MODULE` names a module outright; otherwise the repository's `node_modules`, then the Windows global npm install, `npm i -g playwright`) and find Chromium with `tools/chromium-path.cjs` (the newest build Playwright has installed; `CHROMIUM_PATH` overrides); three unit files (`src/providers/authz.test.js`, `src/providers/security.test.js`, `tools/security/tests/detectors-analysis.test.mjs`) launch Chromium too; provision a build with `npx playwright install chromium`. `dast-differential.test.mjs` and `investigation-api.test.mjs` also need the pinned upstream reference beside the repository; see [verification references](tools/security/reference/README.md) for the exact commit. The expanded targeted fixtures also require Node's SQLite support and Python with Jinja2. Security detector tests include isolated browser execution; see [security verification](src/security/README.md) for the independent PTK reference and per-engine parity commands.

@@ -1,6 +1,6 @@
 const test = require("node:test"), assert = require("node:assert/strict"), fs = require("node:fs"), path = require("node:path"), vm = require("node:vm"), { webcrypto } = require("node:crypto");
 const inputCode = fs.readFileSync(path.join(__dirname, "../../../security/compat/dast-inputs.js"), "utf8");
-const code = fs.readFileSync(path.join(__dirname, "../src/ki-dast.js"), "utf8"), plain = value => JSON.parse(JSON.stringify(value));
+const code = fs.readFileSync(path.join(__dirname, "../../../src/adapters/ki-dast.js"), "utf8"), plain = value => JSON.parse(JSON.stringify(value));
 function fixture(initial = {}) {
   const local = structuredClone(initial.local || {}), sessionData = structuredClone(initial.session || {}), events = {}, calls = [], outputs = [], downloads = [], alarms = new Map();
   let disabled = false, failRun = false, loseReply = false, failExport = false, beforeRun;

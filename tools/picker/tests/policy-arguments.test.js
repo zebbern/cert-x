@@ -2,7 +2,7 @@
 // the wrapper checks each call: it fixes what is unambiguous, and answers the
 // rest with the expected shape and the model's own call corrected.
 const test = require("node:test"), assert = require("node:assert/strict"), fs = require("node:fs"), path = require("node:path"), vm = require("node:vm");
-const code = fs.readFileSync(path.join(__dirname, "../src/ki-permissions.js"), "utf8");
+const code = fs.readFileSync(path.join(__dirname, "../../../src/adapters/ki-permissions.js"), "utf8");
 const tabs = [{ tabId: 11, url: "https://github.com/a/repo/pull/4", title: "PR #4" }, { tabId: 12, url: "https://github.com/a/other", title: "other" }, { tabId: 13, url: "https://example.test/app", title: "App" }];
 const scope = vm.createContext({ console, crypto: { randomUUID: () => "id", subtle: {} }, kiOpenTabs: async () => tabs,
   chrome: { storage: { local: { get: async () => ({ sidepanel_approval_mode: "full_access" }), set: async () => {} }, onChanged: { addListener() {} } }, runtime: { id: "test", getURL: file => "chrome-extension://test/" + file, onMessage: { addListener() {} } } } });

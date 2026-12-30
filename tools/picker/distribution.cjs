@@ -4,6 +4,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { execFileSync } = require("node:child_process");
 const inventory = require("./build-inventory.cjs");
+const {extensionFiles} = require("./extension-files.cjs");
 const check = require("./check-extension.cjs");
 const outputs = require("./outputs.cjs");
 const root = path.resolve(__dirname,"../..");
@@ -12,18 +13,21 @@ const {replaceBuild,archive} = require("./package-files.cjs");
 
 function buildDist(source,dest) {
   replaceBuild(dest,"cert-x",outputs.build,next=>{
-    // A developer can have unrelated untracked files in resource directories.
-    // A clean source archive has no Git metadata and uses its inventory directly.
-    let allowed;
+    const inputs = extensionFiles(source);
+    // Check source paths before mapping them. Every runtime path in an
+    // unpacked developer checkout is deliberately ignored by Git.
     if (fs.existsSync(path.join(source,".git"))) {
       const paths = execFileSync("git",["ls-files","--cached","-z"],{cwd:source,encoding:"utf8",windowsHide:true});
-      allowed = new Set([...paths.split("\0"),...Object.values(outputs)]);
+      const tracked = new Set(paths.split("\0"));
+      for (const input of inputs.values()) {
+        if (!tracked.has(input)) throw Error("Untracked extension resource: "+input+". Track it or move it outside the runtime folders.");
+      }
     }
-    for (const {name} of inventory(source).files) {
-      if (allowed && !allowed.has(name)) throw Error("Untracked extension resource: "+name+". Track it or move it outside the runtime folders.");
+    for (const output of Object.values(outputs)) if (output !== outputs.build) inputs.set(output,output);
+    for (const [name,input] of inputs) {
       const file = path.join(next,name);
       fs.mkdirSync(path.dirname(file),{recursive:true});
-      fs.copyFileSync(path.join(source,name),file);
+      fs.copyFileSync(path.join(source,input),file);
     }
     check(next);
     const {build,files} = inventory(next);

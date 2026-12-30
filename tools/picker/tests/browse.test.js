@@ -14,7 +14,7 @@ global.jn = (node, role) => {
   if (p.focused === true) out.push("focused");
   return out;
 };
-const B = require("../src/ki-browse.js");
+const B = require("../../../src/adapters/ki-browse.js");
 
 let next = 1;
 function ax(role, name, extra = {}, children = []) {

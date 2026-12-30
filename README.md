@@ -1,29 +1,28 @@
 # cert-x
 
-Chrome extension that lets an AI agent use the browser: open pages, click, fill forms, and read what is on screen. The side panel is the chat. Model providers, MCP servers, and approval settings live in the panel.
+cert-x is an AI assistant in Chrome’s side panel. Ask it to read open tabs, work with PDFs, draft documents, or fill forms. Choose a local model or connect a hosted provider. MCP servers and local computer tools are optional.
 
-## Load it
+## Install in Chrome
 
-1. Extract the `cert-x.zip` asset from a [release](https://github.com/zebbern/cert-x/releases) that includes it, or build `dist/` from source below.
-2. Open `chrome://extensions` and turn on Developer mode.
-3. Choose **Load unpacked** and select the extracted folder containing `manifest.json`, or the built `dist/` directory.
-4. Open the cert-x side panel. After rebuilding or updating the files, click **Reload** on the extension card.
+1. Sign in to GitHub, open [builds from main](https://github.com/zebbern/cert-x/actions/workflows/extension.yml?query=branch%3Amain+event%3Apush), and select the latest successful run. Under **Artifacts**, download **cert-x**. You can also [build from source](#build-from-source).
+2. Extract the ZIP to a folder you plan to keep. It should contain `manifest.json` at the top level.
+3. Open `chrome://extensions`, turn on **Developer mode**, choose **Load unpacked**, and select that folder.
+4. Open cert-x from the toolbar. Choose **Add a provider** and select a model. Provider keys and MCP tokens are stored in your Chrome profile.
 
-If Chrome already loads this checkout, keep that path and run `npm run build` before reloading. Changing the unpacked path can create a different extension ID with separate Chrome storage and native host registration.
-
-API keys and MCP tokens stay in Chrome storage on your machine. They are not in this repo.
+**Updating an existing installation** — Use the same folder and click **Reload** on the extension card. Loading a new folder can change the extension ID, separating the new installation from your history and native host registration. If you already load the repository root, run `npm run build` there before reloading.
 
 ## Build from source
 
-Use Node.js 24 and npm. The extension build runs offline with no package installation, API key, browser profile or previous build. Run these commands at the repository root.
+Use Node.js 24 and npm. From a source ZIP or a Git checkout, run these commands at the repository root. Building works offline without installing packages or entering credentials.
 
 ```text
 npm run build
-npm run test:build
 npm run package
 ```
 
-`build` regenerates the development files in place and creates a standalone `dist/`. Track new runtime files in Git before packaging. `test:build` checks the file inventory and rebuilds from an empty output set twice. `package` rebuilds and writes `cert-x.zip` with the manifest at its root, using Windows' built-in tar or the Unix zip command. GitHub Actions verifies the archive on pull requests and pushes to main, and attaches it when a release is published.
+Load `dist/` in Chrome, or share `cert-x.zip`. The build also refreshes the developer checkout in place. Packaging uses Windows tar or Unix zip. GitHub Actions checks the ZIP on pull requests and pushes to main. Published [releases](https://github.com/zebbern/cert-x/releases) receive a `cert-x.zip` asset.
+
+For development in a Git checkout, track new runtime files before packaging. Run `npm run test:build` to check the inventory, exercise the model and storage interfaces, and verify two clean rebuilds.
 
 The panel, service worker, selection toolbar and recorder build from editable source in `src/` and `tools/picker/src/`. English and Chinese UI messages live in `pages/i18n/`. The build uses local third-party libraries and assets. It requires no Kimi installation, account, downloaded extension or patch step. Moonshot remains available as an optional model provider.
 
@@ -35,7 +34,7 @@ See the [source and migration notes](docs/extension-migration.md) for the module
 
 Use **Add a provider** on first launch or **Manage models** in the model menu. Open profiles and workspaces from the panel or Settings. **Duplicate** creates a draft until you press **Save**. Back asks about unsaved edits. In narrow panels, **Open saved settings in a new tab** leaves the draft in the panel and opens the saved section separately.
 
-For a standard hosted provider, choose the provider and enter your key. cert-x supplies its name and URL and discovers models automatically. Use **Set name**, **Change URL** or **Set model IDs** for exceptions. Local and custom endpoints stay editable.
+For a standard hosted provider, choose the provider and enter your key. cert-x supplies its name and URL and discovers models automatically. Use **Set name**, **Change URL** or **Set model IDs** for exceptions. Local and custom endpoints stay editable. See [Choosing a model](docs/provider-notes.md) for provider priority, offline behavior and troubleshooting.
 
 Choose a profile beside the model picker. **Default** offers every tool and MCP server except security testing; **Research** starts with browser and file tools, while **Coding** and **Bug bounty** also include commands. Job status and Stop remain available. Research, Coding and Bug bounty start with no MCP servers selected; choose existing connections under **Settings → Profiles**. Profiles do not enable local access or change your approval mode.
 

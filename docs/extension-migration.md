@@ -16,7 +16,7 @@ The package command refreshes the loadable checkout, creates `dist/` and writes 
 
 The build tests initialize the installed modules separately, exercise provider events and storage contracts, and rebuild in a temporary directory from Git-listed files. The clean copy has no existing outputs or package installation. A second build must replace stale outputs byte for byte.
 
-The Chrome checks require Playwright and a browser that loads unpacked extensions. `PLAYWRIGHT_MODULE` and `CHROMIUM_PATH` override discovery. `npm run test:dist` tests `dist/`. `npm run test:zip` extracts the release archive using Windows tar or Unix unzip, compares it against `dist/`, then runs the same checks on the extracted files. Each fixture uses an isolated profile and local data. These checks cover startup, language switching, restoring earlier chats, compaction, model selection, recording, reply rendering, dialogs, PDF/OCR and backup.
+The Chrome checks require Playwright and a browser that loads unpacked extensions. `PLAYWRIGHT_MODULE` and `CHROMIUM_PATH` override discovery. `npm run test:dist` tests `dist/`. `npm run test:zip` extracts the release archive using Windows tar or Unix unzip, compares it against `dist/`, then runs the same checks on the extracted files. Each fixture uses an isolated profile and local data. These checks cover startup, language switching, restoring earlier chats, compaction, model selection, pause and resume, steering, MCP sign-in, recording, reply rendering, dialogs, document loaders, PDF/OCR and backup.
 
 The Windows native-host integration check is separate. `node tools/picker/tests/native-test.js --dist` needs Chromium and a free Chromium host registration. It uses a temporary local host and fixture MCP servers. Live-provider checks are opt-in and can incur charges. See the Playwright instructions in [AGENTS.md](../AGENTS.md).
 
@@ -25,11 +25,11 @@ The Windows native-host integration check is separate. `node tools/picker/tests/
 | Area | Source and responsibility |
 |---|---|
 | Build | `tools/picker/build-application.cjs` lists entry declarations in execution order. `outputs.cjs` names the generated files. `apply-picker.js` writes the loadable checkout. `distribution.cjs` copies the installed inventory and checks its build ID. |
-| Panel | `src/panel/` contains the React interface and hooks. `src/styles/` holds its CSS and font list. `pages/panel/` owns appearance preferences and tab mentions. `pages/i18n/` holds the editable English and Chinese catalogs. |
+| Panel | `src/panel/` contains the React interface and hooks. `src/styles/` holds its CSS and font list. `pages/panel/` owns appearance preferences, tab mentions and syntax highlighting. `pages/i18n/` holds the editable English and Chinese catalogs. |
 | Worker | `src/worker/launch.js` starts the services. `panel-requests.js` handles the extension's own messages. Chat coordination, tab state, recording and the existing tool dispatch live in the other worker sources and shared `ki-*` adapters. |
 | Page scripts | `src/content/` owns the selection toolbar, answer card and the recorder entry point. The panel and selection card share local font sources. |
-| Model connections | `providers/model-directory.mjs`, `model-settings.mjs` and `storage.mjs` share discovery, defaults and per-chat preferences. `background/models/` owns Chat Completions, Messages, usage, cancellation, retry and stream assembly. |
-| Conversations | `background/chat/` owns IndexedDB, retention, ordered writes, transcript projection and context summaries. `src/worker/transcript-store.js` connects the journal to live replies and replay. |
+| Model connections | `providers/model-directory.mjs`, `model-settings.mjs` and `storage.mjs` share discovery, defaults and per-chat preferences. Each edit changes the provider revision. Pending requests must still match it before sending. `background/models/` owns Chat Completions, Messages, usage, cancellation, retry and stream assembly. |
+| Conversations | `background/chat/` owns IndexedDB, chat titles, tab bindings, retention, ordered writes, transcript projection and context summaries. `src/worker/transcript-store.js` connects the journal to live replies and replay. |
 | Documents | `pages/documents/` handles attachments, PDFs and references. `background/documents/` owns card contracts, saved writing, revisions, archives and restoration. |
 | Browser and local tools | `background/browser/`, `background/mcp/` and `background/local/` own the browser result, dialog, MCP protocol and native job interfaces. The separately installed host stays in `tools/host/`. |
 

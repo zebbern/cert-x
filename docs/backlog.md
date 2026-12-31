@@ -25,3 +25,11 @@
    `chat-cards.browser.cjs` and `writing-retention.browser.cjs` when running
    the full suite. The runner prints stderr for each failed check. Record
    the Chromium version and the step that failed before retrying.
+   `reply-ui.browser.cjs` times out at the wait for highlighted code after
+   **Show highlighting** is clicked on the 1,200-row JSON block, but only
+   while the machine is busy: 0 of 8 runs failed idle, 10 of 14 under
+   contention (Chromium 161.0.8219.4, Playwright 1.59.1, 2026-12-31). In the
+   failing runs the page had the highlighted code visible about one second
+   after the click and kept painting, while the test's 30-second wait ended
+   after 62 to 282 seconds of page time. The test process is being starved,
+   not the page. Run browser checks one at a time.

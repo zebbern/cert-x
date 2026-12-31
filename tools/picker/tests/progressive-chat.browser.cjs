@@ -72,7 +72,7 @@ async function check(ctx){
     }
     assert.equal(requests.length,1);
     assert.equal(requests[0].name,"fast");
-    assert.equal(catalogs.filter(id=>id==="fast").length,2,"one panel lookup and one worker lookup for the turn");
+    assert.equal(catalogs.filter(id=>id==="fast").length,1,"a turn reuses the panel's stored catalog for the preferred provider");
     for(const response of pending)reply(response,"Slow reader");
     await question.getByRole("radio",{name:"Friday"}).check();
     await p.waitForFunction(async()=>Object.values(await chrome.storage.session.get(null))

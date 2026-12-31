@@ -34,6 +34,8 @@ A replay is anonymous by default and needs no native host. `withSession: true` a
 
 Every replay result carries a `verdict` read from the response itself: `ok`, `challenge`, `rate_limited`, `auth_required`, `blocked` or `not_found`. A bot defense's answer names the defense (Cloudflare, Akamai Bot Manager, DataDome, PerimeterX, AWS WAF, F5 BIG-IP) and says that a miss behind it proves nothing. The DAST engine counts the probes a bot defense answered, and the scan reports them as the coverage gap `probes_blocked_by_bot_defense`.
 
+A probe replayed by hand is paced by its answers. The third replay of one input (same method, origin, path and parameter names, whatever the payload values) that answers exactly like the two before it carries a `detailHint`: payloads that share a bypass class count as one, so switch class or move on. A changed status or size starts the count over; the tally is kept per chat for the worker's lifetime (`src/security/engine/replay-pace.mjs`).
+
 ## Build and verification
 
 `node tools/picker/apply-picker.js` validates the packaged module graph and capability inventory, then rebuilds cert-x's generated bundles. Normal builds use maintained files in this checkout; they do not read inspiration folders or fetch moving upstream data. `tools/security/import.cjs` is a guarded one-time provenance import, not the normal build.

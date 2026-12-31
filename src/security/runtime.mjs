@@ -8,6 +8,7 @@ import { createCookiePolicies } from './engine/cookies.mjs';
 import { OPERATION_SCHEMAS } from './engine/operation-arguments.mjs';
 import { precondition } from './engine/precondition.mjs';
 import { responseVerdict } from './engine/response-verdict.mjs';
+import { REPLAY_PACE_KEYS, replayPaceHint, replayPaceKey } from './engine/replay-pace.mjs';
 import { readProgressResponse } from './engine/progress.mjs';
 import { parseSpec, specSummary, describeOperations, createApiOperations } from './engine/openapi.mjs';
 import { createCandidateWorkflows } from './engine/candidates.mjs';
@@ -381,6 +382,7 @@ export function createSecurityRuntime({resources}={}) {
     };
     return redact(result);
   }
+  const replayPace = new Map();
   async function replay(args,context) {
     assertIdle();const input=args.request||args;
     if(args.accountId&&!args.account&&!context.account)throw admissionError('Account snapshot was not resolved.');
@@ -396,7 +398,13 @@ export function createSecurityRuntime({resources}={}) {
     const dispatch=()=>request.sendRequest(schema);
     const result=context.withRequest?await context.withRequest(schema.request,dispatch):await dispatch();
     // Said with the response, since it decides whether a miss means anything.
-    return {...(sessionCookies?hideSessionCookies(result,sessionCookies):result),verdict:responseVerdict(result?.response||{})};
+    const verdict=responseVerdict(result?.response||{});
+    // An input that keeps answering the same way is spent; the third identical answer says so.
+    const key=replayPaceKey({method,url:url.href,body:input.body},context.owner??'');
+    const pace=replayPaceHint(replayPace.get(key),result?.response);
+    if(!replayPace.has(key)&&replayPace.size>=REPLAY_PACE_KEYS)replayPace.clear();
+    replayPace.set(key,pace.record);
+    return {...(sessionCookies?hideSessionCookies(result,sessionCookies):result),verdict,...(pace.hint&&verdict.status==='ok'?{detailHint:pace.hint}:{})};
   }
   const apiOperations=createApiOperations({replay});
   const supplementalBackends=createSupplementalBackends();

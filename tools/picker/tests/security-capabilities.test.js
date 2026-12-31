@@ -26,6 +26,11 @@ test('agent-facing progress and findings omit bulk while retaining counts, refer
  const f=await fixture(),run={runId:'run-1',state:'running',engines:['DAST'],requestsSent:12,config:{maxRequests:20},summary:{findings:1,byModule:{xss:1}},coverage:{dast:{tasksPlanned:20,probeDispatches:12,taskSkips:0}},engineStatus:{DAST:{status:'running',idle:false,progress:{done:12,total:20},taskQueue:8,nativeBulk:'x'.repeat(20000)}},lastStatus:{nativeBulk:'y'.repeat(20000)},wait:{outcome:'timeout'}};
  const status=f.agentResult('status',{},run);assert.equal(status.runId,'run-1');assert.equal(status.coverage.dast.probeDispatches,12);assert.equal(status.engineStatus.DAST.progress.total,20);assert.equal(status.wait.outcome,'timeout');assert.deepEqual(plain(status.requestBudget),{used:12,limit:20,exhausted:false});assert.equal(status.lastStatus,undefined);assert.ok(JSON.stringify(status).length<2000);
  assert.equal(f.agentResult('status',{detail:'full'},run),run);
+ // The ordering is said while it can still change the next call.
+ const waiting={...run,coverage:{dast:{tasksPlanned:20,tasksExecuted:12,writeProbesQueued:6}}};
+ assert.match(f.agentResult('status',{},waiting).detailHint,/6 state-changing probes are waiting behind the read probes/);
+ assert.doesNotMatch(f.agentResult('status',{},{...waiting,state:'completed'}).detailHint,/state-changing probes are waiting/,'a finished run has nothing left to wait for');
+ assert.doesNotMatch(f.agentResult('status',{},{...waiting,coverage:{dast:{tasksPlanned:20,tasksExecuted:12,writeProbesQueued:0}}}).detailHint,/state-changing probes/,'no waiting probes, no sentence');
  const finding=(id,fields)=>({id,engine:'DAST',moduleId:'xss',title:'Reflected XSS',severity:'high',confidence:78,location:{url:'https://fixture.test/?q=x',param:'q'},evidence:{response:'z'.repeat(20000)},...fields});
  const observed=[finding('cmd',{moduleId:'os_command_injection',title:'OS command injection',confidence:92,classification:'execution_observed'})];
  const candidates=[{engine:'DAST',moduleId:'xss',ruleId:'xss_reflected',title:'Reflected XSS',severity:'high',confidence:78,findings:Array.from({length:34},(_,i)=>finding('xss'+i,{location:{param:'p'+i}}))},

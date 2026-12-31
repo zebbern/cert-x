@@ -145,6 +145,8 @@ export function createSecurityService(runtime, { storage = globalThis.chrome?.st
       proxySeededRequests: proxySeeded, selectedTargetSeededRequests: selectedTargetSeeded,
       seedCandidates: count(dast.seedCandidates), unsafeSeedSkipped: count(dast.unsafeSeedSkipped),
       tasksPlanned: planned, tasksExecuted: executed,
+      // State-changing probes wait behind the read probes; this is how many were still waiting.
+      writeProbesQueued: count(dast.writeTaskQueue),
       taskCounterMeaning: 'Tasks entered execution before any transport attempt',
       plannedMinusEntered, plannedMinusEnteredMeaning:'Accounting difference only; this is not an exact count of skipped HTTP requests. Inspect stop state, strategy skips and retained task errors.',
       probeDispatches, baselineDispatches, dastRequestsDispatched: dispatches, runRequestsDispatched: run.requestsSent,

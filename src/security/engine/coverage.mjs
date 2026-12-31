@@ -21,6 +21,9 @@ export function actionableCoverage(coverage = {}, { runId, engines = [], state }
   if (!ACTIVE.has(state) && coverage.dast?.plannedMinusEntered > 0) add('planned_tasks_not_entered', 'DAST', 'The planner count exceeds tasks entered at stop; selected testing was not fully accounted as executed.',
     { action:'inspect_run', instruction:'Compare planned, entered, strategy-skipped and error counts. This difference is not an exact number of unsent HTTP requests; report the measured gap without calling the scan complete.' },
     { planned:coverage.dast.tasksPlanned, entered:coverage.dast.tasksExecuted, difference:coverage.dast.plannedMinusEntered });
+  if (!ACTIVE.has(state) && coverage.dast?.writeProbesQueued > 0) add('state_changing_probes_not_run', 'DAST', 'State-changing probes were still waiting when the run stopped; they run after the read probes.',
+    { action:'continue_run', instruction:'The read probes went first so the scan did not fuzz the account while it was in use. To test forms and writes as the scanned account, let a run drain with security_scan_status waitForIdle once manual work on that account is done, or start it with its own accountId.' },
+    { queued:coverage.dast.writeProbesQueued });
   if (phase === 'dispatch_attribution_unknown') add('dispatch_attribution_unknown', 'DAST', 'Request counts cannot be attributed to DAST.', { action: 'inspect_evidence', instruction: 'Use retained request/response evidence; do not count other engines’ traffic as DAST probes.' });
 
   const classify = reason => {

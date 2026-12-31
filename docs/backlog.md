@@ -38,3 +38,9 @@
    (25.5 min, 12 finding groups) every finding was proven with the agent's own
    requests, so none had a candidate and the run ended without packages. Decide
    whether captured or replayed evidence should package a hand-proven finding.
+9. **Native host update while the host runs.** `stage-install.ps1` moves the
+   installed directory aside to publish the new tree, and Windows refuses to
+   move the working directory of a running process: with Chrome open the
+   update fails on `Move-Item` and rolls back cleanly (2026-12-31). The
+   command shown in settings should say to quit the browser first, or
+   publication should switch by manifest path instead of by moving directories.

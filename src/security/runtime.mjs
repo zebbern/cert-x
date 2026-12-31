@@ -354,19 +354,46 @@ export function createSecurityRuntime({resources}={}) {
       return {...result,scanId:session.id,engineStatus:clone(session.engineStates),supplemental,warnings:failures.map(([e,s])=>e+': '+s.error)};
     } catch(error) {for(const e of engines)if(reservations.get(e)===token)reservations.delete(e);if(globalThis.__certXSecurityDastContext===context)globalThis.__certXSecurityDastContext=null;throw error;}
   }
+  // A page cannot read its own HttpOnly cookies, and fetch refuses a Cookie header, so the
+  // tab's jar is read here and merged under whatever manual cookie names the caller passed.
+  async function attachSessionCookies(headerList,url,tabId){
+    const storeId=Number.isInteger(tabId)?(await browser.tabs.get(tabId).catch(()=>null))?.cookieStoreId:null;
+    const jar=await browser.cookies.getAll({url:url.href,...(storeId?{storeId}:{})});
+    const manual=headerList.filter(header=>header.name.toLowerCase()==='cookie').map(header=>header.value).join('; ');
+    for(let i=headerList.length-1;i>=0;i--)if(headerList[i].name.toLowerCase()==='cookie')headerList.splice(i,1);
+    const kept=new Set(manual.split(';').map(part=>part.split('=')[0].trim()).filter(Boolean));
+    const attached=[],value=[manual];
+    for(const cookie of jar)if(!kept.has(cookie.name)){attached.push(cookie.value);value.push(cookie.name+'='+cookie.value);}
+    const joined=value.filter(Boolean).join('; ');if(joined)headerList.push({name:'Cookie',value:joined});
+    return attached;
+  }
+  // Jar cookie values stay out of the result the model reads, wherever the target repeats
+  // them. Values under four characters are left alone because they match ordinary words.
+  function hideSessionCookies(result,secrets){
+    secrets=secrets.filter(value=>value.length>=4);
+    const redact=input=>{
+      if(typeof input==='string'){for(const secret of secrets)input=input.split(secret).join('[session cookie]');return input;}
+      if(Array.isArray(input))return input.map(redact);
+      if(!input||typeof input!=='object')return input;
+      return Object.fromEntries(Object.entries(input).map(([key,child])=>[key,redact(child)]));
+    };
+    return redact(result);
+  }
   async function replay(args,context) {
     assertIdle();const input=args.request||args;
     if(args.accountId&&!args.account&&!context.account)throw admissionError('Account snapshot was not resolved.');
     const account=args.account||context.account;
+    const url=new URL(input.url);const method=String(input.method||'GET').toUpperCase();
     const headerList=headers(input.headers);
     if(account){for(const name of ['cookie','authorization']){for(let i=headerList.length-1;i>=0;i--)if(headerList[i].name.toLowerCase()===name)headerList.splice(i,1);}headerList.push(...headers(account.headers));if(account.cookie)headerList.push({name:'Cookie',value:account.cookie});}
-    const url=new URL(input.url);const method=String(input.method||'GET').toUpperCase();
+    const sessionCookies=args.withSession===true?await attachSessionCookies(headerList,url,context.tabId??args.tabId):null;
     const raw=typeof input.raw==='string'?input.raw:`${method} ${url.href} HTTP/1.1\r\nHost: ${url.host}\r\n${headerList.map(x=>x.name+': '+x.value+'\r\n').join('')}\r\n${input.body??''}`;
     const schema=ptk_request.parseRawRequest(raw,{...app.settings.rbuilder,...args.options});schema.request.url=url.href;
     const request=new ptk_request();request.certXContext=context;request.isolatedRedirectSession=true;
     if(account)schema.opts.credentials='omit';
     const dispatch=()=>request.sendRequest(schema);
-    return context.withRequest?context.withRequest(schema.request,dispatch):dispatch();
+    const result=context.withRequest?await context.withRequest(schema.request,dispatch):await dispatch();
+    return sessionCookies?hideSessionCookies(result,sessionCookies):result;
   }
   const apiOperations=createApiOperations({replay});
   const supplementalBackends=createSupplementalBackends();

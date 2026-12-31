@@ -30,6 +30,8 @@ The engine can perform HTTP/browser testing supported by its native transports. 
 
 Ordinary replay supports scoped redirects and the browser's normal HTTP/2 negotiation. PTK's special HTTP/2 browser-helper path reports an explicit error when following a redirect would bypass per-hop admission; it does not silently follow that redirect.
 
+A replay is anonymous by default and needs no native host. `withSession: true` attaches the target tab's cookie jar, HttpOnly cookies included, under any manual `Cookie` header (a manual name wins); the attached values are redacted from the result the model reads. `accountId` sends as a saved account instead; the two are alternatives.
+
 ## Build and verification
 
 `node tools/picker/apply-picker.js` validates the packaged module graph and capability inventory, then rebuilds cert-x's generated bundles. Normal builds use maintained files in this checkout; they do not read inspiration folders or fetch moving upstream data. `tools/security/import.cjs` is a guarded one-time provenance import, not the normal build.

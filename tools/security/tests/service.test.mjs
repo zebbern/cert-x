@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createSecurityService, RUNS_KEY, PRIVATE_EVIDENCE_KEY } from '../../../security/service.mjs';
 import { resolveConfig, validateOptions, scopeAllows, SETTINGS_KEY } from '../../../security/config.mjs';
+import { OPERATION_SCHEMAS } from '../../../security/engine/operation-arguments.mjs';
 
 test('browser reads never inherit navigation or login effects from creation or response state',async()=>{
  const f=fixture(),calls=[];f.runtime.describe=async()=>({operations:['browser']});
@@ -406,6 +407,12 @@ test('resolved account credentials stay in session evidence and out of model res
   assert.ok(!JSON.stringify(result).includes('PRIVATE-ACCOUNT-TOKEN'));assert.ok(!JSON.stringify(f.data).includes('PRIVATE-ACCOUNT-TOKEN'));
   assert.equal(privateData[PRIVATE_EVIDENCE_KEY][result.runId].native.request.headers[0].value,'Bearer PRIVATE-ACCOUNT-TOKEN');
   assert.equal(result.response.body,'application evidence');
+});
+test('a replay runs as one identity: withSession and accountId are alternatives, decided before any run exists',async()=>{
+  const f=fixture();
+  await assert.rejects(f.service.handle('execute',{capability:'replay',tabId:1,arguments:{request:{url:'https://app.test/'},withSession:true,accountId:'saved'}},f.context),/either accountId or withSession, not both\. No local operation was sent\./);
+  assert.equal(f.calls.length,0);assert.equal((await f.service.handle('state',{},f.context)).runs.length,0);
+  assert.equal(OPERATION_SCHEMAS.replay.schema.properties.withSession.type,'boolean');
 });
 test('revocation stops passive observation even without another network request',async()=>{
  const f=fixture();let allowed=true;f.context.recheck=async()=>{if(!allowed)throw Error('Permission revoked');};

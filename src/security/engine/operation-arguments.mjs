@@ -14,7 +14,7 @@ export const OPERATION_ARGUMENTS = Object.freeze({
   exportFullReport: { fields:{sessionId:'Native scan handle',options:'includeBodies/includeEvidence/maxExportBytes'} },
   capture: { fields:{action:'start or stop',tabId:'Explicit target tab'} },
   listRequests: { fields:{tabId:'Captured target tab',offset:'Zero-based cursor',limit:'Page size'} },
-  replay: { fields:{request:'{url,method,headers,body}; headers can be a name/value array or object',accountId:'Optional saved account reference',options:'Native Request Builder options including follow_redirect'} },
+  replay: { fields:{request:'{url,method,headers,body}; headers can be a name/value array or object',accountId:'Optional saved account reference',withSession:'true attaches the target tab\'s cookie jar, HttpOnly cookies included; a manual Cookie header wins per name',options:'Native Request Builder options including follow_redirect'} },
   macro: { fields:{action:'record, stop, status, list, replay, import, export',tabId:'Explicit target tab for record/replay',url:'Start URL',flow:'Imported PTK Flow for replay',data:'Macro text for import/replay',format:'ptk-flow, xml, side, zest, chrome-recorder, har (export only)',variables:'Named flow variables',secrets:'Named flow secret inputs'} },
   utility: { variants:{
     decoder:{action:'encode or decode',method:'A supported native codec name',text:'Input string'},
@@ -31,7 +31,7 @@ export const OPERATION_ARGUMENTS = Object.freeze({
 
 const ACTIONS={candidate:['list','get','recompute','suppress','readiness','reproduce','status','stop','objectswap','compare','workflow','workflowReplay','draft'],evidencePackage:['list','get','create','export','draft'],api:['import','list','describe','prepare','execute','batch'],browser:['create','list','status','navigate','inspect','interact','screenshot','login','capture','verify','reopen','close','import','export','readArtifact'],raw:['http1','http2','websocket','desync','evidence'],oast:['create','status','events','probe','wait','stop','cleanup','export'],zap:['status','start','progress','stop','findings','evidence']};
 const OBJECT_FIELDS=new Set(['documents','serverVariables','values','objectSwap','baselineResponse','comparisonResponse','constraints','options','request','headers']);
-const BOOLEAN_FIELDS=new Set(['includeSuppressed','suppressed','check','execute']);
+const BOOLEAN_FIELDS=new Set(['includeSuppressed','suppressed','check','execute','withSession']);
 const ARRAY_FIELDS=new Set(['planRefs','frames']);
 const EXTRA_FIELDS={
  candidate:{snapshotId:{type:'string',description:'Pin the returned immutable candidate snapshot; stale references fail.'},execute:{type:'boolean',description:'For compare: true replays through both verified account references; false compares supplied response evidence.'},selector:{type:'object',description:'Exact input occurrence {location:query|form|json,name,index} for reproduction or comparison request mutation.',properties:{location:{enum:['query','form','json']},name:{type:'string'},index:{type:'integer',minimum:0}},required:['location','name','index']},replacement:{type:'string',description:'Replacement for the selected comparison input only.'}},

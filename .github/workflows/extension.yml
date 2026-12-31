@@ -89,15 +89,16 @@ jobs:
       - run: npm run build
       - run: npm test
 
-  # The real-browser checks take about twenty minutes on a desktop, and the
+  # The real-browser checks take about eighteen minutes on a desktop, and the
   # two that read test hooks need their own build, so they run every night and
   # on request instead of on every change. tools/run-browser-tests.cjs reports
   # what the image lacks (DVWA, the managed runtime) as skipped.
   browser:
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: windows-latest
-    # Three times the desktop duration: a shared runner is slower, and a job
-    # that hangs past that has a stuck check, not a slow one.
+    # The checks took 12 minutes on the runner and 18 on a desktop (2026-12-31).
+    # More than three times either: a job still running then has a stuck check,
+    # not a slow one.
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6

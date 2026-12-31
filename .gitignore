@@ -35,3 +35,6 @@ graphify-out/
 /dist/
 /dist-??????/
 /cert-x.zip
+
+# Paid benchmark runs: results and transcripts stay local.
+/tools/benchmark/results/

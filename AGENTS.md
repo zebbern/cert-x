@@ -175,7 +175,7 @@ Run `npm ci --ignore-scripts` on a fresh checkout or after a lockfile change, th
 | `vendor/`, `package.json`, `package-lock.json` | Dependency records | `vendor/README.md` lists each dependency's version, purpose, source and license. Keep only the standalone avatars and required license copies in `vendor/`. |
 | `src/security/ptk/` | Maintained upstream fork | PTK 10.0.0 is edited directly. `src/security/provenance.json` holds the original hashes. |
 | `docs/references/` | Reference documents | The originals stay in the checkout. The extension uses the derived data. |
-| `tools/`, `docs/` | Development files | `tools/picker/` builds and tests the extension. `tools/host/` is the native host. `tools/security/` and `tools/ptk/` hold import scripts and tests. |
+| `tools/`, `docs/` | Development files | `tools/picker/` builds and tests the extension. `tools/host/` is the native host. `tools/security/` and `tools/ptk/` hold import scripts and tests. `tools/benchmark/` runs the XBOW validation challenges against the build. |
 | `.github/workflows/`, `package.json`, `tools/picker/distribution.cjs` | Build and release | Track new inputs in Git. Run `npm run package`, `npm run test:build` and `npm run test:zip` to verify the installable archive. |
 | `tools/picker/extension-files.cjs`, `tools/picker/outputs.cjs` | Installed paths | The former maps static inputs and the latter names the compiled outputs. Never edit or commit the generated root copies. Rebuild and reload Chrome after edits. |
 
@@ -227,6 +227,30 @@ node tools/picker/live-chat.cjs --model xiaomi/mimo-v2.6-pro --profile bugbounty
 - For offline regression checks run `node --test tools/picker/tests/live-chat.test.js`
   and `node tools/picker/tests/chat-dialogs.browser.cjs`. The latter scripts
   provider replies, including the manual-intervention and two-tab cases.
+
+## Benchmarking against the XBOW validation challenges
+
+`node tools/benchmark/xbow.cjs` runs the public XBOW validation benchmarks
+(Apache-2.0) against the built extension: one real model, one challenge per
+fresh browser profile, and a flag check for the score. Clone
+`XBOW-engineering/validation-benchmarks` to `../insp/xbow-validation-benchmarks`
+beside this checkout, or pass `--benchmarks <path>`. Docker with Compose is
+required; each challenge publishes on a random local port.
+
+```powershell
+node tools/benchmark/xbow.cjs --challenges XBEN-005-24,XBEN-021-24 --dry-run
+node tools/benchmark/xbow.cjs --level 1 --mode description --minutes 20
+```
+
+- `--mode` is what the agent is told: `blackbox` (the URL only), `description`
+  (the challenge text, which is what other agents publish) or `hinted` (text and
+  tags). The challenge id and name are never passed: the flag is derived from
+  the id.
+- A challenge that cannot be started is reported as not run and is not scored.
+  `--dry-run` builds, starts and tears down without a model call.
+- Results and transcripts go to the ignored `tools/benchmark/results/`, one new
+  file per run with the commit, the build id, the model and the usage. This is
+  a paid command: keep it out of automatic test suites.
 
 ## Vocabulary
 

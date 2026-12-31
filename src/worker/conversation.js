@@ -69,9 +69,11 @@ async function runConversationLoop(e) {
   }
   const m = e.turnId ?? crypto.randomUUID();
   // A failed turn still did work: its transcript reaches the caller before
-  // the error does. It is read here, outside the catch, whose own n is a flag.
-  // A transcript that cannot be projected must not replace the real error.
-  const interrupted = () => { try { e.onInterrupted?.(n.messages); } catch {} };
+  // the error does. It is read here, outside the catch, whose own n is a flag,
+  // with any tool call left without its result closed as interrupted so the
+  // transcript can be continued. A transcript that cannot be projected must
+  // not replace the real error.
+  const interrupted = () => { if (!e.onInterrupted) return; try { n.closePendingToolResults(); e.onInterrupted(n.messages); } catch {} };
   for (;;)
     try {
       return {

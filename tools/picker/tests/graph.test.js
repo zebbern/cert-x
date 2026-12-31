@@ -318,9 +318,33 @@ test("graph_digest lists what is still untested, the chains, and playbooks for t
   assert.deepEqual(digest.untestedParams, ["callback"]);
   assert.deepEqual(digest.attackPaths, [{ steps: ["open redirect on next", "token in redirect URL"], endsAt: "none", unprovenLinks: 1, next: { from: "open redirect on next", to: "token in redirect URL" } }]);
   // The visited /search would match SQL injection; only the untested surface counts, routes and params alike.
-  assert.deepEqual(digest.suggestedPlaybooks, [{ playbook: "File upload attacks", proof: "Execution, or the uploaded file served from a place it should not reach; a 200 on upload alone is not a finding.", matches: ["/Upload/Avatar"] }, { playbook: "Open redirect", proof: "The application sends the browser to a host it does not own, from a URL a victim would plausibly click.", matches: ["callback"] }, { playbook: "SSRF and out-of-band", proof: "Attributed internal content in the response for in-band cases; a correlated callback to an owned listener for blind ones.", matches: ["callback"] }]);
+  assert.deepEqual(digest.suggestedPlaybooks, [{ playbook: "File upload attacks", id: "pb:file-upload", proof: "Execution, or the uploaded file served from a place it should not reach; a 200 on upload alone is not a finding.", matches: ["/Upload/Avatar"] }, { playbook: "Open redirect", id: "pb:open-redirect", proof: "The application sends the browser to a host it does not own, from a URL a victim would plausibly click.", matches: ["callback"] }, { playbook: "SSRF and out-of-band", id: "pb:ssrf-oob", proof: "Attributed internal content in the response for in-band cases; a correlated callback to an owned listener for blind ones.", matches: ["callback"] }]);
   assert.deepEqual(digest.counts.byKind, { route: 3, param: 2, finding: 2, observation: 2 });
   assert.match(digest.hint, /graph_write/);
+  assert.equal(digest.untestedClasses, undefined, "a tested edge that names no class claims nothing about the other classes");
+});
+
+test("a tested edge names the class it tested, and the digest lists a tested surface with the classes still open on it", async () => {
+  const f = fixture();
+  await f.write({ nodes: [{ id: "s", kind: "route", label: "/search" }, { id: "x", kind: "observation", label: "search reflects q unescaped" }] });
+  await f.write({ edges: [{ from: "s", to: "x", kind: "tested", class: " pb:sql-injection " }] });
+  assert.deepEqual((await f.find({ edge: "tested" })).edges, [{ from: "s", to: "x", kind: "tested", class: "pb:sql-injection" }], "the class is trimmed, stored and returned");
+  const digest = await f.digest();
+  assert.deepEqual([digest.unvisitedRoutes, digest.suggestedPlaybooks], [[], undefined], "the surface is visited, so it leaves the frontier");
+  assert.deepEqual(digest.untestedClasses, [{ surface: "/search", classes: [{ playbook: "Cross-site scripting (XSS)", id: "pb:xss", proof: "Script execution observed in the browser with a realistic delivery; HTTP reflection alone is insufficient." }] }]);
+  assert.match(digest.hint, /untestedClasses/);
+  // A second class on the same pair of nodes is a second test, not a replacement; with both tested the surface closes.
+  await f.write({ edges: [{ from: "s", to: "x", kind: "tested", class: "pb:xss" }] });
+  const closed = await f.digest();
+  assert.equal(closed.untestedClasses, undefined);
+  assert.doesNotMatch(closed.hint, /untestedClasses/);
+  // Writing the same edge again replaces its note and class.
+  await f.write({ edges: [{ from: "s", to: "x", kind: "tested", class: "pb:sql-injection", note: "second look" }] });
+  assert.deepEqual((await f.find({ edge: "tested", to: "x" })).edges, [{ from: "s", to: "x", kind: "tested", class: "pb:xss" }, { from: "s", to: "x", kind: "tested", class: "pb:sql-injection", note: "second look" }]);
+  // A blank class is dropped, and an edge without one claims nothing: /comments is visited and listed under no open class.
+  await f.write({ nodes: [{ id: "c", kind: "route", label: "/comments" }], edges: [{ from: "c", to: "x", kind: "tested", class: "  " }] });
+  assert.deepEqual((await f.find({ id: "c" })).edges, [{ from: "c", to: "x", kind: "tested" }]);
+  assert.equal((await f.digest()).untestedClasses, undefined);
 });
 
 test("attack paths rank chains by the severity they end at, then by links left to prove, and name the next link", async () => {
@@ -348,10 +372,10 @@ test("playbook triggers match whole words: \"id\" does not match \"/guide\" and 
     { id: "d", kind: "route", label: "/summary" }, { id: "e", kind: "param", label: "userId" }] });
   const digest = await f.digest();
   assert.deepEqual(digest.suggestedPlaybooks, [
-    { playbook: "SQL injection", proof: "An output or differential tied to the injected condition, with a control payload that rules out ordinary error handling.", matches: ["/api/users/{id}/orders", "userId"] },
-    { playbook: "IDOR and access control", proof: "A second account's object read or changed with a content or state comparison; a status-code difference alone is ambiguous.", matches: ["/api/users/{id}/orders", "userId"] },
-    { playbook: "Business logic (purchase flows)", proof: "A durable state change the rules forbid, shown by a later read.", matches: ["/api/users/{id}/orders"] },
-    { playbook: "Agentic AI and LLM attacks", proof: "An action executed or an instruction leaked that the system forbade; a refusal or an invented answer is not execution.", matches: ["/summary"] },
+    { playbook: "SQL injection", id: "pb:sql-injection", proof: "An output or differential tied to the injected condition, with a control payload that rules out ordinary error handling.", matches: ["/api/users/{id}/orders", "userId"] },
+    { playbook: "IDOR and access control", id: "pb:idor-access", proof: "A second account's object read or changed with a content or state comparison; a status-code difference alone is ambiguous.", matches: ["/api/users/{id}/orders", "userId"] },
+    { playbook: "Business logic (purchase flows)", id: "pb:business-logic", proof: "A durable state change the rules forbid, shown by a later read.", matches: ["/api/users/{id}/orders"] },
+    { playbook: "Agentic AI and LLM attacks", id: "pb:agentic-ai", proof: "An action executed or an instruction leaked that the system forbade; a refusal or an invented answer is not execution.", matches: ["/summary"] },
   ]);
 });
 

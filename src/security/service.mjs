@@ -1,6 +1,6 @@
 import { SETTINGS_KEY, cleanSettings, resolveConfig, validateOptions, validateLimits, validateScope, scopeAllows, scopeWithin, copy } from './config.mjs';
 import { OPERATION_SCHEMAS, validateOperationSelection } from './engine/operation-arguments.mjs';
-import { INVARIANT_FIELDS } from './engine/finding-package.mjs';
+import { INVARIANT_FIELDS, CONFIDENCE_LEVELS } from './engine/finding-package.mjs';
 import { precondition } from './engine/precondition.mjs';
 import { actionableCoverage } from './engine/coverage.mjs';
 
@@ -166,18 +166,27 @@ export function createSecurityService(runtime, { storage = globalThis.chrome?.st
     return finish(engineError || seedError || dast.lastTaskError);
   }
   function owned(id, context) { const run = runs.get(id); if (!run || !context?.owner || run.owner !== context.owner) throw Object.assign(Error('This security run does not belong to this chat. Use the public runId returned by security_start_scan, not its native sessionId/runtimeId. Use security_list_runs to recover this chat’s run references, or runId "latest" for its newest run.'), { code:'run_reference_unavailable', retryable:false, recovery:'List this chat’s runs with security_list_runs and use the source scan runId, or pass runId "latest" for the newest one. Do not substitute a run from another chat.' }); return run; }
-  // A finding proven by hand is packaged from the replays that proved it; each replay keeps its own run.
-  function proofSteps(runIds, invariant, context) {
+  // A finding proven by hand is packaged from the replays that proved it and from control
+  // replays made without the attack input; each replay keeps its own run.
+  function proofSteps({ replayRunIds, invariant, expect, control = {}, counterevidence, confidence, confidenceRationale }, context) {
+    const refused = message => Error(message + ' No package was created.');
     const missing = INVARIANT_FIELDS.filter(field => typeof invariant?.[field] !== 'string' || !invariant[field].trim());
-    if (missing.length) throw Error('A finding package states the invariant and ' + missing.join(', ') + ' ' + (missing.length > 1 ? 'are' : 'is') + ' missing. Shape: {given:"attacker prerequisites", demonstrated:"unauthorized action", boundary:"security boundary crossed", effect:"observable effect"}. No package was created.');
-    if (!Array.isArray(runIds) || !runIds.length) throw Error('Pass replayRunIds: the runIds returned by security_replay_request, in the order that proves the finding. No package was created.');
-    return runIds.map(id => {
+    if (missing.length) throw refused('A finding package states the invariant and ' + missing.join(', ') + ' ' + (missing.length > 1 ? 'are' : 'is') + ' missing. Shape: {given:"attacker prerequisites", demonstrated:"unauthorized action", boundary:"security boundary crossed", effect:"observable effect"}.');
+    if (!counterevidence?.trim()) throw refused('A finding package states its counterevidence: the strongest case against the finding being real, or being as severe as claimed.');
+    if (!CONFIDENCE_LEVELS.includes(confidence)) throw refused('Name the confidence: high, medium or low. High means the effect was demonstrated on the target and no mitigating control was found.');
+    if (confidence !== 'high' && !confidenceRationale?.trim()) throw refused('Confidence ' + confidence + ' needs confidenceRationale: why it is not high.');
+    if (!Array.isArray(replayRunIds) || !replayRunIds.length) throw refused('Pass replayRunIds: the runIds returned by security_replay_request, in the order that proves the finding.');
+    if (expect?.contains == null && expect?.status == null) throw refused('Name the effect a proving replay shows: expect:{contains:<text of its response>, status:<code>, step:<index in replayRunIds, the last by default>}. The control replays are checked against it.');
+    if (expect.step != null && (!Number.isInteger(expect.step) || expect.step < 0 || expect.step >= replayRunIds.length)) throw refused('expect.step must be the index of an entry in replayRunIds.');
+    if (control.replayRunIds != null && !Array.isArray(control.replayRunIds)) throw refused('control.replayRunIds takes an array of runIds returned by security_replay_request.');
+    const step = id => {
       const run = owned(id, context);
-      if (run.kind !== 'operation' || run.operation !== 'replay') throw Error('Run ' + id + ' is not a request replay. replayRunIds takes the runIds returned by security_replay_request. No package was created.');
+      if (run.kind !== 'operation' || run.operation !== 'replay') throw refused('Run ' + id + ' is not a request replay. replayRunIds takes the runIds returned by security_replay_request.');
       const result = evidence.get(id)?.result || run.result;
-      if (!result?.request?.url || !result?.response) throw Error('Replay ' + id + ' kept no request and response evidence. No package was created.');
+      if (!result?.request?.url || !result?.response) throw refused('Replay ' + id + ' kept no request and response evidence.');
       return { runId: id, request: copy(result.request), response: copy(result.response) };
-    });
+    };
+    return { steps: replayRunIds.map(step), controls: (control.replayRunIds || []).map(step) };
   }
   function argumentsFor(run, args = {}) { return { ...copy(run.runtimeHandle || {}), ...args, tabId: run.tabId, sessionId: run.runtimeId, scanId: run.runtimeId, runId: run.runId, engines: run.engines }; }
   // The scans this chat owns, newest first: what an error hands back when it needs a scan runId.
@@ -642,7 +651,7 @@ export function createSecurityService(runtime, { storage = globalThis.chrome?.st
         }
         let sourceRun;
         if (['candidate','evidencePackage'].includes(capability) || capability === 'utility' && input.tool === 'api_explorer' && input.runId) { sourceRun = owned(input.runId, context); if (!sourceRun.runtimeId) { const scans = scanChoices(context); throw precondition('This run has no native scan evidence.', { runId: sourceRun.runId, kind: sourceRun.kind, operation: sourceRun.operation, engines: copy(sourceRun.engines || []), scans }, scans.length ? 'This operation takes a scan. Repeat with runId ' + scans[0].runId + ', the newest scan in state.scans.' : 'This operation takes a scan. Start one with security_start_scan and use its runId.'); } input.sessionId = sourceRun.runtimeId; if (!context.scope?.origins?.length) context.scope = copy(sourceRun.scope); }
-        if (capability === 'evidencePackage' && input.action === 'create' && input.replayRunIds != null) input.proof = proofSteps(input.replayRunIds, input.invariant, context);
+        if (capability === 'evidencePackage' && input.action === 'create' && input.replayRunIds != null) input.proof = proofSteps(input, context);
         if (['macro', 'capture'].includes(capability) && input.action === 'stop') {
           const existing = [...runs.values()].find(run => run.owner === context.owner && run.kind === 'operation' && run.operation === capability && ACTIVE.has(run.state) && (tabId == null || run.tabId === tabId));
           if (existing) return stop(existing.runId, context);

@@ -35,13 +35,14 @@ export class ReportDraftBuilder {
             const summary = safe(evidence.summary, "A finding proven by replay.")
             const reproductionSteps = Array.isArray(evidence.reproductionSteps) ? evidence.reproductionSteps : []
             const steps = Array.isArray(evidence.steps) ? evidence.steps : []
-            const evidenceBlocks = steps.flatMap((step, index) => {
+            const controls = Array.isArray(evidence.controls) ? evidence.controls : []
+            const exchange = (heading, step) => {
                 const request = step?.request || {}
                 const response = step?.response || {}
                 // The engine keeps a request body as {contentType, text}.
                 const requestBody = typeof request.body === "string" ? request.body : request.body?.text
                 return [
-                    `### ${index + 1}. \`${safe(request.method, "GET")} ${safe(request.url)}\``,
+                    heading,
                     "",
                     "Request",
                     ...headerLines(request.headers),
@@ -52,12 +53,28 @@ export class ReportDraftBuilder {
                     ...(response.body ? ["", "Body", "````", draftBody(response.body), "````"] : []),
                     ""
                 ]
-            })
+            }
+            const evidenceBlocks = [
+                ...steps.flatMap((step, index) => exchange(`### ${index + 1}. \`${safe(step?.request?.method, "GET")} ${safe(step?.request?.url)}\``, step)),
+                ...(controls.length ? ["### Control replays without the attack input", ""] : []),
+                ...controls.flatMap((step, index) => exchange(`#### Control ${index + 1}. \`${safe(step?.request?.method, "GET")} ${safe(step?.request?.url)}\``, step))
+            ]
+            const verification = evidence.verification && typeof evidence.verification === "object" ? evidence.verification : { status: "unverified", checks: [] }
+            const verificationLine = {
+                verified: "Verified: a proving replay shows the effect and every control replay without the attack input does not.",
+                refuted: "Refuted: a verification check failed, so this package does not prove the finding.",
+                unverified: "Unverified: no control replay without the attack input was supplied."
+            }[verification.status] || "Unverified: no control replay without the attack input was supplied."
+            const verificationChecks = (Array.isArray(verification.checks) ? verification.checks : []).map(check => `- ${check?.passed ? "passed" : "FAILED"} ${safe(check?.name, "check")}: ${safe(check?.detail)}`)
             const markdown = [
                 `# ${title}`,
                 "",
                 "## Summary",
                 summary,
+                "",
+                "## Verification",
+                verificationLine,
+                ...verificationChecks,
                 "",
                 "## Affected route",
                 `- \`${safe(evidence.routeKey, "unknown route")}\``,
@@ -72,10 +89,18 @@ export class ReportDraftBuilder {
                 "",
                 "## Evidence",
                 ...evidenceBlocks,
+                "## Counterevidence",
+                safe(evidence.counterevidence, "No counterevidence was stated."),
+                "",
+                "## Confidence",
+                safe(evidence.confidence, "unrated") + (evidence.confidenceRationale ? `: ${safe(evidence.confidenceRationale)}` : ""),
+                ...(evidence.severityChangeConditions ? ["", "Severity would change if: " + safe(evidence.severityChangeConditions)] : []),
+                "",
                 "## Notes",
                 safe(evidence.notes, "No additional investigation notes.")
             ].join("\n")
             return { title, summary, affectedRoute: evidence.routeKey || null, invariant: evidence.invariant || null, actualResult: summary,
+                verification, counterevidence: safe(evidence.counterevidence), confidence: safe(evidence.confidence),
                 reproductionSteps, replayScript: safe(evidence.replayScript), markdown }
         }
         const diff = evidence?.diff && typeof evidence.diff === "object" ? evidence.diff : {}

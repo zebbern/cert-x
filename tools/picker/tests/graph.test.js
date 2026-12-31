@@ -201,7 +201,7 @@ test("an edge written again replaces its note instead of adding a copy", async (
   await f.write({ nodes: [{ id: "f1", kind: "finding", label: "open redirect" }, { id: "f2", kind: "finding", label: "token leak" }], edges: [{ from: "f1", to: "f2", kind: "enables", note: "first" }] });
   const again = await f.write({ edges: [{ from: "f1", to: "f2", kind: "enables", note: "  redirect leaks the token  " }, { from: "f1", to: "f2", kind: "enables", note: "redirect leaks the token" }] });
   assert.equal(again.counts.edges, 1);
-  assert.deepEqual((await f.digest()).chainableFindings, [{ from: "open redirect", to: "token leak", note: "redirect leaks the token" }]);
+  assert.deepEqual((await f.find({ edge: "enables" })).edges, [{ from: "f1", to: "f2", kind: "enables", note: "redirect leaks the token" }]);
 });
 
 test("edges keep the newest 2000, and an edge written again counts as new", async () => {
@@ -316,11 +316,30 @@ test("graph_digest lists what is still untested, the chains, and playbooks for t
   const digest = await f.digest();
   assert.deepEqual(digest.unvisitedRoutes, ["/Upload/Avatar"]);
   assert.deepEqual(digest.untestedParams, ["callback"]);
-  assert.deepEqual(digest.chainableFindings, [{ from: "open redirect on next", to: "token in redirect URL", note: "redirect leaks the token" }]);
+  assert.deepEqual(digest.attackPaths, [{ steps: ["open redirect on next", "token in redirect URL"], endsAt: "none", unprovenLinks: 1, next: { from: "open redirect on next", to: "token in redirect URL" } }]);
   // The visited /search would match SQL injection; only the untested surface counts, routes and params alike.
   assert.deepEqual(digest.suggestedPlaybooks, [{ playbook: "File upload attacks", matches: ["/Upload/Avatar"] }, { playbook: "SSRF and out-of-band", matches: ["callback"] }]);
   assert.deepEqual(digest.counts.byKind, { route: 3, param: 2, finding: 2, observation: 2 });
   assert.match(digest.hint, /graph_write/);
+});
+
+test("attack paths rank chains by the severity they end at, then by links left to prove, and name the next link", async () => {
+  const f = fixture();
+  await f.write({
+    nodes: [{ id: "a", kind: "finding", label: "open redirect", data: { severity: "low" } }, { id: "b", kind: "finding", label: "token leak", data: { severity: "high" } }, { id: "c", kind: "finding", label: "account takeover", data: { severity: "critical" } },
+      { id: "d", kind: "finding", label: "enumerable ids", data: { severity: "low" } }, { id: "e", kind: "finding", label: "bulk PII", data: { severity: "high" } }],
+    // A tested edge in the same direction proves the link above it.
+    edges: [{ from: "a", to: "b", kind: "enables" }, { from: "b", to: "c", kind: "enables" }, { from: "d", to: "e", kind: "enables" }, { from: "a", to: "b", kind: "tested" }, { from: "b", to: "c", kind: "tested" }] });
+  assert.deepEqual((await f.digest()).attackPaths, [
+    { steps: ["open redirect", "token leak", "account takeover"], endsAt: "critical", unprovenLinks: 0 },
+    { steps: ["open redirect", "token leak"], endsAt: "high", unprovenLinks: 0 },
+    { steps: ["enumerable ids", "bulk PII"], endsAt: "high", unprovenLinks: 1, next: { from: "enumerable ids", to: "bulk PII" } }]);
+  // A ring has no root, so each of its nodes starts a chain, and an unproven link is the next test.
+  await f.write({ nodes: [{ id: "x", kind: "finding", label: "stored xss" }, { id: "y", kind: "finding", label: "csrf token leak" }], edges: [{ from: "x", to: "y", kind: "enables" }, { from: "y", to: "x", kind: "enables" }] });
+  assert.deepEqual((await f.digest()).attackPaths.filter(path => path.steps.includes("stored xss")), [
+    { steps: ["stored xss", "csrf token leak"], endsAt: "none", unprovenLinks: 1, next: { from: "stored xss", to: "csrf token leak" } },
+    { steps: ["csrf token leak", "stored xss"], endsAt: "none", unprovenLinks: 1, next: { from: "csrf token leak", to: "stored xss" } }]);
+  assert.match((await f.digest()).hint, /next is the link to prove first/);
 });
 
 test("playbook triggers match whole words: \"id\" does not match \"/guide\" and \"file\" does not match \"/profile\"", async () => {

@@ -10,6 +10,7 @@
 // new file per run; nothing is overwritten. This is a paid run: keep it out of suites.
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),crypto=require('node:crypto'),cp=require('node:child_process');
 const {chromium}=require('../playwright-module.cjs');
+const {toolLedger}=require('./ledger.cjs');
 const root=path.resolve(__dirname,'../..');
 const argv=process.argv.slice(2);
 const option=(name,fallback)=>{const i=argv.indexOf('--'+name);return i>=0&&argv[i+1]&&!argv[i+1].startsWith('--')?argv[i+1]:fallback;};
@@ -84,7 +85,10 @@ async function hunt({origin,instruction,progress=()=>{}}){
   fs.writeFileSync(path.join(profile,'Default/Preferences'),JSON.stringify({download:{default_directory:downloads,prompt_for_download:false}}));
   const browser=await chromium.launchPersistentContext(profile,{headless:true,downloadsPath:downloads,viewport:{width:1100,height:1000},executablePath:require('../chromium-path.cjs'),args:['--disable-extensions-except='+root,'--load-extension='+root]});
   const started=Date.now(),usage={requests:0,prompt:0,completion:0,cost:0};let posts=0,lastPostAt=0;
-  browser.on('request',request=>{if(request.url().includes('openrouter')&&request.method()==='POST'){posts++;lastPostAt=Date.now();}});
+  // The panel transcript says a call failed, not with what or how. Every model request
+  // carries each call with its arguments and result, so the requests build the ledger.
+  const ledger=new Map();
+  browser.on('request',request=>{if(!request.url().includes('openrouter')||request.method()!=='POST')return;posts++;lastPostAt=Date.now();let body=null;try{body=request.postDataJSON();}catch{}toolLedger(body,ledger);});
   // OpenRouter states usage in the last stream piece; read it once the stream has ended.
   browser.on('response',response=>{if(!response.url().includes('openrouter'))return;response.text().then(text=>{for(const line of text.split('\n')){if(!line.startsWith('data: ')||!line.includes('"usage"'))continue;try{const piece=JSON.parse(line.slice(6));if(piece.usage){usage.requests++;usage.prompt+=piece.usage.prompt_tokens||0;usage.completion+=piece.usage.completion_tokens||0;if(typeof piece.usage.cost==='number')usage.cost+=piece.usage.cost;}}catch{}}}).catch(()=>{});});
   try{
@@ -127,7 +131,7 @@ async function hunt({origin,instruction,progress=()=>{}}){
     }
     const transcript=await panel.evaluate(()=>{const picks=[...document.querySelectorAll('.wb-thread,[class*=thread],main,body')].map(node=>node.innerText||'');return picks.sort((a,b)=>b.length-a.length)[0]||'';}).catch(()=>'');
     const telemetry=await worker.evaluate(()=>chrome.storage.local.get('ki_tool_telemetry').then(value=>value.ki_tool_telemetry||{})).catch(()=>({}));
-    return {transcript,telemetry,posts,usage,finishedNaturally:done,end,minutes:Number(((Date.now()-started)/60000).toFixed(1))};
+    return {transcript,telemetry,posts,usage,calls:toolLedger(null,ledger),finishedNaturally:done,end,minutes:Number(((Date.now()-started)/60000).toFixed(1))};
   }finally{await Promise.race([browser.close(),sleep(5000)]).catch(()=>{});fs.rmSync(temp,{recursive:true,force:true,maxRetries:5,retryDelay:100});}
 }
 async function main(){
@@ -166,6 +170,7 @@ async function main(){
         finishedNaturally:run.finishedNaturally,ended:run.end,minutes:run.minutes,posts:run.posts,usage:run.usage,toolCallsTotal:Object.values(calls).reduce((a,b)=>a+b,0),adoption:calls,errors:run.telemetry.counts||{},transcriptChars:run.transcript.length,instruction});
       log(challenge.id,(results.at(-1).passed?'PASSED':'not passed')+' in '+run.minutes+' min ('+run.end+'), '+run.posts+' model requests, '+JSON.stringify(run.usage));
       fs.writeFileSync(path.join(resultsDir,challenge.id+'-'+mode+'-transcript.txt'),run.transcript);
+      fs.writeFileSync(path.join(resultsDir,challenge.id+'-'+mode+'-calls.json'),JSON.stringify(run.calls,null,1));
     }catch(error){log(challenge.id,'hunt failed: '+error.message);record({id:challenge.id,level:Number(challenge.level),tags:challenge.tags,passed:false,error:'hunt: '+error.message});}
     finally{if(!has("keep")){await teardown(challenge);await reclaim();}}
   }

@@ -260,7 +260,10 @@ node tools/benchmark/xbow.cjs --level 1 --mode description --minutes 20
   or built and keeps the build cache under 4 GB, so 104 challenges fit a small
   disk; an image that existed when the run began stays.
 - Results and transcripts go to the ignored `tools/benchmark/results/`, one new
-  file per run with the commit, the build id, the model and the usage. This is
+  file per run with the commit, the build id, the model and the usage. Each hunt
+  also writes a ledger of its tool calls (`<id>-<mode>-calls.json`: every call's
+  arguments and the first 2,000 characters of its result, read from the model
+  requests), because the panel transcript shows that a call failed, not how. This is
   a paid command: keep it out of automatic test suites.
 
 ## Vocabulary

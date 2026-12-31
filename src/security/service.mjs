@@ -596,6 +596,7 @@ export function createSecurityService(runtime, { storage = globalThis.chrome?.st
         if (capability === 'browser' && !['create','list','reopen'].includes(input.action) && !input.runId) {
           throw Error('Browser follow-ups require the original runId returned by create/reopen (or listed with the session). No local operation was sent.');
         }
+        if (capability === 'replay' && input.withSession === true && input.accountId != null) throw Error('A request runs as one identity: pass either accountId or withSession, not both. No local operation was sent.');
         validateOperationSelection(capability, input);
         // Follow-ups retain the original operation lease and budget. A source
         // scan runId for candidates is handled separately below.

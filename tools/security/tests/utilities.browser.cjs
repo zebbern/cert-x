@@ -18,6 +18,9 @@ async function main() {
     if (url.pathname === '/failure') { req.socket.destroy(); return; }
     if (url.pathname === '/echo') { res.setHeader('Content-Type', 'application/json'); return res.end(JSON.stringify({ method: req.method, headers: req.headers, body, query: Object.fromEntries(url.searchParams) })); }
     if (url.pathname === '/fixture.js') { res.setHeader('Content-Type', 'application/javascript'); return res.end('if(location.pathname==="/app")window.jQuery={fn:{jquery:"3.7.1"}};document.getElementById("click-me").addEventListener("click",()=>{document.getElementById("result").textContent="clicked";window.fixtureClicks=(window.fixtureClicks||0)+1;fetch("/echo?clicked=yes");});'); }
+    // An HttpOnly cookie stands for the session a page cannot read and a fetch cannot set.
+    if (url.pathname === '/session') res.setHeader('Set-Cookie', 'sid=jar-secret; HttpOnly; SameSite=Lax; Path=/');
+    if (url.pathname === '/logout') res.setHeader('Set-Cookie', 'sid=; Max-Age=0; Path=/');
     res.setHeader('Content-Type', 'text/html'); res.end('<!doctype html><title>Native utility fixture</title>' + (url.pathname === '/app' ? '<meta name="generator" content="WordPress 6.5">' : '') + '<button id="click-me">Click fixture</button><div id="result">ready</div><script src="/fixture.js"></script>');
   });
   await new Promise(resolve => primary.listen(0, '127.0.0.1', resolve)); const origin = 'http://127.0.0.1:' + primary.address().port;
@@ -81,7 +84,18 @@ async function main() {
     assert.equal(requests.filter(request => request.url === '/echo?redirected=yes').length, budgetBefore, 'Redirect hops count toward the run budget');
     const excluded = requests.filter(request => request.url === '/excluded').length; await deny('replay', { request: { url: origin + '/excluded', method: 'GET' } }, /scope|excluded|target/i); assert.equal(requests.filter(request => request.url === '/excluded').length, excluded);
     await deny('replay', { request: { url: origin + '/failure', method: 'GET' } }, /fetch|network|request|fail/i);
-    return { postBodyAndHeaders: true, responseEvidence: true, inScopeRedirect: true, outOfScopeRedirectBlocked: true, redirectBudget: true, excludedPathBlocked: true, networkFailureReported: true };
+    // A replay is anonymous unless asked otherwise; withSession reads the tab's jar and a manual cookie name wins.
+    await target.goto(origin + '/session');
+    await execute('replay', { request: { url: origin + '/echo?replay=anonymous', method: 'GET' } });
+    assert.equal(requests.find(request => request.url === '/echo?replay=anonymous').headers.cookie, undefined, 'A replay is anonymous by default');
+    await execute('replay', { request: { url: origin + '/echo?replay=session', method: 'GET', headers: { Cookie: 'manual=yes; sid=forged' } }, withSession: true });
+    const merged = requests.find(request => request.url === '/echo?replay=session').headers.cookie || '';
+    assert.match(merged, /manual=yes/); assert.match(merged, /\bsid=forged\b/, 'A manual cookie wins over the jar of the same name'); assert.doesNotMatch(merged, /jar-secret/);
+    const asSession = await execute('replay', { request: { url: origin + '/echo?replay=jar', method: 'GET' }, withSession: true });
+    assert.match(requests.find(request => request.url === '/echo?replay=jar').headers.cookie || '', /\bsid=jar-secret\b/, 'HttpOnly cookies come from the jar');
+    assert.match(brief(asSession), /sid=\[session cookie\]/, 'The echoed request names the attached cookie'); assert.ok(!brief(asSession).includes('jar-secret'), 'and no part of the result, the target\'s own echo included, carries its value');
+    await target.goto(origin + '/logout'); await target.goto(origin + '/app');
+    return { postBodyAndHeaders: true, responseEvidence: true, inScopeRedirect: true, outOfScopeRedirectBlocked: true, redirectBudget: true, excludedPathBlocked: true, networkFailureReported: true, sessionCookiesAttached: true, manualCookieWins: true };
   });
   await check('capture', async () => {
     const started = await execute('capture', { action: 'start' }); assert.equal(started.active, true);

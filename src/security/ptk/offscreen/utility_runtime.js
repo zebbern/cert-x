@@ -5,6 +5,8 @@ const jobs=new Map();
 runtime.onMessage.addListener((message,sender)=>{
   if(message?.channel!=='CERT_X_SECURITY_DOM')return undefined;
   if(sender.id!==runtime.id||sender.tab||!String(sender.url||'').startsWith(runtime.getURL('background/')))return Promise.resolve({ok:false,error:'untrusted_dom_controller'});
+  // The background waits for this before it sends the first job: a message sent before this listener exists comes back as nothing.
+  if(message.action==='ping')return Promise.resolve({ok:true,pong:true});
   if(message.action==='report') {try{return Promise.resolve({ok:true,artifact:renderSecurityReport(message.args||{})});}catch(error){return Promise.resolve({ok:false,error:error.message});}}
   if(message.action==='cancel'){jobs.get(message.token)?.abort();return Promise.resolve({ok:true});}
   if(message.action!=='portscan'||typeof message.token!=='string')return Promise.resolve({ok:false,error:'unknown_dom_operation'});

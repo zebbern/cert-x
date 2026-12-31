@@ -219,7 +219,8 @@ async function check(ctx){
   await page.waitForFunction(()=>!!window.loanCsv);
   assert.equal((await page.evaluate(()=>window.loanCsv)).trim(),'"Category","Books"\r\n"May",2');
   await plot.locator("summary").click();
-  assert.equal(await plot.locator("tbody tr").count(),2);
+  // The table mounts from the native toggle event, which the browser queues; wait for the rows rather than count at once.
+  await plot.locator("tbody tr").nth(1).waitFor(); assert.equal(await plot.locator("tbody tr").count(),2);
   await button(summary,"Refresh preview").click();
   await summary.getByRole("button",{name:/Download packet.*2/}).click();
   await page.waitForFunction(()=>window.packets.length===3);

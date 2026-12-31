@@ -78,43 +78,6 @@ jobs:
           $source = Get-ChildItem -Directory $out | Select-Object -First 1
           "PTK_REFERENCE_ROOT=$(Join-Path $source.FullName src)" >> $env:GITHUB_ENV
       - run: npm run build
-      - name: TEMPORARY diagnose the setup fixture through the product's run helper
-        shell: pwsh
-        run: |
-          $diag = Join-Path $env:RUNNER_TEMP 'cert-x-diag2.cjs'
-          @'
-          const fs = require('node:fs/promises'), path = require('node:path'), os = require('node:os'), crypto = require('node:crypto'), http = require('node:http');
-          const repo = process.argv[2], { createSetup, run } = require(repo + '/tools/host/security/setup.cjs');
-          const encoded = script => Buffer.from(script, 'utf16le').toString('base64');
-          const list = async dir => { const out = []; for (const e of (await fs.readdir(dir, { withFileTypes: true }).catch(() => []))) { out.push(e.name + (e.isDirectory() ? '/' : '')); if (e.isDirectory()) for (const x of await list(path.join(dir, e.name))) out.push('  ' + x); } return out; };
-          (async () => {
-            const base = await fs.mkdtemp(path.join(os.tmpdir(), 'cert-x-diag2-')), root = path.join(base, 'managed'), locks = path.join(base, 'locks'), source = path.join(base, 'source'), zip = path.join(base, 'fixture.zip');
-            await fs.mkdir(locks); await fs.mkdir(source); await fs.mkdir(root);
-            await fs.writeFile(path.join(source, 'fixture.exe'), 'trusted fixture bytes');
-            const compress = `Compress-Archive -LiteralPath '${path.join(source, 'fixture.exe').replaceAll("'", "''")}' -DestinationPath '${zip.replaceAll("'", "''")}'`;
-            console.log('compress:', JSON.stringify(await run('powershell.exe', ['-NoProfile', '-EncodedCommand', encoded(compress)])));
-            const payload = await fs.readFile(zip), sha256 = crypto.createHash('sha256').update(payload).digest('hex');
-            console.log('zip bytes', payload.length, 'first', payload.slice(0, 4).toString('latin1'));
-            const entries = `Add-Type -AssemblyName System.IO.Compression.FileSystem; $a=[IO.Compression.ZipFile]::OpenRead('${zip}'); $a.Entries | ForEach-Object { $_.FullName + ' ' + $_.Length }; $a.Dispose()`;
-            console.log('entries:', JSON.stringify(await run('powershell.exe', ['-NoProfile', '-NonInteractive', '-EncodedCommand', encoded(entries)])));
-            const stage = path.join(root, 'staging-diag'), archive = path.join(stage, 'chromium.zip'), directory = path.join(stage, 'chromium');
-            await fs.mkdir(stage); await fs.writeFile(archive, payload); await fs.mkdir(directory);
-            const expand = `Expand-Archive -LiteralPath '${archive}' -DestinationPath '${directory}' -Force`;
-            console.log('expand:', JSON.stringify(await run('powershell.exe', ['-NoProfile', '-NonInteractive', '-EncodedCommand', encoded(expand)])));
-            console.log('stage tree:', JSON.stringify(await list(stage)));
-            const server = http.createServer((req, res) => res.end(payload)); await new Promise(r => server.listen(0, '127.0.0.1', r));
-            for (const name of ['package.json', 'package-lock.json']) await fs.copyFile(path.join(repo, 'tools/security/runtime', name), path.join(locks, name));
-            const nodeVersion = crypto.createHash('sha256').update(await fs.readFile(path.join(locks, 'package-lock.json'))).digest('hex');
-            await fs.writeFile(path.join(root, 'installed.json'), JSON.stringify({ schema: 1, components: { node: { version: nodeVersion, path: base, source: 'package-lock.json' } } }));
-            const asset = { version: 'fixture-1', url: 'http://127.0.0.1:' + server.address().port + '/asset', size: payload.length, sha256, entry: 'fixture.exe' }, assets = { chromium: asset, chromedriver: asset };
-            await fs.writeFile(path.join(locks, 'assets.lock.json'), JSON.stringify(assets));
-            const setup = createSetup({ root, lockRoot: locks });
-            try { const installed = await setup.setup({ components: ['browser'] }); console.log('setup ok', JSON.stringify(installed.components.chromium)); } catch (e) { console.log('setup error:', e.message); }
-            console.log('root tree:', JSON.stringify(await list(root)));
-            server.close();
-          })().catch(e => { console.error('DIAG-FAIL', e); process.exitCode = 1; });
-          '@ | Set-Content -LiteralPath $diag -Encoding utf8
-          node $diag $env:GITHUB_WORKSPACE
       - run: npm test
 
   attach:

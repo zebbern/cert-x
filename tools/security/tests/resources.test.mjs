@@ -4,7 +4,7 @@ import { createSecurityResources } from '../../../security/resources.mjs';
 
 function fixture() {
   const calls = [], values = {}, session = new Map(), dynamic = new Map();
-  const event = () => { const listeners = new Set(); return { addListener: fn => listeners.add(fn), removeListener: fn => listeners.delete(fn), emit: (...args) => { for (const fn of listeners) fn(...args); } }; };
+  const event = () => { const listeners = new Set(); return { addListener: fn => listeners.add(fn), removeListener: fn => listeners.delete(fn), emit: (...args) => { const results = []; for (const fn of listeners) results.push(fn(...args)); return results; } }; };
   let failAttach = false, failStorage = false, failedCommand, document;
   const chrome = {
     runtime: { id: 'fixture', onMessage: event(), getURL: name => 'chrome-extension://fixture/' + name, async getContexts() { return document ? [{ documentUrl: document }] : []; } },
@@ -265,6 +265,27 @@ test('imported popup and page management channels cannot bypass native permissio
   f.chrome.runtime.onMessage.emit({channel:'ptk_content_sast2background_sast'},{id:'fixture'},()=>{});
   assert.deepEqual(seen,['ptk_content_sast2background_sast']);
   r.chrome.runtime.onMessage.removeListener(handler);assert.equal(r.chrome.runtime.onMessage.hasListener(handler),false);
+});
+
+test('an engine listener answering with a Promise holds the channel and its settled value reaches the sender', async () => {
+  const f=fixture(),r=createSecurityResources(f.chrome);await r.ready;const replies=[];
+  // Chrome ignores a Promise returned to onMessage before 148; the polyfill this facade replaced sent the value itself.
+  r.chrome.runtime.onMessage.addListener((message,sender,reply)=>{
+    if(message.channel==='ptk_content2background_recorder')return Promise.resolve({success:true});
+    if(message.channel==='CERT_X_SECURITY_PROBE')return Promise.reject(Error('Probe job expired'));
+    if(message.channel==='ptk_content2background_sast')return new Promise(resolve=>setTimeout(()=>resolve({success:'delayed'}),5));
+    if(message.channel==='ptk_content2background_iast'){reply({success:'callback'});return true;}
+    return undefined;
+  });
+  const sender={id:'fixture'};
+  assert.deepEqual(f.chrome.runtime.onMessage.emit({channel:'ptk_content2background_recorder'},sender,value=>replies.push(['recorder',value])),[true]);
+  assert.deepEqual(f.chrome.runtime.onMessage.emit({channel:'CERT_X_SECURITY_PROBE'},sender,value=>replies.push(['probe',value])),[true]);
+  assert.deepEqual(f.chrome.runtime.onMessage.emit({channel:'ptk_content2background_sast'},sender,value=>replies.push(['sast',value])),[true]);
+  assert.deepEqual(f.chrome.runtime.onMessage.emit({channel:'ptk_content2background_iast'},sender,value=>replies.push(['iast',value])),[true]);
+  assert.deepEqual(f.chrome.runtime.onMessage.emit({channel:'KI_SECURITY'},sender,()=>assert.fail('unrelated channels are not answered')),[undefined]);
+  await new Promise(resolve=>setTimeout(resolve,20));
+  assert.deepEqual(replies.map(([kind,value])=>[kind,value?.__mozWebExtensionPolyfillReject__?{rejected:value.message}:value]),
+    [['iast',{success:'callback'}],['recorder',{success:true}],['probe',{rejected:'Probe job expired'}],['sast',{success:'delayed'}]]);
 });
 
 test('worker restart releases only recorded attachments still controlled by this extension', async () => {

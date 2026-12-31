@@ -321,7 +321,13 @@ export function createSecurityResources(native = globalThis.chrome) {
           // Management is dispatched by cert-x after permission checks. Imported
           // popup/page-automation routes must not create a second control plane.
           if (typeof channel === 'string' && (channel.startsWith('ptk_popup2background_') || channel.startsWith('ptk_privileged_replayable_export') || channel === 'ptk_content2background_automation')) return undefined;
-          return listener(message, sender, reply);
+          const result = listener(message, sender, reply);
+          // The engines answer with a Promise, which Chrome ignores before 148. Hold the
+          // channel and send the settled value; the polyfill's rejection marker makes a
+          // polyfill sender reject, as it does natively on later versions.
+          if (typeof result?.then !== 'function') return result;
+          result.then(reply, error => reply({ __mozWebExtensionPolyfillReject__: true, message: error?.message || 'An unexpected error occurred' }));
+          return true;
         };
         messageWrappers.set(listener, wrapped); native.runtime.onMessage.addListener(wrapped);
       },

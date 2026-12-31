@@ -2,7 +2,7 @@ import { renderSecurityReport } from './report_renderer.js';
 import { ptk_portscanner } from '../background/portscanner.js';
 const runtime=chrome.runtime;
 const jobs=new Map();
-runtime.onMessage.addListener((message,sender)=>{
+function answer(message,sender){
   if(message?.channel!=='CERT_X_SECURITY_DOM')return undefined;
   if(sender.id!==runtime.id||sender.tab||!String(sender.url||'').startsWith(runtime.getURL('background/')))return Promise.resolve({ok:false,error:'untrusted_dom_controller'});
   // The background waits for this before it sends the first job: a message sent before this listener exists comes back as nothing.
@@ -22,4 +22,10 @@ runtime.onMessage.addListener((message,sender)=>{
     }
     return {ok:true,results,note:'Browser timing is a heuristic, not confirmation of TCP port state.'};
   }catch(error){return {ok:false,error:error.message};}finally{jobs.delete(message.token);}})();
+}
+// Chrome ignores a Promise returned to onMessage before 148, so the settled answer goes back through the callback.
+runtime.onMessage.addListener((message,sender,reply)=>{
+  const result=answer(message,sender);
+  if(typeof result?.then!=='function')return result;
+  result.then(reply);return true;
 });

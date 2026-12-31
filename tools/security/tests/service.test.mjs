@@ -414,6 +414,24 @@ test('a replay runs as one identity: withSession and accountId are alternatives,
   assert.equal(f.calls.length,0);assert.equal((await f.service.handle('state',{},f.context)).runs.length,0);
   assert.equal(OPERATION_SCHEMAS.replay.schema.properties.withSession.type,'boolean');
 });
+test('a finding proven by hand is packaged from owned replay runs and a complete invariant; a refusal creates no run',async()=>{
+  const f=fixture(),replayed={request:{url:'https://app.test/orders',method:'POST',headers:[{name:'Content-Type',value:'application/json'}],body:'{"item":"x"}'},response:{statusCode:201,statusLine:'HTTP/1.1 201 Created',headers:[],body:'{"ok":true}'}};
+  f.runtime.describe=async()=>({operations:['startScan','replay','evidencePackage']});
+  f.runtime.invoke=async(op,args,context)=>{f.calls.push({op,args,context});return op==='startScan'?{ok:true,sessionId:'native-1',status:'running'}:op==='replay'?structuredClone(replayed):{success:true,evidencePackage:{id:'evidence_1',kind:'finding'}};};
+  const invariant={given:'an anonymous session',demonstrated:'a write to another user\'s order',boundary:'the ownership check',effect:'a 201 with the new order'},request={url:'https://app.test/orders',method:'POST',body:'{"item":"x"}'};
+  const scan=await f.start(),proof=await f.service.handle('execute',{capability:'replay',tabId:1,arguments:{request}},f.context),foreign=await f.service.handle('execute',{capability:'replay',tabId:1,arguments:{request}},{...f.context,owner:'chat-b'});
+  const create=(extra={},context=f.context)=>f.service.handle('execute',{capability:'evidencePackage',tabId:1,arguments:{action:'create',runId:scan.runId,replayRunIds:[proof.runId],invariant,title:'Hand-proven',...extra}},context);
+  const before=(await f.service.handle('state',{},f.context)).runs.length;
+  await assert.rejects(create({replayRunIds:[scan.runId]}),/Run run-\d+ is not a request replay\. replayRunIds takes the runIds returned by security_replay_request\. No package was created\./);
+  await assert.rejects(create({replayRunIds:[foreign.runId]}),/does not belong to this chat/);
+  await assert.rejects(create({invariant:{given:'a',demonstrated:'b'}}),/invariant and boundary, effect are missing\. Shape: \{given:/);
+  await assert.rejects(create({replayRunIds:[]}),/Pass replayRunIds: the runIds returned by security_replay_request, in the order that proves the finding\. No package was created\./);
+  assert.equal((await f.service.handle('state',{},f.context)).runs.length,before);
+  assert.equal((await create({})).success,true);
+  const call=f.calls.find(call=>call.op==='evidencePackage');
+  assert.deepEqual(call.args.proof,[{runId:proof.runId,...replayed}]);assert.deepEqual(call.args.invariant,invariant);assert.equal(call.args.title,'Hand-proven');
+  assert.equal(call.context.sourceRun.runId,scan.runId);assert.equal(call.args.sessionId,'native-1');
+});
 test('revocation stops passive observation even without another network request',async()=>{
  const f=fixture();let allowed=true;f.context.recheck=async()=>{if(!allowed)throw Error('Permission revoked');};
  const run=await f.service.handle('start',{tabId:1,engines:['IAST']},f.context);allowed=false;await f.service.handle('revalidate');

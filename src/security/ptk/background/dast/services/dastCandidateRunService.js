@@ -1227,13 +1227,15 @@ export class DastCandidateRunService {
                 updatedAt: entry.updatedAt || null,
                 candidateId: entry.candidateId || null,
                 title: entry.title || null,
+                kind: entry.kind || "comparison",
                 summary: entry.summary || entry?.diff?.result?.summary || null,
                 routeKey: entry.routeKey || null,
                 sessions: entry.sessions || null,
                 objectSwap: entry.objectSwap || null,
                 diffCategory: entry?.diff?.result?.category || null,
                 workflowSummary: entry.workflowSummary || null,
-                reproductionStepCount: Array.isArray(entry?.reproductionSteps) ? entry.reproductionSteps.length : 0
+                reproductionStepCount: Array.isArray(entry?.reproductionSteps) ? entry.reproductionSteps.length : 0,
+                stepCount: Array.isArray(entry?.steps) ? entry.steps.length : 0
             }))
         return {
             success: true,

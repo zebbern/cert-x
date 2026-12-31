@@ -33,18 +33,13 @@
    after the click and kept painting, while the test's 30-second wait ended
    after 62 to 282 seconds of page time. The test process is being starved,
    not the page. Run browser checks one at a time.
-7. **Evidence packages for findings proven by hand.** `security_evidence_package`
-   builds a package per scanner candidate. In the 2026-12-31 BugStore run
-   (25.5 min, 12 finding groups) every finding was proven with the agent's own
-   requests, so none had a candidate and the run ended without packages. Decide
-   whether captured or replayed evidence should package a hand-proven finding.
-8. **Native host update while the host runs.** `stage-install.ps1` moves the
+7. **Native host update while the host runs.** `stage-install.ps1` moves the
    installed directory aside to publish the new tree, and Windows refuses to
    move the working directory of a running process: with Chrome open the
    update fails on `Move-Item` and rolls back cleanly (2026-12-31). The
    command shown in settings should say to quit the browser first, or
    publication should switch by manifest path instead of by moving directories.
-9. **Engine order from the map.** No security engine reads the knowledge
+8. **Engine order from the map.** No security engine reads the knowledge
    graph (checked 2026-12-31: only the skill text mentions it). DAST orders
    its queue by module, runtime mode and URL in `_taskPriority`, so it does
    not start with the routes and inputs `graph_digest` reports as unvisited

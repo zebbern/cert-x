@@ -3,6 +3,18 @@ function safe(value, fallback = "") {
     return normalized || fallback
 }
 
+// A report reader needs the effect, not the whole page; the JSON export keeps full bodies.
+const DRAFT_BODY_LIMIT = 8000
+
+function draftBody(value) {
+    const text = String(value ?? "")
+    return text.length > DRAFT_BODY_LIMIT ? `${text.slice(0, DRAFT_BODY_LIMIT)}\n[truncated ${text.length - DRAFT_BODY_LIMIT} characters; full body in the JSON export]` : text
+}
+
+function headerLines(headers = []) {
+    return (Array.isArray(headers) ? headers : []).filter(header => header?.name).map(header => `- \`${header.name}: ${header.value}\``)
+}
+
 function sessionLabel(session = {}, fallback = "session") {
     return safe(session?.label, fallback)
 }
@@ -17,6 +29,54 @@ export class ReportDraftBuilder {
             const reproductionSteps = Array.isArray(evidence.reproductionSteps) ? evidence.reproductionSteps : []
             return { title, summary, affectedRoute: evidence.routeKey || null, actualResult, impact: "Unconfirmed", reproductionSteps,
                 markdown: [`# ${title}`, "", "## Summary", summary, "", "## Evidence", actualResult, `Source scan: ${evidence.scanId || "unknown"}`, `Candidate: ${evidence.candidateId || "unknown"}`, "", "## Investigation steps", ...reproductionSteps.map((step,index) => `${index + 1}. ${step}`), "", "## Notes", safe(evidence.notes, "No additional investigation notes.")].join("\n") }
+        }
+        if (evidence.kind === "finding") {
+            const title = safe(evidence.title, "Finding proven by replay")
+            const summary = safe(evidence.summary, "A finding proven by replay.")
+            const reproductionSteps = Array.isArray(evidence.reproductionSteps) ? evidence.reproductionSteps : []
+            const steps = Array.isArray(evidence.steps) ? evidence.steps : []
+            const evidenceBlocks = steps.flatMap((step, index) => {
+                const request = step?.request || {}
+                const response = step?.response || {}
+                // The engine keeps a request body as {contentType, text}.
+                const requestBody = typeof request.body === "string" ? request.body : request.body?.text
+                return [
+                    `### ${index + 1}. \`${safe(request.method, "GET")} ${safe(request.url)}\``,
+                    "",
+                    "Request",
+                    ...headerLines(request.headers),
+                    ...(requestBody ? ["", "Body", "````", draftBody(requestBody), "````"] : []),
+                    "",
+                    `Response: ${safe(response.statusLine, "no response")}`,
+                    ...headerLines(response.headers),
+                    ...(response.body ? ["", "Body", "````", draftBody(response.body), "````"] : []),
+                    ""
+                ]
+            })
+            const markdown = [
+                `# ${title}`,
+                "",
+                "## Summary",
+                summary,
+                "",
+                "## Affected route",
+                `- \`${safe(evidence.routeKey, "unknown route")}\``,
+                "",
+                "## Reproduction steps",
+                ...reproductionSteps.map((step, index) => `${index + 1}. ${step}`),
+                "",
+                "## Replay script",
+                "```sh",
+                safe(evidence.replayScript, "curl <request>"),
+                "```",
+                "",
+                "## Evidence",
+                ...evidenceBlocks,
+                "## Notes",
+                safe(evidence.notes, "No additional investigation notes.")
+            ].join("\n")
+            return { title, summary, affectedRoute: evidence.routeKey || null, invariant: evidence.invariant || null, actualResult: summary,
+                reproductionSteps, replayScript: safe(evidence.replayScript), markdown }
         }
         const diff = evidence?.diff && typeof evidence.diff === "object" ? evidence.diff : {}
         const result = diff?.result && typeof diff.result === "object" ? diff.result : {}

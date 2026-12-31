@@ -67,6 +67,25 @@ test("writing an id again updates that node in place, keeps when it was first se
   assert.deepEqual((await f.find({ id: "f1" })).nodes[0].data, { severity: "high" });
 });
 
+test("a route, origin, technology, role or account written without an id is the node already there with that label", async () => {
+  const f = fixture();
+  const first = await f.write({ nodes: [{ kind: "route", label: "/api/orders" }, { kind: "origin", label: "https://shop.test" }, { kind: "tech", label: "MySQL" }, { kind: "param", label: "id" }] });
+  const [route, , tech, param] = first.written.generated;
+  f.now = 5000;
+  // Re-run recon writes the same map again. A param's label is shared by many routes, so params are never matched.
+  const again = await f.write({ nodes: [{ kind: "route", label: "/api/orders" }, { kind: "route", label: "GET /api/orders" }, { kind: "param", label: "id" }, { kind: "role", label: "admin" }, { kind: "role", label: "admin" }] });
+  assert.equal(again.isError, false, again.error);
+  assert.equal(again.counts.nodes, 7, "the same route and the two identical roles are one node each; the other route and the param are new");
+  const [ordersGet, secondParam, admin] = again.written.generated;
+  assert.deepEqual(again.written, { nodes: 5, edges: 0, generated: [ordersGet, secondParam, admin], existing: [route, admin] }, "the result names the ids that were matched, as it names the ones it made");
+  assert.deepEqual((await f.find({ id: route })).nodes.map(({ label, at, updatedAt }) => ({ label, at, updatedAt })), [{ label: "/api/orders", at: 1000, updatedAt: 5000 }], "the matched node keeps when it was first seen and is updated in place");
+  assert.notEqual(param, secondParam);
+  assert.equal((await f.find({ kinds: ["route"] })).nodes.length, 2);
+  await f.write({ nodes: [{ kind: "tech", label: "MySQL", data: { version: "8" } }] });
+  await f.write({ nodes: [{ kind: "tech", label: "MySQL" }] });
+  assert.deepEqual((await f.find({ id: tech })).nodes[0].data, { version: "8" }, "a matched node keeps its data unless new data comes");
+});
+
 test("a subagent writes into its parent chat's graph, and chats in one workspace share theirs", async () => {
   // The failed-subagent result tells the orchestrator that its graph_write calls persist.
   const f = fixture({ owners: { "sub-1": "chat" }, workspaces: { a: "ws-shop", b: "ws-shop" } });
@@ -159,6 +178,9 @@ test("the 500-node bound says how much room is left, counts only new nodes, and 
   assert.equal(update.isError, false, update.error);
   assert.deepEqual((await f.find({ id: "r7" })).nodes[0].data, { status: 403 });
   assert.match((await f.write({ nodes: [{ kind: "route", label: "/new" }] })).recovery, /at most 0 new nodes/);
+  const matched = await f.write({ nodes: [{ kind: "route", label: "/page/7", data: { status: 500 } }] });
+  assert.equal(matched.isError, false, matched.error, "a route already in the graph updates it, within the bound");
+  assert.deepEqual((await f.find({ id: "r7" })).nodes[0].data, { status: 500 });
 });
 
 test("an edge written again replaces its note instead of adding a copy", async () => {
@@ -286,6 +308,19 @@ test("graph_digest lists what is still untested, the chains, and playbooks for t
   assert.deepEqual(digest.suggestedPlaybooks, [{ playbook: "File upload attacks", matches: ["/Upload/Avatar"] }, { playbook: "SSRF and out-of-band", matches: ["callback"] }]);
   assert.deepEqual(digest.counts.byKind, { route: 3, param: 2, finding: 2, observation: 2 });
   assert.match(digest.hint, /graph_write/);
+});
+
+test("playbook triggers match whole words: \"id\" does not match \"/guide\" and \"file\" does not match \"/profile\"", async () => {
+  const f = fixture();
+  await f.write({ nodes: [{ id: "a", kind: "route", label: "/guide" }, { id: "b", kind: "route", label: "/profile" }, { id: "c", kind: "route", label: "/api/users/{id}/orders" },
+    { id: "d", kind: "route", label: "/summary" }, { id: "e", kind: "param", label: "userId" }] });
+  const digest = await f.digest();
+  assert.deepEqual(digest.suggestedPlaybooks, [
+    { playbook: "SQL injection", matches: ["/api/users/{id}/orders", "userId"] },
+    { playbook: "IDOR and access control", matches: ["/api/users/{id}/orders", "userId"] },
+    { playbook: "Business logic (purchase flows)", matches: ["/api/users/{id}/orders"] },
+    { playbook: "Agentic AI and LLM attacks", matches: ["/summary"] },
+  ]);
 });
 
 test("past 2 MiB the observations written longest ago go first, with their edges, and only as many as needed", async () => {

@@ -7,6 +7,10 @@
 var KI_GRAPH_KEY = "ki_task_graphs", kiGraphWrites = Promise.resolve();
 var KI_GRAPH_KINDS = ["origin", "route", "param", "tech", "role", "account", "finding", "observation", "evidence"];
 var KI_GRAPH_EDGE_KINDS = ["hosts", "links_to", "serves", "has_param", "requires_auth", "uses_tech", "observed", "enables", "tested"];
+// These kinds name one thing each, so a node written without an id is the one
+// already in the graph with its label. A param's label (id, q) belongs to many
+// routes, and a finding, observation or evidence is its own note every time.
+var KI_GRAPH_SURFACE_KINDS = new Set(["origin", "route", "tech", "role", "account"]);
 function kiGraphInputError(message, recovery) { return Object.assign(Error(message), { retryable: false, recovery }); }
 // Names on Object.prototype (__proto__, toString...) would read as nodes that already exist.
 function kiGraphId(value) { return typeof value === "string" && /^[A-Za-z0-9_.:-]{1,100}$/.test(value) && !(value in Object.prototype); }
@@ -58,15 +62,20 @@ async function kiGraphApplyNow(session, args) {
   const graph = !reset && record[key] || { version: 1, nodes: {}, edges: [], updatedAt: 0 };
   const incoming = (args.nodes || []).map(kiGraphNormalizeNode), incomingEdges = args.edges || [];
   if (!incoming.length && !incomingEdges.length && !reset) throw kiGraphInputError("Nothing to write.", "Pass nodes and/or edges, or reset:true to clear this workspace graph.");
-  const count = Object.keys(graph.nodes).length, added = incoming.filter(node => !node.id || !graph.nodes[node.id]).length;
-  if (count + added > 500) throw kiGraphInputError("This graph holds " + count + " of 500 nodes and this call adds " + added + " new ones.", "Write at most " + Math.max(0, 500 - count) + " new nodes, update existing ids instead, or reset:true to start over.");
-  const ids = new Set(), generated = [];
+  const count = Object.keys(graph.nodes).length, ids = new Set(), generated = [], existing = [];
   for (const node of incoming) {
     if (node.id && ids.has(node.id)) throw kiGraphInputError("Duplicate node id " + node.id + " in this batch.", "Use one node per id; upserts update in place.");
     // An update keeps when the node was first seen, and its data unless new data comes.
-    if (node.id) { graph.nodes[node.id] = { at: Date.now(), ...graph.nodes[node.id], ...node, updatedAt: Date.now() }; ids.add(node.id); }
-    else { let id; do { id = node.kind + "-" + crypto.randomUUID().slice(0, 8); } while (graph.nodes[id]); graph.nodes[id] = { ...node, id, at: Date.now() }; generated.push(id); }
+    // A surface node without an id is the one already there with its label, so
+    // recon run again updates the map instead of copying it; otherwise an id is made.
+    const match = !node.id && KI_GRAPH_SURFACE_KINDS.has(node.kind) && Object.values(graph.nodes).find(other => other.kind === node.kind && other.label === node.label);
+    const id = node.id || match?.id;
+    if (id) { graph.nodes[id] = { at: Date.now(), ...graph.nodes[id], ...node, id, updatedAt: Date.now() }; ids.add(id); if (!node.id) existing.push(id); }
+    else { let made; do { made = node.kind + "-" + crypto.randomUUID().slice(0, 8); } while (graph.nodes[made]); graph.nodes[made] = { ...node, id: made, at: Date.now() }; generated.push(made); }
   }
+  // Nothing is saved yet, so the bound can be checked once the new nodes are known.
+  const added = Object.keys(graph.nodes).length - count;
+  if (count + added > 500) throw kiGraphInputError("This graph holds " + count + " of 500 nodes and this call adds " + added + " new ones.", "Write at most " + Math.max(0, 500 - count) + " new nodes, update existing ids instead, or reset:true to start over.");
   // One edge per (from, to, kind): writing it again replaces its note and makes it the newest.
   const known = new Set(Object.keys(graph.nodes)), edgeKey = edge => edge.from + " " + edge.to + " " + edge.kind;
   const byKey = new Map(graph.edges.map(edge => [edgeKey(edge), edge]));
@@ -81,7 +90,7 @@ async function kiGraphApplyNow(session, args) {
     delete graph.nodes[oldest.id]; graph.edges = graph.edges.filter(edge => edge.from !== oldest.id && edge.to !== oldest.id); evicted++;
   }
   await kiGraphPersist({ ...record, [key]: graph });
-  return { ...(reset && { reset: true }), written: { nodes: incoming.length, edges: incomingEdges.length, ...(generated.length && { generated }) },
+  return { ...(reset && { reset: true }), written: { nodes: incoming.length, edges: incomingEdges.length, ...(generated.length && { generated }), ...(existing.length && { existing }) },
     ...(evicted && { evicted: { observations: evicted } }), counts: kiGraphCounts(graph) };
 }
 function kiGraphCounts(graph) {
@@ -129,6 +138,14 @@ function kiGraphFindRaw(session, args) {
     return { nodes: [...order].slice(0, limit).map(end => graph.nodes[end]), edges, ...(playbooks.length ? { playbooks: playbooks.slice(0, 10) } : {}) };
   }));
 }
+// A trigger matches a label when one of the label's words starts with the
+// trigger's words: "id" matches "{id}" and "userId" but not "/guide", and
+// "file" does not match "/profile". Words split at anything but letters and
+// digits, and where a lower-case letter or digit meets an upper-case one.
+function kiGraphTriggered(label, triggers) {
+  const words = label.split(/[^A-Za-z0-9]+|(?<=[a-z0-9])(?=[A-Z])/).map(word => word.toLowerCase());
+  return triggers.some(trigger => { const parts = trigger.toLowerCase().split("_"); return words.some((_, at) => parts.every((part, k) => (words[at + k] || "").startsWith(part))); });
+}
 function kiGraphDigest(session) {
   return kiGraphLoad().then(record => kiGraphKey(session).then(key => {
     const graph = record[key] || { nodes: {}, edges: [] };
@@ -138,8 +155,9 @@ function kiGraphDigest(session) {
     const untestedParams = nodes.filter(node => node.kind === "param" && !testedTargets.has(node.id)).map(node => node.label).slice(0, 10);
     const chainable = graph.edges.filter(edge => edge.kind === "enables").map(edge => ({ from: graph.nodes[edge.from]?.label || edge.from, to: graph.nodes[edge.to]?.label || edge.to, ...(edge.note ? { note: edge.note } : {}) })).slice(0, 10);
     const frontier = [...unvisitedRoutes.map(label => ({ kind: "route", label })), ...untestedParams.map(label => ({ kind: "param", label }))];
-    const suggested = frontier.length ? KI_GRAPH_PLAYBOOKS.filter(pb => frontier.some(item => pb.data.triggers.some(trigger => item.label.toLowerCase().includes(trigger)))).slice(0, 5)
-      .map(pb => ({ playbook: pb.label, matches: frontier.filter(item => pb.data.triggers.some(trigger => item.label.toLowerCase().includes(trigger))).map(item => item.label).slice(0, 5) })) : [];
+    const matches = pb => frontier.filter(item => kiGraphTriggered(item.label, pb.data.triggers));
+    const suggested = frontier.length ? KI_GRAPH_PLAYBOOKS.filter(pb => matches(pb).length).slice(0, 5)
+      .map(pb => ({ playbook: pb.label, matches: matches(pb).map(item => item.label).slice(0, 5) })) : [];
     return { counts: kiGraphCounts(graph), unvisitedRoutes, untestedParams, chainableFindings: chainable, ...(suggested.length ? { suggestedPlaybooks: suggested } : {}),
       hint: "Feed recon with graph_write, then pick next moves from unvisitedRoutes/untestedParams; chain 'enables' edges into an exploit path before reporting." };
   }));

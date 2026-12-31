@@ -8,11 +8,10 @@
    not fixed): when observations are not what makes a graph big, the 2 MiB
    cap still drops all of them and saves above 2 MiB (the result reports the
    count); a failed `kiContextResolve` sends a write to `chat:<owner>`
-   instead of the shared `ws:<id>` graph; nodes written without ids are not
-   matched by kind and label, so re-run recon duplicates them; digest
-   suggestions match triggers as raw substrings ("id" matches "/guide");
-   nodes saved before 2026-10-28 with slash or space ids can be read but not
-   updated; there is no way to remove one node short of `reset`.
+   instead of the shared `ws:<id>` graph; `graph_write` twice received
+   `nodes` as a JSON string in the 2026-12-31 BugStore run (parse it rather
+   than fail); nodes saved before 2026-10-28 with slash or space ids can be
+   read but not updated; there is no way to remove one node short of `reset`.
 4. **Load-only test failures** (low value): three tests fail only under
    stalls far beyond realistic load — `tools/picker/tests/context.test.js`
    (20 s), `tools/ptk/authz-transport.test.mjs` (10 s) and the IAST taint-TTL

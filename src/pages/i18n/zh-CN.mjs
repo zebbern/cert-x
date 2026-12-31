@@ -58,6 +58,7 @@ export default {
   "bg.keyRejectedLater": "保存的 Key 被 {label} 拒绝（HTTP {status}）—{remedy}后再试",
   "bg.keyRejectedRemedyManual": "到设置里更新 Key",
   "bg.keyRejectedResend": "保存的 Key 被 {label} 拒绝（HTTP {status}）—{remedy}，再点这里重新发送",
+  "bg.modelFallback": "{from} 失败：{reason}。改用 {to} 继续",
   "bg.networkError": "网络错误",
   "bg.noProvider": "请在设置中连接服务商并选择模型，然后继续。",
   "bg.noModelsLater": "已配置的供应商没有返回可用模型—检查账号权限或网络后再试",

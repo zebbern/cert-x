@@ -58,6 +58,7 @@ export default {
   "bg.keyRejectedLater": "The saved key was rejected by {label} (HTTP {status}) — {remedy}, then try again",
   "bg.keyRejectedRemedyManual": "update the key in Settings",
   "bg.keyRejectedResend": "The saved key was rejected by {label} (HTTP {status}) — {remedy}, then resend here",
+  "bg.modelFallback": "{from} failed: {reason}. Continuing with {to}",
   "bg.networkError": "network error",
   "bg.noProvider": "Connect a provider in Settings and choose a model to continue.",
   "bg.noModelsLater": "The configured provider returned no usable models — check account access or your network and try again",

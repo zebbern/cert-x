@@ -108,17 +108,33 @@ function kiContextResolveState(state, session) {
     permissions: kiContextMergeBuckets(profile.permissions, workspace?.permissions) };
 }
 async function kiContextResolve(session) { await kiContextWrites; return kiContextResolveState(await kiContextLoad(), session); }
-async function kiSelectTurnModel(session, signal) {
-  return kiModelForContext(await kiContextPrepare(session, signal), signal);
+// preference names the model of a fallback (kiModelFallback); otherwise the turn
+// runs on the chat's, workspace's or profile's model.
+async function kiSelectTurnModel(session, signal, preference) {
+  return kiModelForContext(await kiContextPrepare(session, signal), signal, preference);
 }
 
-async function kiModelForContext(context, signal) {
+async function kiModelForContext(context, signal, preference) {
   signal?.throwIfAborted();
-  const preference = context.model || await modelSettings.preferred();
+  preference = preference || context.model || await modelSettings.preferred();
   const { models, failures } = await chatModelCatalog({ connectionId: preference?.connectionId, modelId:preference?.modelId, firstOnly:true, signal });
   const selection = await modelSettings.resolve(models, preference);
   if (models.length && !selection) throw Error("Preferred model unavailable. Choose an available model to continue.");
   return { selection, failures };
+}
+// The model a failed turn continues on. Only a failure the user would otherwise fix
+// by changing the model or the connection qualifies, because running the same model
+// again cannot work: a missing model tries the connection's other models first, and a
+// rejected key, a spent quota, a bad setting or a removed connection only another
+// connection. The order is the picker's. tried holds the models this turn already ran on.
+var KI_MODEL_FALLBACKS = new Set(["auth", "quota-exhausted", "connection-gone", "no-api-key", "model-unavailable", "client-config"]);
+async function kiModelFallback(failed, cls, tried) {
+  if (failed == null || !KI_MODEL_FALLBACKS.has(cls)) return null;
+  const connections = await readConnections(), own = connections.find(connection => connection.id === failed.connectionId);
+  const candidates = [];
+  if (cls === "model-unavailable") for (const modelId of own?.modelIds || []) if (modelId !== failed.modelId) candidates.push({ connectionId: own.id, modelId });
+  for (const connection of connections) if (connection.id !== failed.connectionId) for (const modelId of connection.modelIds || []) candidates.push({ connectionId: connection.id, modelId });
+  return candidates.find(candidate => !tried.has(candidate.connectionId + "/" + candidate.modelId)) || null;
 }
 async function kiContextPrepare(session, signal) {
   const owner = kiContextOwner(session);

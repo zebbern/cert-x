@@ -23,31 +23,10 @@ async function oP(e) {
         once: !0,
       });
   let go = async (resume) => {
-    let o = resume
-        ? [
-            {
-              role: "user",
-              content: [
-                {
-                  type: "text",
-                  text: e.prompt + resume,
-                },
-              ],
-              toolCalls: [],
-            },
-          ]
-        : [
-            {
-              role: "user",
-              content: [
-                {
-                  type: "text",
-                  text: e.prompt,
-                },
-              ],
-              toolCalls: [],
-            },
-          ],
+    const said = text => ({ role: "user", content: [{ type: "text", text }], toolCalls: [] });
+    // A resume continues the interrupted transcript, so its tool results are
+    // still at hand; a run that got no further than its prompt starts over.
+    let o = resume ? (work?.length > 1 ? [...work, said(resume)] : [said(e.prompt + resume)]) : [said(e.prompt)],
       { result: i, messages: a } = await runConversation({
         initialMessages: o,
         conversationId: t,
@@ -56,7 +35,7 @@ async function oP(e) {
         onEvent: n,
         profile: "subagent",
         onInterrupted: (messages) => {
-          // The [resume] rerun starts over, so keep whichever run got further.
+          // A resumed run continues the earlier transcript, so the longest one is complete.
           if (messages.length > (work?.length ?? 0)) work = messages;
         },
       });
@@ -72,7 +51,9 @@ async function oP(e) {
   } catch (x) {
     if (r.signal.aborted || !kiRetryable(x, classifyFailure(x).cls)) throw x;
     return await go(
-      "\n\n[resume] Your previous attempt was interrupted mid-run. Work you already persisted (knowledge-graph writes, saved files, runs) survived. Re-read the durable state (graph_digest/graph_find where relevant), verify only what is missing, and produce the final answer immediately. Do not redo completed work."
+      work?.length > 1
+        ? "\n\n[resume] Your previous attempt was interrupted mid-run; its transcript is above, with tool calls that had no result closed as interrupted. Do not redo completed work: re-read only what is missing (graph_digest/graph_find where relevant), then produce the final answer immediately."
+        : "\n\n[resume] Your previous attempt was interrupted mid-run. Work you already persisted (knowledge-graph writes, saved files, runs) survived. Re-read the durable state (graph_digest/graph_find where relevant), verify only what is missing, and produce the final answer immediately. Do not redo completed work."
     );
   } finally {
     (e.parentSignal.removeEventListener("abort", i), kt(t), e.onWork?.(work));

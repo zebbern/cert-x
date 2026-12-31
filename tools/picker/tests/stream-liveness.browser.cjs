@@ -9,9 +9,11 @@
 // - cut: text, then the stream closes without a finish reason. That is a retryable
 //   incomplete-response error and must be reported as one. Text was delivered, so
 //   the stream is not retried: a retry would replace the answer.
-// - cutwork: a full step (text and a tool call), then the stream closes without
-//   a finish reason, every time. What the subagent reported and called is in
-//   the envelope the orchestrator gets.
+// - cutwork, resumework: a full step (text and a tool call), then the stream
+//   closes without a finish reason. The runner's one [resume] rerun continues
+//   that transcript. In cutwork it is cut again, and what the subagent
+//   reported and called is in the envelope the orchestrator gets; in
+//   resumework it answers from the transcript it carried.
 // - error: the provider reports an error inside the stream, a generic provider error
 //   whose retry decision goes through the media-error check (Rd, Fd).
 // - quiet: only OpenRouter's keep-alive comments (": OPENROUTER PROCESSING") for
@@ -28,7 +30,7 @@ const root = path.resolve(__dirname, '../../..'), temp = fs.mkdtempSync(path.joi
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 // 1.5 s instead of 90 s; the think scenario reasons for three budgets.
 const IDLE_MS = 1500, THINK_MS = 3 * IDLE_MS, THINK_EVERY_MS = 200;
-const SCENARIOS = ['think', 'silent', 'cut', 'cutwork', 'error', 'quiet', 'refused', 'gone'];
+const SCENARIOS = ['think', 'silent', 'cut', 'cutwork', 'resumework', 'error', 'quiet', 'refused', 'gone'];
 const sub = Object.fromEntries(SCENARIOS.map(s => [s, { requests: 0, resumes: 0 }])), results = {}, pageErrors = [];
 let echoed = null;
 
@@ -54,8 +56,11 @@ async function subagent(scenario, res, request) {
   // Headers out, then nothing: what the live run saw (NET-RES 200, then silence).
   if (scenario === 'silent') return res.flushHeaders();
   if (scenario === 'cut') return res.end(chunk({ role: 'assistant', content: 'partial' }));
-  if (scenario === 'cutwork') {
-    // The request after the tool call is cut; the first step completes.
+  if (scenario === 'cutwork' || scenario === 'resumework') {
+    const resumed = request.messages.some(m => m.role === 'user' && text(m.content).includes('[resume]'));
+    if (resumed) sub[scenario].carried = request.messages.some(m => m.role === 'assistant' && text(m.content).includes('SUB-CUTWORK-FOUND'));
+    // The resumed run answers, or is cut like the request after the tool call; the first step completes.
+    if (scenario === 'resumework' && resumed) return res.end(chunk({ role: 'assistant', content: 'SUB-RESUME-OK' }) + finish('stop'));
     if (request.messages.some(m => m.role === 'tool')) return res.end(chunk({ role: 'assistant', content: 'cut' }));
     const call = { index: 0, id: 'call-cutwork', type: 'function', function: { name: 'graph_digest', arguments: '{}' } };
     return res.end(chunk({ role: 'assistant', content: 'SUB-CUTWORK-FOUND unauthenticated order lookup' }) + chunk({ tool_calls: [call] }) + finish('tool_calls'));
@@ -86,7 +91,8 @@ const provider = http.createServer((req, res) => {
     const brief = users.find(u => /SUB-(\w+)/.test(u));
     if (brief) {
       const scenario = brief.match(/SUB-(\w+)/)[1];
-      sub[scenario].requests++; if (brief.includes('[resume]')) sub[scenario].resumes++;
+      // A resumed run continues the transcript, so the [resume] note is its own user message.
+      sub[scenario].requests++; if (users.some(u => u.includes('[resume]'))) sub[scenario].resumes++;
       return subagent(scenario, res, request).catch(() => res.destroy());
     }
     // Orchestrator: delegate once per user message, then report what came back.
@@ -155,13 +161,20 @@ async function main() {
     assert.match(results.quiet, /SUB-QUIET-OK/, 'the quiet subagent answer reaches the orchestrator');
     const envelope = scenario => JSON.parse(results[scenario].slice(results[scenario].indexOf('{')));
     for (const scenario of ['silent', 'cut', 'error']) assert.equal(envelope(scenario).retryable, true, scenario + ': delegating again can work');
-    // One full step, then the cut after the delivered text, once per run.
-    assert.equal(sub.cutwork.requests, 4, 'cutwork: the step before the cut is redone once per run');
-    assert.equal(sub.cutwork.resumes, 2, 'cutwork: the second run is the [resume] rerun');
+    // One full step, then the cut after the delivered text. The [resume] rerun
+    // continues that transcript and is cut at once.
+    assert.equal(sub.cutwork.requests, 3, 'cutwork: the step, the cut, then the resumed run');
+    assert.equal(sub.cutwork.resumes, 1, 'cutwork: the second run is the [resume] rerun');
+    assert.equal(sub.cutwork.carried, true, 'cutwork: the resumed run carries the step the first one completed');
     assert.match(results.cutwork, /ended without a finish reason/, 'cutwork: the orchestrator gets the incomplete-response error itself');
     assert.equal(envelope('cutwork').retryable, true, 'cutwork: delegating again can work');
     assert.equal(envelope('cutwork').work.text, 'SUB-CUTWORK-FOUND unauthenticated order lookup', 'cutwork: the text the subagent produced survives the failure');
     assert.deepEqual(envelope('cutwork').work.calls, ['graph_digest {}'], 'cutwork: so does the call it made');
+    // The resumed run answers from the carried transcript, and its answer is the result.
+    assert.equal(sub.resumework.requests, 3, 'resumework: the step, the cut, then the resumed run');
+    assert.equal(sub.resumework.resumes, 1, 'resumework: the second run is the [resume] rerun');
+    assert.equal(sub.resumework.carried, true, 'resumework: the resumed run carries the step the first one completed');
+    assert.match(results.resumework, /SUB-RESUME-OK/, 'resumework: the resumed run\'s answer reaches the orchestrator as the result');
     assert.equal('work' in envelope('silent'), false, 'silent: nothing was done, so there is no work to carry');
     assert.equal('work' in envelope('error'), false, 'error: nothing was done, so there is no work to carry');
     for (const scenario of ['refused', 'gone']) {

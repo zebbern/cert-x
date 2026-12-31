@@ -152,6 +152,30 @@ function kiGraphTriggered(label, triggers) {
   const words = label.split(/[^A-Za-z0-9]+|(?<=[a-z0-9])(?=[A-Z])/).map(word => word.toLowerCase());
   return triggers.some(trigger => { const parts = trigger.toLowerCase().split("_"); return words.some((_, at) => parts.every((part, k) => (words[at + k] || "").startsWith(part))); });
 }
+// Chains through 'enables' edges, ranked by the severity of the finding a chain ends
+// at and then by how few links are still unproven; a link is proven by a tested or
+// observed edge joining the same two nodes. next names the first unproven link, which
+// is the test to run. Severity weighs a chain and a proven link carries no doubt, as
+// in Decepticon's chain planner (Apache-2.0).
+function kiGraphAttackPaths(graph) {
+  const nodes = graph.nodes, enables = graph.edges.filter(edge => edge.kind === "enables");
+  if (!enables.length) return [];
+  const proven = new Set(graph.edges.filter(edge => edge.kind === "tested" || edge.kind === "observed").map(edge => edge.from + ">" + edge.to));
+  const out = new Map(); for (const edge of enables) out.set(edge.from, [...(out.get(edge.from) || []), edge.to]);
+  const into = new Set(enables.map(edge => edge.to));
+  const label = id => nodes[id]?.label || id, rank = ["none", "low", "medium", "high", "critical"], severity = id => Math.max(0, rank.indexOf(nodes[id]?.data?.severity));
+  const paths = [];
+  // Five links is as long as a realistic chain; 200 explored keeps a dense graph cheap.
+  const walk = (id, trail) => { if (paths.length >= 200) return; for (const next of out.get(id) || []) { if (trail.includes(next)) continue; const steps = [...trail, next]; paths.push(steps); if (steps.length <= 5) walk(next, steps); } };
+  // A chain starts where an attacker starts: a finding nothing else enables, or one no such finding reaches (a ring beside other chains).
+  const reachable = new Set(), queue = [...out.keys()].filter(id => !into.has(id));
+  while (queue.length) { const id = queue.pop(); if (reachable.has(id)) continue; reachable.add(id); queue.push(...(out.get(id) || [])); }
+  const starts = [...out.keys()].filter(id => !into.has(id) || !reachable.has(id));
+  for (const start of starts) walk(start, [start]);
+  return paths.map(steps => { const open = steps.slice(1).map((id, at) => [steps[at], id]).filter(([from, to]) => !proven.has(from + ">" + to)); return { steps, open, endsAt: severity(steps[steps.length - 1]) }; })
+    .sort((a, b) => b.endsAt - a.endsAt || a.open.length - b.open.length || a.steps.length - b.steps.length).slice(0, 5)
+    .map(({ steps, open, endsAt }) => ({ steps: steps.map(label), endsAt: rank[endsAt], unprovenLinks: open.length, ...(open.length ? { next: { from: label(open[0][0]), to: label(open[0][1]) } } : {}) }));
+}
 function kiGraphDigest(session) {
   return kiGraphLoad().then(record => kiGraphKey(session).then(key => {
     const graph = record[key] || { nodes: {}, edges: [] };
@@ -159,13 +183,13 @@ function kiGraphDigest(session) {
     const testedTargets = new Set(graph.edges.filter(edge => edge.kind === "tested" || edge.kind === "observed").flatMap(edge => [edge.from, edge.to]));
     const unvisitedRoutes = nodes.filter(node => node.kind === "route" && !testedTargets.has(node.id)).map(node => node.label).slice(0, 10);
     const untestedParams = nodes.filter(node => node.kind === "param" && !testedTargets.has(node.id)).map(node => node.label).slice(0, 10);
-    const chainable = graph.edges.filter(edge => edge.kind === "enables").map(edge => ({ from: graph.nodes[edge.from]?.label || edge.from, to: graph.nodes[edge.to]?.label || edge.to, ...(edge.note ? { note: edge.note } : {}) })).slice(0, 10);
+    const attackPaths = kiGraphAttackPaths(graph);
     const frontier = [...unvisitedRoutes.map(label => ({ kind: "route", label })), ...untestedParams.map(label => ({ kind: "param", label }))];
     const matches = pb => frontier.filter(item => kiGraphTriggered(item.label, pb.data.triggers));
     const suggested = frontier.length ? KI_GRAPH_PLAYBOOKS.filter(pb => matches(pb).length).slice(0, 5)
       .map(pb => ({ playbook: pb.label, matches: matches(pb).map(item => item.label).slice(0, 5) })) : [];
-    return { counts: kiGraphCounts(graph), unvisitedRoutes, untestedParams, chainableFindings: chainable, ...(suggested.length ? { suggestedPlaybooks: suggested } : {}),
-      hint: "Feed recon with graph_write, then pick next moves from unvisitedRoutes/untestedParams; chain 'enables' edges into an exploit path before reporting." };
+    return { counts: kiGraphCounts(graph), unvisitedRoutes, untestedParams, attackPaths, ...(suggested.length ? { suggestedPlaybooks: suggested } : {}),
+      hint: "Feed recon with graph_write, then pick next moves from unvisitedRoutes/untestedParams; attackPaths ranks chains by the severity of the finding they end at, and next is the link to prove first." };
   }));
 }
 function kiGraphToolDefs(session) {
@@ -183,7 +207,7 @@ function kiGraphToolDefs(session) {
     { name: "graph_find", description: "Find graph nodes by kind or label substring, or traverse an id by edge kind; matching playbook seeds are included.", kiPolicyMeta: meta("graph_find"),
       parameters: { type: "object", properties: { kinds: { type: "array", items: { type: "string" } }, label_contains: { type: "string" }, id: { type: "string" }, from: { type: "string" }, to: { type: "string" }, edge: { type: "string" }, limit: { type: "integer", minimum: 1, maximum: 100 } }, additionalProperties: false },
       resolveExecution(args) { return { approvalRule: "allow", async execute() { return run(() => kiGraphFindRaw(session, args)); } }; } },
-    { name: "graph_digest", description: "The graph’s decision summary: coverage counts, unvisited routes, untested inputs, chainable findings, suggested playbooks.", kiPolicyMeta: meta("graph_digest"),
+    { name: "graph_digest", description: "The graph’s decision summary: coverage counts, unvisited routes, untested inputs, ranked attack paths with the next link to prove, suggested playbooks.", kiPolicyMeta: meta("graph_digest"),
       parameters: { type: "object", properties: {}, additionalProperties: false },
       resolveExecution() { return { approvalRule: "allow", async execute() { return run(() => kiGraphDigest(session)); } }; } },
   ];
@@ -206,4 +230,4 @@ var KI_GRAPH_PLAYBOOKS = [
   { id: "pb:deserialization", kind: "playbook", label: "Insecure deserialization", data: { triggers: ["cookie", "session", "serialize", "export", "base64"], chain: ["Identify framework by blob shape", "Known gadget chains for the stack", "Read-only probes before execution attempts", "RCE proof with controlled marker"] } },
   { id: "pb:agentic-ai", kind: "playbook", label: "Agentic AI and LLM attacks", data: { triggers: ["chat", "prompt", "assistant", "agent", "mcp", "llm", "gpt", "rag", "embedding", "vector", "summar", "translate", "tool_call"], chain: ["Fingerprint the AI stack from public artifacts and responses (model, framework, provider)", "Recover system prompts, AGENTS/SKILL instruction files and tool manifests", "Direct prompt injection; then indirect injection through ingested content (pages, emails, documents, RAG corpus)", "Encoding and filter-evasion variants when input filters engage", "Abuse exposed tools/MCP endpoints: unauthorized actions, cross-tool chaining", "Poison memory or vector stores for persistence", "Exfiltrate through tool calls, webhooks or CI/CD autonomy", "Bound impact: distinguish executed action from refusal or hallucination"] } },
 ];
-if (typeof module === "object" && module.exports) module.exports = { kiGraphToolDefs, kiGraphApply, kiGraphFindRaw, kiGraphDigest, KI_GRAPH_PLAYBOOKS };
+if (typeof module === "object" && module.exports) module.exports = { kiGraphToolDefs, kiGraphApply, kiGraphFindRaw, kiGraphDigest, kiGraphAttackPaths, KI_GRAPH_PLAYBOOKS };

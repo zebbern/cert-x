@@ -1,7 +1,9 @@
 // Enforces the AGENTS.md prompt budget: the standing surface a Bug bounty chat
 // sees every turn stays under 13,000 characters. Counted here: the
 // [User-selected task context] block with the builtin Bug bounty instructions,
-// the security workflow system-prompt block, the security-testing skill, the security
+// the security workflow system-prompt block, the security-testing skill, the
+// listing line of the finding-review skill (its body loads only on invocation),
+// the security
 // registry, targeted-DAST and account-comparison description maps, the
 // appended prefixes, the knowledge-graph tool descriptions, and every tool
 // description cert-x writes for the browser surface (ki-tools.js specs, the
@@ -64,6 +66,14 @@ function appendedPrefixLengths() {
   return account[1].length + targeted[1].length;
 }
 
+// The lines a builtin skill adds to every turn's listing, as skills.js renders them.
+function skillListing(name) {
+  const source = fs.readFileSync(path.join(__dirname, "../../../src/worker/skills.js"), "utf8");
+  const entry = source.match(new RegExp("name: `" + name + "`,\\s*description: `([^`]*)`,\\s*whenToUse: `([^`]*)`"));
+  assert.ok(entry, name + " skill listing not found");
+  return ("- " + name + ": " + entry[1] + "\n  When to use: " + entry[2]).length;
+}
+
 function browserToolDescriptions() {
   const specs = Object.values(require("../../../src/adapters/ki-tools.js").specs).map(spec => spec.description);
   const upload = src("ki-upload.js").match(/pP\.upload\.description = '([^']*)'/);
@@ -77,10 +87,10 @@ function browserToolDescriptions() {
 test("Bug bounty standing prompt surface stays under the 13,000-character budget", () => {
   const skill = fs.readFileSync(path.join(__dirname, "..", "..", "..", "security", "skills", "security-testing.md"), "utf8");
   const registry = registryDescriptions(), dast = descriptionMap("ki-dast.js"), authz = descriptionMap("ki-authz.js"), graph = graphDescriptions(), browser = browserToolDescriptions();
-  const workflow = workflowBlockLength(), prefixes = appendedPrefixLengths(), context = bugBountyContextLength();
+  const workflow = workflowBlockLength(), prefixes = appendedPrefixLengths(), context = bugBountyContextLength(), listing = skillListing("finding-review");
   const sum = list => list.reduce((total, text) => total + text.length, 0);
-  const total = skill.length + context + workflow + prefixes + sum(registry) + sum(dast) + sum(authz) + sum(graph) + sum(browser);
-  console.log("prompt surface: skill " + skill.length + " + task context " + context + " + workflow " + workflow + " + prefixes " + prefixes +
+  const total = skill.length + listing + context + workflow + prefixes + sum(registry) + sum(dast) + sum(authz) + sum(graph) + sum(browser);
+  console.log("prompt surface: skill " + skill.length + " + skill listing " + listing + " + task context " + context + " + workflow " + workflow + " + prefixes " + prefixes +
     " + registry " + sum(registry) + " + dast " + sum(dast) + " + authz " + sum(authz) + " + graph " + sum(graph) + " + browser tools " + sum(browser) + " = " + total);
   assert.ok(total < 13000, "standing prompt surface is " + total + " chars; budget is 13,000 — move prose into tool results or trim");
   assert.ok(workflow < 300, "the system-prompt workflow block must stay a pointer to the skill, not a rulebook");

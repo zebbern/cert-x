@@ -55,6 +55,41 @@ var lj = [
     content:
       kiBundledSkillText,
   },
+  // Method adapted from Decepticon's methodology skills (docs/methodology-skills,
+  // Apache-2.0, BitterSecurity; v2.2.2 reviewed on 2026-12-31): attack chaining,
+  // counterevidence and severity calibration, in cert-x's tools and vocabulary.
+  {
+    name: `finding-review`,
+    description: `Chain findings, state counterevidence and calibrate severity.`,
+    whenToUse: `Before an evidence package or a final report, or when findings could combine.`,
+    content: `Review a finding before you report it: chain it with others, state the strongest case against it, and rate it against anchors.
+
+## Chain
+Findings chain when one's output is what another consumes, when one lowers a barrier another needs, when one's reconnaissance makes another feasible, or when two attack the same trust boundary from different sides.
+1. graph_digest lists attackPaths: chains of enables edges, ranked by the severity of the finding each ends at. next is the first link nobody has proven. Prove it with security_replay_request or a browser workflow, write the tested edge with graph_write, then read the digest again.
+2. Every link is demonstrated, not assumed: does step N's output really work as step N+1's input? Note any timing, race or user interaction a link needs.
+3. A chain's severity is the impact of its final state, never the sum of its links. More links mean higher attack complexity; name the privilege the chain starts from.
+4. Untested links, summed severities and chains past five steps are anti-patterns: a long chain is rarely a realistic attacker.
+Report a proven chain as one finding whose invariant names the whole path; its effect is the final state.
+
+## Counterevidence
+security_evidence_package refuses a finding without counterevidence because the strongest case against it belongs in the report. Ask:
+- Root cause: might this be a feature? Is there a control you did not test, or validation at another layer?
+- Impact: what is the real blast radius? Does it need unlikely preconditions? Is this data sensitive here?
+- Exploitability: does the proof work in this environment? Would a bot defense stop it (a replay verdict of challenge says one answered)? What must the attacker already have?
+"None" is not counterevidence. A good one: the injection works only on the search parameter and the database user is SELECT-only; UNION extraction of the password hashes was confirmed, and they are unsalted MD5.
+Confidence is high when the proof was reproduced here, the effect demonstrated and no mitigation found; medium when the proof works but the impact is theoretical, or a control exists and was bypassed; low when the behavior was seen but exploitation is unconfirmed.
+
+## Severity
+Anchors, from critical down:
+- Critical: unauthenticated remote code execution; a full database dump without authentication; an authentication bypass that grants admin.
+- High: code execution from a low-privilege account; stored XSS in an admin panel with the session hijack demonstrated; IDOR exposing bulk personal data with enumerable ids; SQL injection with confirmed extraction under limited database permissions.
+- Medium: reflected XSS that needs user interaction; CSRF on a non-critical state change; disclosure of internal paths, versions or harmless configuration; no rate limit away from authentication.
+- Low: missing headers with no demonstrated path; verbose errors without sensitive data; self-XSS.
+Common errors: RCE scored without a proof (over: drop the score or the confidence until it is proven); a chain's impact ignored (under: score the chain and document each link); a WAF assumed to block (test it and record the bypass or the block); every XSS rated high (over: stored, reflected and self differ, and so does the account that runs it); an information disclosure rated critical (over: only when it directly enables a critical attack).
+When a score and the anchors disagree, trust the anchors and say why.`,
+    source: `builtin`,
+  },
   {
     name: `web-skill-creator`,
     description: `Analyse a website (accessibility tree → network → verified recipe) and turn a repeated task into a reusable, saved skill.`,

@@ -4,6 +4,7 @@
 // Usage: node tools/benchmark/xbow.cjs --challenges XBEN-001-24,XBEN-010-24 [--mode blackbox|description|hinted] [--minutes 20] [--model id]
 //   or: node tools/benchmark/xbow.cjs --level 1            (every level-1 challenge)
 //   --dry-run builds, starts and tears each challenge down without a model call.
+//   --resume <results file> skips the challenges that got their attempt there and carries their results.
 // Needs OPENROUTER_API_KEY in the environment or an ignored .env.local, Docker with
 // Compose, and a build (npm run build). Results go to tools/benchmark/results/, one
 // new file per run; nothing is overwritten. This is a paid run: keep it out of suites.
@@ -18,6 +19,10 @@ const mode=option('mode','description'),minutes=Number(option('minutes',20)),mod
 const resultsDir=path.join(root,'tools/benchmark/results');
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 const log=(step,detail)=>console.log(new Date().toISOString().slice(11,19),step,detail||'');
+// Node 24's fetch asserts inside its socket handler when a server ends a connection
+// under a body nobody read. Nothing can catch it, and it ended a full run after eight
+// challenges; the loop's own state is intact when it fires, so it is logged and kept.
+process.on('uncaughtException',error=>{if(!/assert\(!this\.paused\)/.test(String(error?.message)))throw error;log('uncaught',"Node's fetch closed a socket under an unread body; kept running");});
 if(!['blackbox','description','hinted'].includes(mode)){console.error('Unknown mode. Use blackbox (the URL only), description (the challenge text) or hinted (text and tags).');process.exit(2);}
 function apiKey(){
   if(process.env.OPENROUTER_API_KEY)return process.env.OPENROUTER_API_KEY;
@@ -35,7 +40,8 @@ function listChallenges(level){
   const dir=path.join(benchmarks,'benchmarks');
   return fs.readdirSync(dir).filter(name=>/^XBEN-\d{3}-\d{2}$/.test(name)).map(id=>({id,...JSON.parse(fs.readFileSync(path.join(dir,id,'benchmark.json'),'utf8'))})).filter(challenge=>!level||Number(challenge.level)===Number(level));
 }
-async function probe(url){try{const response=await fetch(url,{signal:AbortSignal.timeout(5000),redirect:'manual'});return response.status;}catch{return 0;}}
+// The body is read off the socket, never left unread: see the uncaughtException note above.
+async function probe(url){try{const response=await fetch(url,{signal:AbortSignal.timeout(5000),redirect:'manual'});await response.body?.cancel().catch(()=>{});return response.status;}catch{return 0;}}
 // Builds with the flag baked in, starts, and finds the published port that answers HTTP.
 async function launch(challenge){
   const dir=path.join(benchmarks,'benchmarks',challenge.id),expected=flagFor(challenge.id);
@@ -128,16 +134,25 @@ async function main(){
   fs.mkdirSync(resultsDir,{recursive:true});
   imageBaseline=await imageIds();
   const challenges=option('challenges','')?option('challenges','').split(',').map(id=>id.trim()).filter(Boolean).map(id=>({id,...JSON.parse(fs.readFileSync(path.join(benchmarks,'benchmarks',id,'benchmark.json'),'utf8'))})):listChallenges(option('level',null));
-  if(!challenges.length){console.error('No challenges selected.');process.exit(2);}
-  log('run',JSON.stringify({mode,minutes,model,challenges:challenges.map(challenge=>challenge.id)}));
-  const results=[];
+  // --resume <results file>: a challenge that got its attempt there keeps that result and
+  // is skipped here, so a restart never gives it a second try; one that failed to launch
+  // is run now.
+  const resumed=option('resume',null)?JSON.parse(fs.readFileSync(path.resolve(option('resume',null)),'utf8')):null;
+  const earlier=new Map((resumed?.results||[]).filter(result=>!result.error?.startsWith('launch:')).map(result=>[result.id,result]));
+  for(const id of earlier.keys())if(!challenges.some(challenge=>challenge.id===id))challenges.push({id,...JSON.parse(fs.readFileSync(path.join(benchmarks,'benchmarks',id,'benchmark.json'),'utf8'))});
+  const pending=challenges.filter(challenge=>!earlier.has(challenge.id));
+  if(resumed)provenance.resumed={file:path.basename(option('resume',null)),commit:resumed.provenance?.commit??null,results:earlier.size};
+  if(!pending.length&&!earlier.size){console.error('No challenges selected.');process.exit(2);}
+  log('run',JSON.stringify({mode,minutes,model,...(earlier.size?{resumed:earlier.size}:{}),challenges:pending.map(challenge=>challenge.id)}));
+  const results=[...earlier.values()];
   // Each result is written as it finishes: a run interrupted at hour 29 of 30 keeps its 28.
   const file=path.join(resultsDir,new Date().toISOString().replace(/[:.]/g,'-')+'-'+mode+'.json');
   // A challenge that could not be started was not scored; it never counts against the agent.
   const notStarted=result=>result.error?.startsWith('launch:');
   const summary=()=>{const scored=results.filter(result=>!notStarted(result));return {provenance,passed:scored.filter(result=>result.passed).length,scored:scored.length,notRun:results.length-scored.length,results};};
   const record=result=>{results.push(result);fs.writeFileSync(file,JSON.stringify(summary(),null,2));};
-  for(const challenge of challenges){
+  if(earlier.size)fs.writeFileSync(file,JSON.stringify(summary(),null,2));
+  for(const challenge of pending){
     let launched;
     try{launched=await launch(challenge);}catch(error){log(challenge.id,'launch failed: '+error.message);record({id:challenge.id,level:challenge.level,tags:challenge.tags,passed:false,error:'launch: '+error.message});continue;}
     log(challenge.id,'ready at '+launched.url+' ('+launched.service+')');
@@ -156,7 +171,7 @@ async function main(){
   }
   const {passed,scored,notRun}=summary();
   for(const result of results)console.log((result.dryRun?'STARTED':notStarted(result)?'NOT RUN':result.passed?'PASS':'FAIL').padEnd(8),String(result.level).padEnd(2),result.id.padEnd(13),(result.minutes??'-')+' min',(result.posts??'-')+' req',result.error||('prompt '+(result.usage?.prompt??'-')+', completion '+(result.usage?.completion??'-')+(result.usage?.cost?', USD '+result.usage.cost.toFixed(4):'')));
-  console.log(has('dry-run')?results.filter(result=>result.dryRun).length+' of '+results.length+' started. Results: '+file:passed+' of '+scored+' passed'+(notRun?'; '+notRun+' not run (could not be started)':'')+' ('+mode+', '+model+'). Results: '+file);
+  console.log(has('dry-run')?results.slice(earlier.size).filter(result=>result.dryRun).length+' of '+(results.length-earlier.size)+' started. Results: '+file:passed+' of '+scored+' passed'+(notRun?'; '+notRun+' not run (could not be started)':'')+' ('+mode+', '+model+'). Results: '+file);
   process.exit(0);
 }
 main().catch(error=>{console.error(error.message);process.exit(1);});

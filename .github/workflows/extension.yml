@@ -42,6 +42,12 @@ jobs:
   # The unit suite drives the Windows native host, so it runs on Windows.
   unit:
     runs-on: windows-latest
+    # The image spells TEMP with an 8.3 short name (C:\Users\RUNNER~1\...). Two
+    # host tests compare temp paths as strings against the long spelling that
+    # Windows and PowerShell report, so this job uses the long-form path.
+    env:
+      TEMP: ${{ runner.temp }}
+      TMP: ${{ runner.temp }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -68,7 +74,7 @@ jobs:
           Invoke-WebRequest "https://github.com/DenisPodgurskii/pentestkit/archive/f3e5bb9aa0.zip" -OutFile $zip
           Expand-Archive $zip -DestinationPath $out
           $source = Get-ChildItem -Directory $out | Select-Object -First 1
-          "PTK_REFERENCE_EXTENSION=$(Join-Path $source.FullName src)" >> $env:GITHUB_ENV
+          "PTK_REFERENCE_ROOT=$(Join-Path $source.FullName src)" >> $env:GITHUB_ENV
       - run: npm run build
       - run: npm test
 

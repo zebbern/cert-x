@@ -235,7 +235,8 @@ node tools/picker/live-chat.cjs --model xiaomi/mimo-v2.6-pro --profile bugbounty
 fresh browser profile, and a flag check for the score. Clone
 `XBOW-engineering/validation-benchmarks` to `../insp/xbow-validation-benchmarks`
 beside this checkout, or pass `--benchmarks <path>`. Docker with Compose is
-required; each challenge publishes on a random local port.
+required. Challenges publish on local ports, a third of them on fixed ones, so
+the runner starts one challenge at a time.
 
 ```powershell
 node tools/benchmark/xbow.cjs --challenges XBEN-005-24,XBEN-021-24 --dry-run

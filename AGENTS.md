@@ -254,11 +254,14 @@ node tools/benchmark/xbow.cjs --level 1 --mode description --minutes 20
 - `--resume <results file>` continues an interrupted run: a challenge that got its
   attempt there keeps that result and is skipped, so a restart never gives it a second
   try; one that failed to launch is run. The new file records what it resumed from.
-- A hunt ends when its run ends (an answer, a question or an error), after four
-  minutes without model traffic, or at `--minutes` (default 20). Each challenge
-  gets a fresh profile, and once it ends the runner removes every image it pulled
-  or built and keeps the build cache under 4 GB, so 104 challenges fit a small
-  disk; an image that existed when the run began stays.
+- A hunt ends when its run ends (an answer, a question or an error) or at `--minutes`
+  (default 20), never for being quiet: on a hard challenge the model reasons for
+  minutes inside one response, and a four-minute rule ended two hunts of the first
+  full run while their runs were still live. Each result names the build it ran on,
+  so a run resumed after a rebuild can be read honestly. Each challenge gets a fresh
+  profile, and once it ends the runner removes every image it pulled or built and
+  keeps the build cache under 4 GB, so 104 challenges fit a small disk; an image
+  that existed when the run began stays.
 - Results and transcripts go to the ignored `tools/benchmark/results/`, one new
   file per run with the commit, the build id, the model and the usage. Each hunt
   also writes a ledger of its tool calls (`<id>-<mode>-calls.json`: every call's

@@ -6,6 +6,9 @@ on:
     branches: [main]
   release:
     types: [published]
+  schedule:
+    - cron: "17 5 * * *"
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -79,6 +82,56 @@ jobs:
           "PTK_REFERENCE_ROOT=$(Join-Path $source.FullName src)" >> $env:GITHUB_ENV
       - run: npm run build
       - run: npm test
+
+  # The real-browser checks take about twenty minutes on a desktop, and the
+  # two that read test hooks need their own build, so they run every night and
+  # on request instead of on every change. tools/run-browser-tests.cjs reports
+  # what the image lacks (DVWA, the managed runtime) as skipped.
+  browser:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: windows-latest
+    # Three times the desktop duration: a shared runner is slower, and a job
+    # that hangs past that has a stuck check, not a slow one.
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Use the long-form temp path
+        shell: pwsh
+        run: |
+          "TEMP=$env:RUNNER_TEMP" >> $env:GITHUB_ENV
+          "TMP=$env:RUNNER_TEMP" >> $env:GITHUB_ENV
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            tools/security/runtime/package-lock.json
+      - run: npm ci --ignore-scripts --no-fund --no-audit
+      - run: npm ci --ignore-scripts --no-fund --no-audit --prefix tools/security/runtime
+      - run: npx playwright-core install chromium
+      # The parity checks compare this copy against
+      # tools/security/reference/baseline.json before they use it.
+      - name: Fetch the PTK reference
+        shell: pwsh
+        run: |
+          $zip = Join-Path $env:RUNNER_TEMP "ptk-reference.zip"
+          $out = Join-Path $env:RUNNER_TEMP "ptk-reference"
+          Invoke-WebRequest "https://github.com/DenisPodgurskii/pentestkit/archive/f3e5bb9aa0.zip" -OutFile $zip
+          Expand-Archive $zip -DestinationPath $out
+          $source = Get-ChildItem -Directory $out | Select-Object -First 1
+          "PTK_REFERENCE_ROOT=$(Join-Path $source.FullName src)" >> $env:GITHUB_ENV
+      - run: npm run build
+      - run: node tools/run-browser-tests.cjs
+      # These two read the stall budget and element references through test hooks.
+      - name: Build with test hooks
+        env:
+          KI_TEST_HOOKS: "1"
+        run: node tools/picker/apply-picker.js
+      - run: node tools/picker/tests/stream-liveness.browser.cjs
+      - run: node tools/picker/tests/ref-guard.browser.cjs
 
   attach:
     if: github.event_name == 'release'

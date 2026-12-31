@@ -180,7 +180,7 @@ Run `npm ci --ignore-scripts` on a fresh checkout or after a lockfile change, th
 | `tools/picker/extension-files.cjs`, `tools/picker/outputs.cjs` | Installed paths | The former maps static inputs and the latter names the compiled outputs. Never edit or commit the generated root copies. Rebuild and reload Chrome after edits. |
 
 - Unit tests: `npm test`. The suite drives the Windows native host, so it runs on Windows; CI runs it on every push and pull request.
-- Run the real-browser checks in the README's Validation section that cover your change.
+- Run the real-browser checks in the README's Validation section that cover your change. CI runs all of them nightly and on request (`workflow_dispatch`).
 
 ## Testing the side panel with Playwright and live models
 

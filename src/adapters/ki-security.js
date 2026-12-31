@@ -437,7 +437,10 @@ function kiSecurityAgentResult(op, args, result) {
       summary:result.summary, coverage:result.coverage, engineStatus, ...(result.surfaceMap ? { surfaceMap:result.surfaceMap } : {}),
       requestBudget:{ used:result.requestsSent ?? null, limit:result.config?.maxRequests ?? null, exhausted:result.config?.maxRequests != null && result.requestsSent >= result.config.maxRequests },
       ...(result.wait ? { wait:result.wait } : {}), ...(result.error ? { error:result.error } : {}),
-      detail:'summary', detailHint:'Tasks entered are not HTTP requests. Use requestBudget.exhausted for budget claims; detail:"full" returns native engine diagnostics.' };
+      // Said while it can still change the next call: the scan holds its state-changing probes behind the read probes.
+      detail:'summary', detailHint:(['starting','running','stopping'].includes(result.state) && result.coverage?.dast?.writeProbesQueued > 0
+        ? result.coverage.dast.writeProbesQueued + ' state-changing probes are waiting behind the read probes, so the scan does not fuzz the scanned account while you use it. Let them finish with waitForIdle once manual work on that account is done, or start a scan with its own accountId. ' : '')
+        + 'Tasks entered are not HTTP requests. Use requestBudget.exhausted for budget claims; detail:"full" returns native engine diagnostics.' };
   }
   if (op === 'findings') {
     const base = { runId:result.runId, total:result.total, summary:result.summary, selectedEngines:result.selectedEngines, coverage:result.coverage, requestBudget:result.requestBudget, error:result.error };

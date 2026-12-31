@@ -121,6 +121,22 @@ test('terminal DAST status retains the planned-versus-entered accounting gap', a
  assert.ok(ended.coverage.actionableGaps.some(gap=>gap.code==='planned_tasks_not_entered'));
 });
 
+test('state-changing probes still waiting at stop are a reported gap, and are counted while the run is active', async () => {
+ const f=fixture(),original=f.runtime.invoke.bind(f.runtime);let stopped=false;
+ const engine=()=>({progress:{total:100,done:stopped?90:40},captureStats:{observedRequestsStarted:1},idle:true,writeTaskQueue:10});
+ f.runtime.invoke=async(op,args,context)=>{
+  if(op==='stopScan'){stopped=true;return {status:'completed',engines:{DAST:engine()}};}
+  if(op==='scanStatus')return {status:stopped?'completed':'running',engines:{DAST:engine()}};
+  return original(op,args,context);
+ };
+ const run=await f.start(),active=await f.service.handle('status',{runId:run.runId},f.context);
+ assert.equal(active.coverage.dast.writeProbesQueued,10);
+ assert.ok(!active.coverage.actionableGaps.some(gap=>gap.code==='state_changing_probes_not_run'),'an active run can still send them');
+ const ended=await f.service.handle('stop',{runId:run.runId},f.context);
+ const gap=ended.coverage.actionableGaps.find(item=>item.code==='state_changing_probes_not_run');
+ assert.deepEqual({engine:gap.engine,queued:gap.examples[0].queued,recovery:gap.recovery.action},{engine:'DAST',queued:10,recovery:'continue_run'});
+});
+
 test('tightening acquisition ceilings stops active SCA and keeps evidence', async () => {
   const f = fixture();
   const run = await f.service.handle('start', { tabId: 1, engines: ['SCA'], options: { acquisition: { maxScripts: 256 } } }, f.context);

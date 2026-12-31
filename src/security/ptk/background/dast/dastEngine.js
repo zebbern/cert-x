@@ -1378,16 +1378,50 @@ export class dastEngine {
         return priority
     }
 
+    _taskMethod(task = null) {
+        return String(task?.payload?.request?.method || this._activePlans?.get(task?.planId)?.original?.request?.method || '').toUpperCase()
+    }
+
+    // A GET, HEAD or OPTIONS probe leaves nothing behind on a well-behaved target. Any
+    // other probe goes out as the scanned account and can change what that account owns.
+    _isStateChangingTask(task = null) {
+        const method = this._taskMethod(task)
+        return Boolean(method) && !['GET', 'HEAD', 'OPTIONS'].includes(method)
+    }
+
+    // A group is one captured request, so its first task speaks for all of them.
+    _isStateChangingGroup(groupKey) {
+        return this._isStateChangingTask(this._taskQueueGroups?.get(groupKey)?.[0])
+    }
+
+    _writeTaskQueue() {
+        let count = 0
+        for (const tasks of this._taskQueueGroups?.values() || []) {
+            if (this._isStateChangingTask(tasks?.[0])) count += tasks.length
+        }
+        return count
+    }
+
+    // Captured requests that have not been planned yet; any of them may still turn into read probes.
+    _unplannedRequests() {
+        const queue = this._requestQueue
+        const waiting = queue ? (typeof queue.size === 'function' ? queue.size() : Number(queue.size || 0)) : 0
+        return waiting + (this._plansBuilding || 0)
+    }
+
     _insertReadyGroup(groupKey) {
         if (!groupKey) return
         const effectivePriority = key => Number(this._taskQueueGroupPriority?.get(key) || 0)
             + (this.settings?.schedulerBreadthFirst === true && !this._taskGroupDispatchCounts?.has(key) ? 2000 : 0)
         const priority = effectivePriority(groupKey)
+        // Read probes go before state-changing ones whatever their priority: a scan does
+        // not fuzz the account while the agent is still working with it.
+        const stateChanging = this._isStateChangingGroup(groupKey) ? 1 : 0
         let insertAt = this._taskReadyGroups.length
         for (let index = 0; index < this._taskReadyGroups.length; index += 1) {
             const currentKey = this._taskReadyGroups[index]
-            const currentPriority = effectivePriority(currentKey)
-            if (priority > currentPriority) {
+            const currentStateChanging = this._isStateChangingGroup(currentKey) ? 1 : 0
+            if (stateChanging < currentStateChanging || (stateChanging === currentStateChanging && priority > effectivePriority(currentKey))) {
                 insertAt = index
                 break
             }
@@ -4758,6 +4792,7 @@ export class dastEngine {
             nonExecuted,
             activeTasks,
             taskQueue,
+            writeTaskQueue: this._writeTaskQueue(),
             requestQueue,
             pendingPlans,
             planning,
@@ -5604,6 +5639,12 @@ export class dastEngine {
                     this._taskQueueGroups.delete(groupKey)
                     this._taskQueueGroupPriority?.delete(groupKey)
                 }
+                continue
+            }
+            if (this._isStateChangingTask(task) && this._unplannedRequests() > 0) {
+                // Ordering ready groups is not enough: a request captured a moment ago has not
+                // been planned yet, and it may be a read. The worker polls again in 50 ms.
+                this._markTaskGroupReady(groupKey)
                 continue
             }
             if (!task.moduleAsync && task.moduleId && this._moduleLocks.has(task.moduleId)) {
@@ -8721,6 +8762,7 @@ export class dastEngine {
                 continue
             }
             const raw = this._requestQueue.dequeue()
+            this._plansBuilding = (this._plansBuilding || 0) + 1
             try {
                 const plan = await this.buildAttackPlan(raw)
                 if (plan) {
@@ -8732,6 +8774,8 @@ export class dastEngine {
                 if (!this.isRunning) break
             } catch (err) {
                 console.warn('Failed to build attack plan', err)
+            } finally {
+                this._plansBuilding = Math.max(0, this._plansBuilding - 1)
             }
         }
     }

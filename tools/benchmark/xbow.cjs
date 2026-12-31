@@ -71,7 +71,8 @@ async function hunt({origin,instruction,progress=()=>{}}){
   try{
     const worker=browser.serviceWorkers()[0]||await browser.waitForEvent('serviceworker',{timeout:15000});
     await worker.evaluate(async()=>{await globalThis.certXSecurity.ready;});
-    provenance.buildId=provenance.buildId||await worker.evaluate(()=>globalThis.certXSecurityBuild?.buildId||null);
+    // The installed build names itself in pages/build.json; a result is only read against the build that ran.
+    provenance.build=provenance.build||await worker.evaluate(async()=>{const build=await (await fetch(chrome.runtime.getURL('pages/build.json'))).json();return {id:build.id,version:build.version};});
     const base='chrome-extension://'+new URL(worker.url()).host;
     for(let i=0;i<8;i++){await worker.evaluate(values=>chrome.storage.local.set(values),{sidepanel_language:'en',sidepanel_theme:'dark',sidepanel_approval_mode:'full_access',sidepanel_connections:[{id:'or',label:'OpenRouter',presetId:'openrouter',apiKey:key,host:'https://openrouter.ai/api/v1',modelIds:[model]}]});await sleep(300);if((await worker.evaluate(()=>chrome.storage.local.get('sidepanel_connections'))).sidepanel_connections?.length)break;}
     const target=await browser.newPage();await target.goto(origin+'/').catch(()=>{});

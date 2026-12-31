@@ -242,7 +242,7 @@ Install dependencies and build before running the tests. The build checks each p
 
 ```text
 node tools/picker/apply-picker.js
-node --test tools/host/tests/*.test.js tools/host/tests/*.test.cjs tools/picker/tests/*.test.js src/providers/*.test.js tools/ptk/*.test.cjs tools/ptk/*.test.mjs tools/security/tests/*.test.mjs
+npm test
 ```
 
 After `npm run build`, use `npm run test:dist` to load only the packaged files in disposable Chrome profiles. After `npm run package`, use `npm run test:zip` to check the archive byte for byte and run the same tests on the extracted extension. Run `node tools/picker/tests/options.browser.cjs` for the options page's theme, language, saved grants and side-panel checks.

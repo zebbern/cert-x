@@ -39,6 +39,39 @@ jobs:
           path: ${{ github.event_name == 'release' && 'cert-x.zip' || 'dist/' }}
           if-no-files-found: error
 
+  # The unit suite drives the Windows native host, so it runs on Windows.
+  unit:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            tools/security/runtime/package-lock.json
+      - run: npm ci --ignore-scripts --no-fund --no-audit
+      # The host's HTTP/2 tests load the runtime's pinned packages.
+      - run: npm ci --ignore-scripts --no-fund --no-audit --prefix tools/security/runtime
+      # Three test files launch the Chromium that tools/chromium-path.cjs finds.
+      - run: npx playwright-core install chromium
+      # The differential tests check this copy against
+      # tools/security/reference/baseline.json before they use it.
+      - name: Fetch the PTK reference
+        shell: pwsh
+        run: |
+          $zip = Join-Path $env:RUNNER_TEMP "ptk-reference.zip"
+          $out = Join-Path $env:RUNNER_TEMP "ptk-reference"
+          Invoke-WebRequest "https://github.com/DenisPodgurskii/pentestkit/archive/f3e5bb9aa0.zip" -OutFile $zip
+          Expand-Archive $zip -DestinationPath $out
+          $source = Get-ChildItem -Directory $out | Select-Object -First 1
+          "PTK_REFERENCE_EXTENSION=$(Join-Path $source.FullName src)" >> $env:GITHUB_ENV
+      - run: npm run build
+      - run: npm test
+
   attach:
     if: github.event_name == 'release'
     needs: build

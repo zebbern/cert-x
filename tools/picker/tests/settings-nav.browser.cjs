@@ -188,7 +188,9 @@ async function check(browser) {
       const scale = frameBox.width / center.width;
       await panel.mouse.click(frameBox.x + center.x * scale, frameBox.y + center.y * scale);
       const keyRow = narrow.locator("#editor .key-row:visible");
-      assert.ok(await keyRow.evaluate(row => row.scrollWidth <= row.clientWidth && row.querySelector("input").clientWidth >= row.clientWidth / 2));
+      // Chrome 161 reports an input's clientWidth without its padding; its box width reads the same on every version.
+      const keySizes = await keyRow.evaluate(row => ({ scroll: row.scrollWidth, row: row.clientWidth, input: row.querySelector("input").getBoundingClientRect().width, viewport: innerWidth }));
+      assert.ok(keySizes.scroll <= keySizes.row && keySizes.input >= keySizes.row / 2, "The key input fills half of its row without overflow: " + JSON.stringify(keySizes));
     }
     if (id === "workspaces") {
       await narrow.locator(".context-settings .toolbar button").press("Enter");

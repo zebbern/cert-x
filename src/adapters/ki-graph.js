@@ -48,10 +48,13 @@ function kiGraphNormalizeNode(node) {
   return { id, kind, label, ...(data !== undefined ? { data } : {}) };
 }
 function kiGraphNormalizeEdge(edge, known, reset) {
-  if (!edge || typeof edge !== "object") throw kiGraphInputError("Each edge must be an object.", "Supply {from, to, kind, note?}; kind is one of: " + KI_GRAPH_EDGE_KINDS.join(", ") + ".");
+  if (!edge || typeof edge !== "object") throw kiGraphInputError("Each edge must be an object.", "Supply {from, to, kind, note?, class?}; kind is one of: " + KI_GRAPH_EDGE_KINDS.join(", ") + ".");
   if (!KI_GRAPH_EDGE_KINDS.includes(edge.kind)) throw kiGraphInputError("Unknown edge kind " + JSON.stringify(edge.kind) + ".", "Use one of: " + KI_GRAPH_EDGE_KINDS.join(", ") + ".");
   for (const end of [edge.from, edge.to]) if (!kiGraphId(end) || !known.has(end)) throw kiGraphInputError("Edge endpoint " + JSON.stringify(end) + " does not exist.", reset ? "reset:true starts from an empty graph, so include every endpoint in this call's nodes." : "Create the node first (same graph_write call is fine), or reuse an id from graph_find.");
-  return { from: edge.from, to: edge.to, kind: edge.kind, ...(typeof edge.note === "string" && edge.note.trim() ? { note: edge.note.trim().slice(0, 200) } : {}) };
+  // class names what a tested edge tested: a playbook id from graph_digest, so the
+  // digest can tell which classes a surface is still open for.
+  return { from: edge.from, to: edge.to, kind: edge.kind, ...(typeof edge.note === "string" && edge.note.trim() ? { note: edge.note.trim().slice(0, 200) } : {}),
+    ...(typeof edge.class === "string" && edge.class.trim() ? { class: edge.class.trim().slice(0, 60) } : {}) };
 }
 // A list argument also arrives as its JSON text, or as one item on its own.
 function kiGraphList(value) {
@@ -82,8 +85,9 @@ async function kiGraphApplyNow(session, args) {
   // Nothing is saved yet, so the bound can be checked once the new nodes are known.
   const added = Object.keys(graph.nodes).length - count;
   if (count + added > 500) throw kiGraphInputError("This graph holds " + count + " of 500 nodes and this call adds " + added + " new ones.", "Write at most " + Math.max(0, 500 - count) + " new nodes, update existing ids instead, or reset:true to start over.");
-  // One edge per (from, to, kind): writing it again replaces its note and makes it the newest.
-  const known = new Set(Object.keys(graph.nodes)), edgeKey = edge => edge.from + " " + edge.to + " " + edge.kind;
+  // One edge per (from, to, kind, class): writing it again replaces its note and makes it
+  // the newest. A tested edge with another class is another test, not a replacement.
+  const known = new Set(Object.keys(graph.nodes)), edgeKey = edge => edge.from + " " + edge.to + " " + edge.kind + " " + (edge.class || "");
   const byKey = new Map(graph.edges.map(edge => [edgeKey(edge), edge]));
   for (const edge of incomingEdges.map(edge => kiGraphNormalizeEdge(edge, known, reset))) { byKey.delete(edgeKey(edge)); byKey.set(edgeKey(edge), edge); }
   graph.edges = [...byKey.values()].slice(-2000);
@@ -187,11 +191,23 @@ function kiGraphDigest(session) {
     const frontier = [...unvisitedRoutes.map(label => ({ kind: "route", label })), ...untestedParams.map(label => ({ kind: "param", label }))];
     const matches = pb => frontier.filter(item => kiGraphTriggered(item.label, pb.data.triggers));
     // The proof standard travels with the suggestion: what separates the finding from
-    // a look-alike answer is the part a model most often skips.
+    // a look-alike answer is the part a model most often skips. The id travels too, as
+    // the class a tested edge names.
+    const offer = pb => ({ playbook: pb.label, id: pb.id, proof: pb.data.proof });
     const suggested = frontier.length ? KI_GRAPH_PLAYBOOKS.filter(pb => matches(pb).length).slice(0, 5)
-      .map(pb => ({ playbook: pb.label, proof: pb.data.proof, matches: matches(pb).map(item => item.label).slice(0, 5) })) : [];
-    return { counts: kiGraphCounts(graph), unvisitedRoutes, untestedParams, attackPaths, ...(suggested.length ? { suggestedPlaybooks: suggested } : {}),
-      hint: "Feed recon with graph_write, then pick next moves from unvisitedRoutes/untestedParams; attackPaths ranks chains by the severity of the finding they end at, and next is the link to prove first." };
+      .map(pb => ({ ...offer(pb), matches: matches(pb).map(item => item.label).slice(0, 5) })) : [];
+    // Coverage by class, after Decepticon's coverage ledger (Apache-2.0), which will
+    // not let a hunt finish while a surface is open for a class: a surface tested for
+    // one class is still open for the others a playbook suggests for it. Only a tested
+    // edge that names its class counts; one without it is a visit of unknown reach, and
+    // stays out of the list rather than becoming noise.
+    const classesOf = new Map();
+    for (const edge of graph.edges) if (edge.kind === "tested" && edge.class) for (const id of [edge.from, edge.to]) classesOf.set(id, [...(classesOf.get(id) || []), edge.class]);
+    const untestedClasses = nodes.filter(node => (node.kind === "route" || node.kind === "param") && classesOf.has(node.id))
+      .map(node => ({ surface: node.label, classes: KI_GRAPH_PLAYBOOKS.filter(pb => kiGraphTriggered(node.label, pb.data.triggers) && !classesOf.get(node.id).includes(pb.id)).map(offer) }))
+      .filter(entry => entry.classes.length).slice(0, 10);
+    return { counts: kiGraphCounts(graph), unvisitedRoutes, untestedParams, attackPaths, ...(suggested.length ? { suggestedPlaybooks: suggested } : {}), ...(untestedClasses.length ? { untestedClasses } : {}),
+      hint: "Feed recon with graph_write, then pick next moves from unvisitedRoutes/untestedParams; attackPaths ranks chains by the severity of the finding they end at, and next is the link to prove first." + (untestedClasses.length ? " untestedClasses are surfaces tested for one class and still open for another." : "") };
   }));
 }
 function kiGraphToolDefs(session) {
@@ -203,13 +219,13 @@ function kiGraphToolDefs(session) {
     { name: "graph_write", description: "Add or update nodes and edges in this workspace’s attack-surface graph (origins, routes, params, roles, tech, findings). Upsert by id; edges may use nodes from the same call; reset:true clears.", kiPolicyMeta: meta("graph_write"),
       parameters: { type: "object", properties: {
         nodes: { type: "array", description: "Nodes to upsert: {id?, kind, label, data?}. Kinds: " + KI_GRAPH_KINDS.join(", ") + "." },
-        edges: { type: "array", description: "Edges to add: {from, to, kind, note?}. Kinds: " + KI_GRAPH_EDGE_KINDS.join(", ") + "." },
+        edges: { type: "array", description: "Edges to add: {from, to, kind, note?, class?}. A tested edge names the playbook id it tested (graph_digest suggests ids), so the digest can tell what that surface is still open for. Kinds: " + KI_GRAPH_EDGE_KINDS.join(", ") + "." },
         reset: { type: "boolean", description: "Clear this workspace’s graph first." } }, additionalProperties: false },
       resolveExecution(args) { return { approvalRule: "allow", async execute() { return run(() => kiGraphApply(session, args)); } }; } },
     { name: "graph_find", description: "Find graph nodes by kind or label substring, or traverse an id by edge kind; matching playbook seeds are included.", kiPolicyMeta: meta("graph_find"),
       parameters: { type: "object", properties: { kinds: { type: "array", items: { type: "string" } }, label_contains: { type: "string" }, id: { type: "string" }, from: { type: "string" }, to: { type: "string" }, edge: { type: "string" }, limit: { type: "integer", minimum: 1, maximum: 100 } }, additionalProperties: false },
       resolveExecution(args) { return { approvalRule: "allow", async execute() { return run(() => kiGraphFindRaw(session, args)); } }; } },
-    { name: "graph_digest", description: "The graph’s decision summary: coverage counts, unvisited routes, untested inputs, ranked attack paths with the next link to prove, suggested playbooks with the proof each needs.", kiPolicyMeta: meta("graph_digest"),
+    { name: "graph_digest", description: "The graph’s decision summary: coverage counts, unvisited routes, untested inputs and classes, ranked attack paths with the next link to prove, suggested playbooks with the proof each needs.", kiPolicyMeta: meta("graph_digest"),
       parameters: { type: "object", properties: {}, additionalProperties: false },
       resolveExecution() { return { approvalRule: "allow", async execute() { return run(() => kiGraphDigest(session)); } }; } },
   ];

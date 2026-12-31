@@ -77,6 +77,35 @@ test('findings and exports retain exact module totals and selected engines for r
  await f.service.handle('stop',{runId:run.runId},f.context);
 });
 
+test('findings are tiered over everything retained, and a filter pages one tier', async () => {
+ const f=fixture(),invoke=f.runtime.invoke.bind(f.runtime),alert=(id,fields)=>({id,engine:'DAST',title:id,...fields});
+ // The shape of a real run: one executed payload, one reflection rule over many parameters, header notes, a taint path, a hint and a code match.
+ const alerts=[alert('cmd',{moduleId:'os_command_injection',severity:'high',confidence:92,classification:'execution_observed'}),
+  ...Array.from({length:34},(_,i)=>alert('xss'+i,{moduleId:'xss',ruleId:'xss_reflected',severity:'high',confidence:78,classification:'observation',location:{param:'p'+i}})),
+  ...Array.from({length:5},(_,i)=>alert('hdr'+i,{moduleId:'headers',ruleId:'header_'+i,severity:'low',confidence:78})),
+  alert('flow',{engine:'IAST',moduleId:'iast_dom_xss',severity:'high',confidence:57}),
+  alert('hint',{engine:'SAST',moduleId:'dom-xss',findingKind:'hint',severity:'low',confidence:38}),
+  alert('tpl',{engine:'SAST',moduleId:'client-template-injection',findingKind:'finding',severity:'low',confidence:58})];
+ f.runtime.invoke=(op,args,context)=>op==='getFindings'?Promise.resolve({findings:alerts,nextOffset:null}):invoke(op,args,context);
+ const run=await f.start();
+ const all=await f.service.handle('findings',{runId:run.runId},f.context);
+ assert.equal(all.total,43);assert.equal(all.findings.length,43,'the settings page still pages every finding');
+ assert.deepEqual(all.tiers.counts,{observed:1,candidates:36,informational:6});
+ assert.deepEqual(all.tiers.observed.map(finding=>finding.id),['cmd']);
+ assert.deepEqual(all.tiers.candidates.map(group=>[group.engine,group.moduleId,group.ruleId,group.findings.length,group.confidence]),
+  [['DAST','xss','xss_reflected',34,78],['IAST','iast_dom_xss','flow',1,57],['SAST','client-template-injection','tpl',1,58]],'ranked by severity, then confidence; an unknown severity would rank last, not drop out');
+ assert.deepEqual({...all.tiers.informational},{'DAST:headers':5,'SAST:dom-xss':1});
+ const low=await f.service.handle('findings',{runId:run.runId,filter:{signal:'informational'},limit:2},f.context);
+ assert.equal(low.total,6);assert.deepEqual(low.findings.map(finding=>finding.id),['hdr0','hdr1']);assert.equal(low.nextOffset,2);
+ assert.deepEqual(low.tiers.counts,all.tiers.counts,'the tiers describe the run, not the page');
+ const xss=await f.service.handle('findings',{runId:run.runId,filter:{moduleId:'xss',signal:'candidates'},limit:500},f.context);
+ assert.equal(xss.total,34);assert.deepEqual(xss.findings.slice(0,2).map(finding=>finding.id),['xss0','xss1']);
+ await assert.rejects(f.service.handle('findings',{runId:run.runId,filter:{engine:'SCA'}},f.context),/No retained finding has engine "SCA"\. Present: DAST, IAST, SAST\./);
+ await assert.rejects(f.service.handle('findings',{runId:run.runId,filter:{signal:'hits'}},f.context),/Unknown signal "hits"\. Use one of: observed, candidates, informational\./);
+ await assert.rejects(f.service.handle('findings',{runId:run.runId,filter:{severity:'high'}},f.context),/Unknown findings filter "severity"/);
+ await f.service.handle('stop',{runId:run.runId},f.context);
+});
+
 test('terminal DAST status retains the planned-versus-entered accounting gap', async () => {
  const f=fixture(),original=f.runtime.invoke.bind(f.runtime);let stopped=false;
  f.runtime.invoke=async(op,args,context)=>{

@@ -45,15 +45,16 @@ async function nextTask() {
   if (stage === 'check') {
     const ended = result('stop'), findings = result('findings');
     assert.equal(ended.state, 'completed', JSON.stringify(ended.coverage));
-    cases.at(-1).state = ended.state; cases.at(-1).findings = findings.findings;
+    cases.at(-1).state = ended.state; cases.at(-1).findings = findings.total; cases.at(-1).candidates = (findings.candidates || []).map(group => group.moduleId + ':' + group.ruleId + ' x' + group.count);
     const posts = wire.filter(item => item.path === '/test/' + currentCase && item.method === 'POST');
     assert.ok(posts.length > 2);assert.ok(posts.every(item => item.authenticated), 'Scanner uses the authenticated browser request');
     const mutations = posts.filter(item => item.body !== 'q=workflow-marker');
     assert.ok(mutations.length > 0, 'Scanner mutates the form body');
     cases.at(-1).postCount = posts.length; cases.at(-1).mutations = mutations.length;
-    const xss = findings.findings.filter(item => /xss/i.test(item.moduleId || item.ruleId || item.title || ''));
-    if (currentCase === 'reflect') { assert.ok(xss.length > 0, JSON.stringify(findings)); currentCase = 'safe'; stage = 'navigate'; return nextTask(); }
-    assert.equal(findings.total, 0, 'Escaped control must not yield a reflected XSS finding');
+    // The default read is hits-first: a reflected payload returns as one candidate group, and the escaped control returns none.
+    const xss = (findings.candidates || []).filter(item => /xss/i.test(item.moduleId || item.ruleId || item.title || ''));
+    if (currentCase === 'reflect') { assert.ok(xss.length > 0 && xss.every(item => item.count > 0), JSON.stringify(findings)); currentCase = 'safe'; stage = 'navigate'; return nextTask(); }
+    assert.equal(findings.total, 0, 'Escaped control must not yield a reflected XSS finding');assert.deepEqual(findings.counts, { observed: 0, candidates: 0, informational: 0 });
     stage = 'done'; return null;
   }
 }
@@ -105,7 +106,7 @@ async function main() {
   await panel.locator('.wb-editor').first().click();await panel.keyboard.type('Run the local authenticated scan workflow fixture.');await panel.keyboard.press('Enter');await Promise.race([panel.getByText('DAST WORKFLOW FIXTURE COMPLETE', { exact: true }).waitFor({ timeout: 180000 }), fatal.then(error => { throw error; })]);
   assert.deepEqual(errors, []);assert.equal(cases.length, 2);
   fs.writeFileSync(evidenceFile, JSON.stringify({ provider: 'scripted_fixture', liveModelInference: false, cases, wire, modelCalls }, null, 2));
-  console.log(JSON.stringify({ evidenceFile, cases: cases.map(item => ({ name: item.name, state: item.state, findings: item.findings.length, posts: item.postCount, mutations: item.mutations })), providerCalls: modelCalls.length }));
+  console.log(JSON.stringify({ evidenceFile, cases: cases.map(item => ({ name: item.name, state: item.state, findings: item.findings, candidates: item.candidates, posts: item.postCount, mutations: item.mutations })), providerCalls: modelCalls.length }));
 }
 main().catch(async error => { console.error(error);fs.writeFileSync(evidenceFile, JSON.stringify({ error: error.stack, stage, currentCase, cases, wire, modelCalls, errors, results: Object.fromEntries(results) }, null, 2));process.exitCode = 1; }).finally(async () => {
   await browser?.close();if (server) await new Promise(resolve => { server.close(resolve);server.closeAllConnections(); });

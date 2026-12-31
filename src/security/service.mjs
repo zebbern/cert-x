@@ -24,6 +24,49 @@ function page(values, offset = 0, limit = 50) {
   if (!Number.isSafeInteger(offset) || offset < 0 || !Number.isSafeInteger(limit) || limit < 1 || limit > 500) throw Error('Use a non-negative offset and a limit from 1 to 500.');
   return { items: values.slice(offset, offset + limit), total: values.length, nextOffset: offset + limit < values.length ? offset + limit : null };
 }
+const SEVERITY_RANK = { critical: 4, high: 3, medium: 2, low: 1, info: 0 }, SIGNALS = ['observed', 'candidates', 'informational'];
+// What the engine saw happen outranks what it only suspects. A hint or a low-severity
+// note is a count until the caller asks for it.
+function findingTier(finding) {
+  if (finding.classification === 'execution_observed' || finding.classification === 'callback_observed') return 'observed';
+  if (finding.findingKind === 'hint' || (SEVERITY_RANK[finding.severity] <= 1 && finding.findingKind !== 'finding')) return 'informational';
+  return 'candidates';
+}
+function findingTiers(values) {
+  const observed = [], candidates = new Map(), informational = Object.create(null);
+  for (const finding of values) {
+    const engine = finding.engine || 'unclassified', moduleId = finding.moduleId || 'unclassified', tier = findingTier(finding);
+    if (tier === 'observed') { observed.push(finding); continue; }
+    if (tier === 'informational') { const key = engine + ':' + moduleId; informational[key] = (informational[key] || 0) + 1; continue; }
+    const ruleId = String(finding.ruleId || finding.title || finding.ruleName || 'rule'), key = engine + ':' + moduleId + ':' + ruleId;
+    const group = candidates.get(key) || { engine, moduleId, ruleId, title: finding.title || finding.ruleName || ruleId, severity: finding.severity, confidence: 0, findings: [] };
+    group.findings.push(finding);
+    if ((SEVERITY_RANK[finding.severity] ?? -1) > (SEVERITY_RANK[group.severity] ?? -1)) group.severity = finding.severity;
+    if (Number(finding.confidence) > group.confidence) group.confidence = Number(finding.confidence);
+    candidates.set(key, group);
+  }
+  const ranked = [...candidates.values()].sort((a, b) => (SEVERITY_RANK[b.severity] ?? -1) - (SEVERITY_RANK[a.severity] ?? -1) || b.confidence - a.confidence || b.findings.length - a.findings.length);
+  const count = values => values.reduce((sum, value) => sum + value, 0);
+  return { observed, candidates: ranked, informational, counts: { observed: observed.length, candidates: count(ranked.map(group => group.findings.length)), informational: count(Object.values(informational)) } };
+}
+function findingMatches(finding, filter) {
+  if (filter.signal && findingTier(finding) !== filter.signal) return false;
+  if (filter.engine && finding.engine !== filter.engine) return false;
+  if (filter.moduleId && finding.moduleId !== filter.moduleId) return false;
+  return true;
+}
+function checkFindingFilter(filter, values) {
+  if (!filter || typeof filter !== 'object' || Array.isArray(filter)) throw Error('Pass filter as an object with signal, engine and moduleId.');
+  for (const key of Object.keys(filter)) if (!['signal', 'engine', 'moduleId'].includes(key)) throw Error(`Unknown findings filter "${key}". Use signal (${SIGNALS.join(', ')}), engine or moduleId.`);
+  if (filter.signal != null && !SIGNALS.includes(filter.signal)) throw Error(`Unknown signal "${filter.signal}". Use one of: ${SIGNALS.join(', ')}.`);
+  for (const key of ['engine', 'moduleId']) {
+    const value = filter[key];
+    if (value == null) continue;
+    if (typeof value !== 'string') throw Error(`filter.${key} must be a string.`);
+    const present = [...new Set(values.map(finding => finding[key]))].filter(item => item != null).sort();
+    if (!present.includes(value)) throw Error(`No retained finding has ${key} "${value}". ${present.length ? 'Present: ' + present.slice(0, 10).join(', ') + '.' : 'This run retains no findings.'}`);
+  }
+}
 export function createSecurityService(runtime, { storage = globalThis.chrome?.storage?.local, privateStorage = globalThis.chrome?.storage?.session, now = Date.now, uuid = () => crypto.randomUUID() } = {}) {
   if (!storage?.get || !storage?.set) throw Error('Security persistence is unavailable.');
   const runs = new Map(), evidence = new Map(), live = new Map(), groups = new Map(), privateEvidence = new Map(), privateAccounts = new Map();
@@ -508,7 +551,9 @@ export function createSecurityService(runtime, { storage = globalThis.chrome?.st
       }
       if (op === 'findings' || op === 'evidence') {
         const run = owned(args.runId, context); if (ACTIVE.has(run.state) && run.kind !== 'operation') await collect(run, context);
-        const saved = evidence.get(run.runId) || {}, values = saved.findings || [], result = page(values, args.offset ?? 0, args.limit ?? 50);
+        const saved = evidence.get(run.runId) || {}, values = saved.findings || [];
+        if (op === 'findings' && args.filter) checkFindingFilter(args.filter, values);
+        const result = page(op === 'findings' && args.filter ? values.filter(finding => findingMatches(finding, args.filter)) : values, args.offset ?? 0, args.limit ?? 50);
         if (op === 'evidence' && run.kind === 'operation') return { runId: run.runId, operation: run.operation, result: copy(saved.result), coverage: copy(run.coverage), state: run.state, error: run.error || null };
         if (op === 'evidence' && run.runtimeId) {
           const available = (await runtime.describe()).operations || [];
@@ -518,7 +563,8 @@ export function createSecurityService(runtime, { storage = globalThis.chrome?.st
           }
         }
         if (op === 'evidence' && args.evidenceId != null) { const finding = values.find(item => String(item.id || item.findingId) === String(args.evidenceId)); if (!finding) throw Error('This finding is not retained.'); return { runId: run.runId, finding: copy(finding), coverage: copy(run.coverage) }; }
-        return { runId: run.runId, findings: copy(result.items), total: result.total, nextOffset: result.nextOffset, truncated: saved.truncated === true, summary: copy(run.summary), selectedEngines: copy(run.engines), coverage: copy(run.coverage),
+        return { runId: run.runId, findings: copy(result.items), total: result.total, nextOffset: result.nextOffset, truncated: saved.truncated === true, ...(op === 'findings' ? { tiers: copy(findingTiers(values)) } : {}),
+          summary: copy(run.summary), selectedEngines: copy(run.engines), coverage: copy(run.coverage),
           requestBudget: { used:run.requestsSent, limit:run.config?.maxRequests ?? null, exhausted:run.config?.maxRequests != null && run.requestsSent >= run.config.maxRequests },
           error: run.evidenceError || run.recoveryError || null, ...(op === 'evidence' ? { native: copy(saved.nativeEvidence || saved.nativeFindings) } : {}) };
       }

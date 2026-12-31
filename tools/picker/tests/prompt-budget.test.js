@@ -1,8 +1,9 @@
 // Enforces the AGENTS.md prompt budget: the standing surface a Bug bounty chat
-// sees every turn stays under 13,000 characters. Counted here: the
+// sees every turn stays under the ceiling named below. Counted here: the
 // [User-selected task context] block with the builtin Bug bounty instructions,
 // the security workflow system-prompt block, the security-testing skill, the
-// listing line of the finding-review skill (its body loads only on invocation),
+// skill listing every turn carries (one line per builtin skill; a body loads
+// only on invocation),
 // the security
 // registry, targeted-DAST and account-comparison description maps, the
 // appended prefixes, the knowledge-graph tool descriptions, and every tool
@@ -11,15 +12,20 @@
 // descriptions, remote-MCP server descriptions, Local-computer tools (only
 // present once the user turns local access on), and the vendor's own tool
 // table and system prompt, which cert-x does not author.
-// Keep the ceiling fixed when removing tools or prompt text.
+// The ceiling was 13,000 until 2026-12-31. It is 14,000 now for two stated
+// reasons: the listing of every builtin skill is counted, which it was not
+// (the general skills cost about 800 characters), and the three methodology
+// skills cost one line each. Raise it only to correct accounting or for a
+// capability the user asked for, never to fit new prose.
 // Measurement is static on the source text: description strings must not
 // contain escaped quotes of their own quoting character, except where a
 // helper below unescapes them.
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const fs = require("node:fs"), path = require("node:path");
+const fs = require("node:fs"), path = require("node:path"), vm = require("node:vm");
 
 const src = file => fs.readFileSync(path.join(__dirname, "../../../src/adapters", file), "utf8");
+const BUDGET = 14000;
 
 function registryDescriptions() {
   const source = src("ki-security.js"), start = source.indexOf("var KI_SECURITY_REGISTRY = ["), end = source.indexOf("\n];", start);
@@ -66,12 +72,12 @@ function appendedPrefixLengths() {
   return account[1].length + targeted[1].length;
 }
 
-// The lines a builtin skill adds to every turn's listing, as skills.js renders them.
-function skillListing(name) {
-  const source = fs.readFileSync(path.join(__dirname, "../../../src/worker/skills.js"), "utf8");
-  const entry = source.match(new RegExp("name: `" + name + "`,\\s*description: `([^`]*)`,\\s*whenToUse: `([^`]*)`"));
-  assert.ok(entry, name + " skill listing not found");
-  return ("- " + name + ": " + entry[1] + "\n  When to use: " + entry[2]).length;
+// The skill listing every turn carries, rendered by the registry itself: one line
+// per builtin skill. A body loads only on invocation and is not counted.
+function skillListing() {
+  const context = vm.createContext({ console, crypto, Intl, kiBundledSkillText: "workflow" });
+  vm.runInContext(fs.readFileSync(path.join(__dirname, "../../../src/worker/skills.js"), "utf8"), context);
+  return context.createSkillRegistry([]).getModelSkillListing().length;
 }
 
 function browserToolDescriptions() {
@@ -84,15 +90,15 @@ function browserToolDescriptions() {
   return [...specs, upload[1], JSON.parse('"' + capabilities[1] + '"')];
 }
 
-test("Bug bounty standing prompt surface stays under the 13,000-character budget", () => {
+test("Bug bounty standing prompt surface stays under its budget", () => {
   const skill = fs.readFileSync(path.join(__dirname, "..", "..", "..", "security", "skills", "security-testing.md"), "utf8");
   const registry = registryDescriptions(), dast = descriptionMap("ki-dast.js"), authz = descriptionMap("ki-authz.js"), graph = graphDescriptions(), browser = browserToolDescriptions();
-  const workflow = workflowBlockLength(), prefixes = appendedPrefixLengths(), context = bugBountyContextLength(), listing = skillListing("finding-review");
+  const workflow = workflowBlockLength(), prefixes = appendedPrefixLengths(), context = bugBountyContextLength(), listing = skillListing();
   const sum = list => list.reduce((total, text) => total + text.length, 0);
   const total = skill.length + listing + context + workflow + prefixes + sum(registry) + sum(dast) + sum(authz) + sum(graph) + sum(browser);
   console.log("prompt surface: skill " + skill.length + " + skill listing " + listing + " + task context " + context + " + workflow " + workflow + " + prefixes " + prefixes +
     " + registry " + sum(registry) + " + dast " + sum(dast) + " + authz " + sum(authz) + " + graph " + sum(graph) + " + browser tools " + sum(browser) + " = " + total);
-  assert.ok(total < 13000, "standing prompt surface is " + total + " chars; budget is 13,000 — move prose into tool results or trim");
+  assert.ok(total < BUDGET, "standing prompt surface is " + total + " chars; budget is " + BUDGET + " — move prose into tool results or trim");
   assert.ok(workflow < 300, "the system-prompt workflow block must stay a pointer to the skill, not a rulebook");
   assert.ok(skill.length < 5000, "the skill file is growing past its share of the budget");
   assert.ok(sum(graph) < 500, "the graph tool descriptions must stay terse");

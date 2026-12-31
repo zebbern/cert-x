@@ -69,10 +69,12 @@ gain.
   limits bind; preserve evidence.
 - Budget: the standing surface cert-x writes for a Bug bounty chat (task
   context and system block + skills + every cert-x tool description) stays
-  under 13,000 characters, enforced by
+  under 14,000 characters, enforced by
   `tools/picker/tests/prompt-budget.test.js`; that test's header has the
-  arithmetic. Raise it only to correct accounting or for a capability the user
-  asked for, never to fit new prose.
+  arithmetic. It was 13,000 until 2026-12-31, when the listing line of every
+  builtin skill began to count and the three methodology skills were split
+  back into one per moment. Raise it only to correct accounting or for a
+  capability the user asked for, never to fit new prose.
 
 ## Errors are the curriculum
 

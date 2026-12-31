@@ -13,6 +13,10 @@
    stalls far beyond realistic load — `tools/picker/tests/context.test.js`
    (20 s), `tools/ptk/authz-transport.test.mjs` (10 s) and the IAST taint-TTL
    test in `tools/security/tests/runtime-iast-propagation.test.mjs` (10 s).
+   Two native-host tests joined them on 2026-12-31 with about 5 GB of RAM
+   free: one test in `tools/host/tests/security-mcp.test.cjs` (6.8 s) and the
+   background-jobs test in `tools/host/tests/host.test.js` (15 s). Each failed
+   once under the full parallel suite and passed alone.
 4. **BugHunterz and Shodan integrations**: follow-up work, not started
     (moved here from the README).
 5. **omnigraph**: deferred until graph-query volume justifies a real graph
@@ -40,3 +44,9 @@
    update fails on `Move-Item` and rolls back cleanly (2026-12-31). The
    command shown in settings should say to quit the browser first, or
    publication should switch by manifest path instead of by moving directories.
+9. **Engine order from the map.** No security engine reads the knowledge
+   graph (checked 2026-12-31: only the skill text mentions it). DAST orders
+   its queue by module, runtime mode and URL in `_taskPriority`, so it does
+   not start with the routes and inputs `graph_digest` reports as unvisited
+   or untested. Feed the digest's frontier into the planner's priority or
+   the seeded requests.

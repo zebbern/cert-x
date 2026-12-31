@@ -414,22 +414,31 @@ test('a replay runs as one identity: withSession and accountId are alternatives,
   assert.equal(f.calls.length,0);assert.equal((await f.service.handle('state',{},f.context)).runs.length,0);
   assert.equal(OPERATION_SCHEMAS.replay.schema.properties.withSession.type,'boolean');
 });
-test('a finding proven by hand is packaged from owned replay runs and a complete invariant; a refusal creates no run',async()=>{
+test('a finding proven by hand is packaged from owned replay runs, a complete invariant and a named effect; a refusal creates no run',async()=>{
   const f=fixture(),replayed={request:{url:'https://app.test/orders',method:'POST',headers:[{name:'Content-Type',value:'application/json'}],body:'{"item":"x"}'},response:{statusCode:201,statusLine:'HTTP/1.1 201 Created',headers:[],body:'{"ok":true}'}};
   f.runtime.describe=async()=>({operations:['startScan','replay','evidencePackage']});
   f.runtime.invoke=async(op,args,context)=>{f.calls.push({op,args,context});return op==='startScan'?{ok:true,sessionId:'native-1',status:'running'}:op==='replay'?structuredClone(replayed):{success:true,evidencePackage:{id:'evidence_1',kind:'finding'}};};
   const invariant={given:'an anonymous session',demonstrated:'a write to another user\'s order',boundary:'the ownership check',effect:'a 201 with the new order'},request={url:'https://app.test/orders',method:'POST',body:'{"item":"x"}'};
-  const scan=await f.start(),proof=await f.service.handle('execute',{capability:'replay',tabId:1,arguments:{request}},f.context),foreign=await f.service.handle('execute',{capability:'replay',tabId:1,arguments:{request}},{...f.context,owner:'chat-b'});
-  const create=(extra={},context=f.context)=>f.service.handle('execute',{capability:'evidencePackage',tabId:1,arguments:{action:'create',runId:scan.runId,replayRunIds:[proof.runId],invariant,title:'Hand-proven',...extra}},context);
+  const discipline={expect:{status:201},counterevidence:'The write may be meant for guest carts.',confidence:'high'};
+  const scan=await f.start(),proof=await f.service.handle('execute',{capability:'replay',tabId:1,arguments:{request}},f.context),control=await f.service.handle('execute',{capability:'replay',tabId:1,arguments:{request:{url:'https://app.test/orders',method:'POST'}}},f.context),foreign=await f.service.handle('execute',{capability:'replay',tabId:1,arguments:{request}},{...f.context,owner:'chat-b'});
+  const create=(extra={},context=f.context)=>f.service.handle('execute',{capability:'evidencePackage',tabId:1,arguments:{action:'create',runId:scan.runId,replayRunIds:[proof.runId],invariant,title:'Hand-proven',...discipline,...extra}},context);
   const before=(await f.service.handle('state',{},f.context)).runs.length;
   await assert.rejects(create({replayRunIds:[scan.runId]}),/Run run-\d+ is not a request replay\. replayRunIds takes the runIds returned by security_replay_request\. No package was created\./);
   await assert.rejects(create({replayRunIds:[foreign.runId]}),/does not belong to this chat/);
   await assert.rejects(create({invariant:{given:'a',demonstrated:'b'}}),/invariant and boundary, effect are missing\. Shape: \{given:/);
   await assert.rejects(create({replayRunIds:[]}),/Pass replayRunIds: the runIds returned by security_replay_request, in the order that proves the finding\. No package was created\./);
+  await assert.rejects(create({expect:{}}),/Name the effect a proving replay shows: expect:\{contains:<text of its response>, status:<code>, step:<index in replayRunIds, the last by default>\}\. The control replays are checked against it\. No package was created\./);
+  await assert.rejects(create({expect:{step:3,status:201}}),/expect\.step must be the index of an entry in replayRunIds\. No package was created\./);
+  await assert.rejects(create({counterevidence:'  '}),/A finding package states its counterevidence: the strongest case against the finding being real, or being as severe as claimed\. No package was created\./);
+  await assert.rejects(create({confidence:'certain'}),/Name the confidence: high, medium or low\./);
+  await assert.rejects(create({confidence:'medium'}),/Confidence medium needs confidenceRationale: why it is not high\. No package was created\./);
+  await assert.rejects(create({control:{replayRunIds:'r1'}}),/control\.replayRunIds takes an array of runIds returned by security_replay_request\. No package was created\./);
+  await assert.rejects(create({control:{replayRunIds:[scan.runId]}}),/is not a request replay/);
   assert.equal((await f.service.handle('state',{},f.context)).runs.length,before);
-  assert.equal((await create({})).success,true);
+  assert.equal((await create({control:{replayRunIds:[control.runId]}})).success,true);
   const call=f.calls.find(call=>call.op==='evidencePackage');
-  assert.deepEqual(call.args.proof,[{runId:proof.runId,...replayed}]);assert.deepEqual(call.args.invariant,invariant);assert.equal(call.args.title,'Hand-proven');
+  assert.deepEqual(call.args.proof,{steps:[{runId:proof.runId,...replayed}],controls:[{runId:control.runId,...replayed}]});assert.deepEqual(call.args.invariant,invariant);assert.equal(call.args.title,'Hand-proven');
+  assert.deepEqual(call.args.expect,{status:201});assert.deepEqual(call.args.control,{replayRunIds:[control.runId]});assert.equal(call.args.confidence,'high');
   assert.equal(call.context.sourceRun.runId,scan.runId);assert.equal(call.args.sessionId,'native-1');
 });
 test('a runId without native scan evidence is refused with this chat’s scans, newest first, and the one to use',async()=>{

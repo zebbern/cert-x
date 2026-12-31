@@ -32,6 +32,8 @@ Ordinary replay supports scoped redirects and the browser's normal HTTP/2 negoti
 
 A replay is anonymous by default and needs no native host. `withSession: true` attaches the target tab's cookie jar, HttpOnly cookies included, under any manual `Cookie` header (a manual name wins); the attached values are redacted from the result the model reads. `accountId` sends as a saved account instead; the two are alternatives.
 
+Every replay result carries a `verdict` read from the response itself: `ok`, `challenge`, `rate_limited`, `auth_required`, `blocked` or `not_found`. A bot defense's answer names the defense (Cloudflare, Akamai Bot Manager, DataDome, PerimeterX, AWS WAF, F5 BIG-IP) and says that a miss behind it proves nothing. The DAST engine counts the probes a bot defense answered, and the scan reports them as the coverage gap `probes_blocked_by_bot_defense`.
+
 ## Build and verification
 
 `node tools/picker/apply-picker.js` validates the packaged module graph and capability inventory, then rebuilds cert-x's generated bundles. Normal builds use maintained files in this checkout; they do not read inspiration folders or fetch moving upstream data. `tools/security/import.cjs` is a guarded one-time provenance import, not the normal build.

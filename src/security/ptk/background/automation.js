@@ -6088,6 +6088,8 @@ export class ptk_automation {
                 result.activeTasks = liveProgress.activeTasks ?? 0
                 result.taskQueue = liveProgress.taskQueue ?? 0
                 result.writeTaskQueue = toFiniteNumber(liveProgress.writeTaskQueue, 0)
+                result.botDefenseBlocks = toFiniteNumber(liveProgress.botDefenseBlocks, 0)
+                result.botDefenses = Array.isArray(liveProgress.botDefenses) ? liveProgress.botDefenses : []
                 result.requestQueue = liveProgress.requestQueue ?? 0
                 result.pendingPlans = liveProgress.pendingPlans ?? 0
                 result.planning = liveProgress.planning ?? 0

@@ -16,6 +16,8 @@ async function main() {
     if (url.pathname === '/redirect-out') { res.writeHead(302, { Location: otherOrigin + '/escaped' }); return res.end(); }
     if (url.pathname === '/redirect-in') { res.writeHead(302, { Location: '/echo?redirected=yes' }); return res.end(); }
     if (url.pathname === '/failure') { req.socket.destroy(); return; }
+    // A bot defense's answer: a blocking status with its own cookie and page.
+    if (url.pathname === '/challenge') { res.writeHead(403, { 'Set-Cookie': 'datadome=fixture; Path=/', 'Content-Type': 'text/html' }); return res.end('<html>DataDome captcha</html>'); }
     if (url.pathname === '/echo') { res.setHeader('Content-Type', 'application/json'); return res.end(JSON.stringify({ method: req.method, headers: req.headers, body, query: Object.fromEntries(url.searchParams) })); }
     if (url.pathname === '/fixture.js') { res.setHeader('Content-Type', 'application/javascript'); return res.end('if(location.pathname==="/app")window.jQuery={fn:{jquery:"3.7.1"}};document.getElementById("click-me").addEventListener("click",()=>{document.getElementById("result").textContent="clicked";window.fixtureClicks=(window.fixtureClicks||0)+1;fetch("/echo?clicked=yes");});'); }
     // An HttpOnly cookie stands for the session a page cannot read and a fetch cannot set.
@@ -84,6 +86,9 @@ async function main() {
     assert.equal(requests.filter(request => request.url === '/echo?redirected=yes').length, budgetBefore, 'Redirect hops count toward the run budget');
     const excluded = requests.filter(request => request.url === '/excluded').length; await deny('replay', { request: { url: origin + '/excluded', method: 'GET' } }, /scope|excluded|target/i); assert.equal(requests.filter(request => request.url === '/excluded').length, excluded);
     await deny('replay', { request: { url: origin + '/failure', method: 'GET' } }, /fetch|network|request|fail/i);
+    // A bot defense's answer is named as a challenge, so a miss behind it is not read as a negative result.
+    const defended = await execute('replay', { request: { url: origin + '/challenge', method: 'GET' } });
+    assert.equal(defended.verdict.status, 'challenge'); assert.equal(defended.verdict.waf, 'DataDome'); assert.match(defended.verdict.hint, /signed-in tab can/);
     // A replay is anonymous unless asked otherwise; withSession reads the tab's jar and a manual cookie name wins.
     await target.goto(origin + '/session');
     await execute('replay', { request: { url: origin + '/echo?replay=anonymous', method: 'GET' } });
@@ -95,7 +100,7 @@ async function main() {
     assert.match(requests.find(request => request.url === '/echo?replay=jar').headers.cookie || '', /\bsid=jar-secret\b/, 'HttpOnly cookies come from the jar');
     assert.match(brief(asSession), /sid=\[session cookie\]/, 'The echoed request names the attached cookie'); assert.ok(!brief(asSession).includes('jar-secret'), 'and no part of the result, the target\'s own echo included, carries its value');
     await target.goto(origin + '/logout'); await target.goto(origin + '/app');
-    return { postBodyAndHeaders: true, responseEvidence: true, inScopeRedirect: true, outOfScopeRedirectBlocked: true, redirectBudget: true, excludedPathBlocked: true, networkFailureReported: true, sessionCookiesAttached: true, manualCookieWins: true };
+    return { postBodyAndHeaders: true, responseEvidence: true, inScopeRedirect: true, outOfScopeRedirectBlocked: true, redirectBudget: true, excludedPathBlocked: true, networkFailureReported: true, botDefenseVerdict: true, sessionCookiesAttached: true, manualCookieWins: true };
   });
   await check('capture', async () => {
     const started = await execute('capture', { action: 'start' }); assert.equal(started.active, true);

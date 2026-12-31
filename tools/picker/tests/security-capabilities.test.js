@@ -30,6 +30,10 @@ test('agent-facing progress and findings omit bulk while retaining counts, refer
  const waiting={...run,coverage:{dast:{tasksPlanned:20,tasksExecuted:12,writeProbesQueued:6}}};
  assert.match(f.agentResult('status',{},waiting).detailHint,/6 state-changing probes are waiting behind the read probes/);
  assert.doesNotMatch(f.agentResult('status',{},{...waiting,state:'completed'}).detailHint,/state-changing probes are waiting/,'a finished run has nothing left to wait for');
+ // A miss behind a bot defense proves nothing; said while the scan can still be stopped.
+ const defended={...run,coverage:{dast:{botDefenseBlocks:5,botDefenses:['DataDome']}}};
+ assert.match(f.agentResult('status',{},defended).detailHint,/5 probes were answered by DataDome, not by the application, so their misses prove nothing/);
+ assert.doesNotMatch(f.agentResult('status',{},{...run,coverage:{dast:{botDefenseBlocks:0}}}).detailHint,/probes were answered by/,'no blocked probes, no sentence');
  assert.doesNotMatch(f.agentResult('status',{},{...waiting,coverage:{dast:{tasksPlanned:20,tasksExecuted:12,writeProbesQueued:0}}}).detailHint,/state-changing probes/,'no waiting probes, no sentence');
  const finding=(id,fields)=>({id,engine:'DAST',moduleId:'xss',title:'Reflected XSS',severity:'high',confidence:78,location:{url:'https://fixture.test/?q=x',param:'q'},evidence:{response:'z'.repeat(20000)},...fields});
  const observed=[finding('cmd',{moduleId:'os_command_injection',title:'OS command injection',confidence:92,classification:'execution_observed'})];

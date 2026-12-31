@@ -26,6 +26,7 @@ const tests = [
   ["model picker keyboard", "tools/picker/tests/model-picker.browser.cjs"],
   ["attachment recovery", "tools/picker/tests/chat-attachment-retry.browser.cjs"],
   ["chat recovery", "tools/picker/tests/chat-recovery.browser.cjs"],
+  ["model fallback", "tools/picker/tests/model-fallback.browser.cjs"],
   ["chat actions", "tools/picker/tests/chat-actions.browser.cjs"],
   ["chat restart", "tools/picker/tests/chat-restart.browser.cjs"],
   ["chat queue", "tools/picker/tests/chat-queue.browser.cjs"],

@@ -221,7 +221,18 @@ async function showNoModels(e, t, n) {
       : {}),
   });
 }
+// A turn that fails where only another model can work continues on the next
+// configured one; a notice in the transcript names both, so the switch is visible.
 async function startReply(e, text, attachments, modelText, reuse, origin, mentionedTabs) {
+  // fallback names the model a failed attempt handed over to; the continuation is a
+  // retry of the same user message on it.
+  for (let fallback; ;) {
+    fallback = await runReply(e, text, attachments, modelText, reuse, origin, mentionedTabs, fallback);
+    if (!fallback) return;
+    [text, attachments, modelText, reuse, origin, mentionedTabs] = ["", [], undefined, true, undefined, undefined];
+  }
+}
+async function runReply(e, text, attachments, modelText, reuse, origin, mentionedTabs, fallback) {
   const s = new AbortController();
   e.abort = s;
   setChatRunning(e, true);
@@ -255,7 +266,9 @@ async function startReply(e, text, attachments, modelText, reuse, origin, mentio
     });
     let selection;
     try {
-      const chosen = await untilAborted(kiSelectTurnModel(e.session,s.signal),s.signal);
+      // The models this turn already ran on, so a fallback never repeats a failed one.
+      if (!fallback) e.fallbackTried = new Set();
+      const chosen = await untilAborted(kiSelectTurnModel(e.session,s.signal,fallback),s.signal);
       selection = chosen.selection;
       const failures = chosen.failures;
       if (!selection) {
@@ -263,6 +276,7 @@ async function startReply(e, text, attachments, modelText, reuse, origin, mentio
         await showNoModels(e, failures, true);
         return;
       }
+      e.fallbackTried.add(selection.connectionId + "/" + selection.modelId);
       e.modelId = selection.modelId;
       e.outputLimit = selection.capabilities?.maxOutputTokens;
       updateContextTokens(e, e.contextTokens, selection.maxContextTokens ?? 0);
@@ -395,12 +409,25 @@ async function startReply(e, text, attachments, modelText, reuse, origin, mentio
         });
       } else {
         const n = (await readConnections()).find((e) => e.id === selection?.connectionId);
-        let r = u.partial ? {cls:"partial-reply"} : classifyFailure(t);
+        const classified = classifyFailure(t);
+        let r = u.partial ? {cls:"partial-reply"} : classified;
         if (r.cls === "filtered") {
           r = {
             ...r,
             hadToolResult: u.sawToolResult,
           };
+        }
+        const next = await kiModelFallback(selection, classified.cls, e.fallbackTried).catch(() => null);
+        if (next) {
+          u.finish = "failed";
+          u.failure = r;
+          Q(e, {
+            type: "notice",
+            id: Z("n"),
+            level: "warn",
+            text: k(A(), "bg.modelFallback", { from: selection.modelId, to: next.modelId, reason: failureReason(t) }),
+          });
+          return next;
         }
         const i = failureNotice(r, n);
         u.finish = "failed";

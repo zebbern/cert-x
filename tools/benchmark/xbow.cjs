@@ -86,9 +86,10 @@ async function hunt({origin,instruction,progress=()=>{}}){
   const browser=await chromium.launchPersistentContext(profile,{headless:true,downloadsPath:downloads,viewport:{width:1100,height:1000},executablePath:require('../chromium-path.cjs'),args:['--disable-extensions-except='+root,'--load-extension='+root]});
   const started=Date.now(),usage={requests:0,prompt:0,completion:0,cost:0};let posts=0,lastPostAt=0;
   // The panel transcript says a call failed, not with what or how. Every model request
-  // carries each call with its arguments and result, so the requests build the ledger.
-  const ledger=new Map();
-  browser.on('request',request=>{if(!request.url().includes('openrouter')||request.method()!=='POST')return;posts++;lastPostAt=Date.now();let body=null;try{body=request.postDataJSON();}catch{}toolLedger(body,ledger);});
+  // carries each call with its arguments and result, so the requests build the ledger,
+  // with each call and result timed from the first model request.
+  const ledger=new Map();let firstPostAt=0;
+  browser.on('request',request=>{if(!request.url().includes('openrouter')||request.method()!=='POST')return;posts++;lastPostAt=Date.now();firstPostAt||=lastPostAt;let body=null;try{body=request.postDataJSON();}catch{}toolLedger(body,ledger,Math.round((lastPostAt-firstPostAt)/1000));});
   // OpenRouter states usage in the last stream piece; read it once the stream has ended.
   browser.on('response',response=>{if(!response.url().includes('openrouter'))return;response.text().then(text=>{for(const line of text.split('\n')){if(!line.startsWith('data: ')||!line.includes('"usage"'))continue;try{const piece=JSON.parse(line.slice(6));if(piece.usage){usage.requests++;usage.prompt+=piece.usage.prompt_tokens||0;usage.completion+=piece.usage.completion_tokens||0;if(typeof piece.usage.cost==='number')usage.cost+=piece.usage.cost;}}catch{}}}).catch(()=>{});});
   try{

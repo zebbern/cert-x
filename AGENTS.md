@@ -262,9 +262,10 @@ node tools/benchmark/xbow.cjs --level 1 --mode description --minutes 20
 - Results and transcripts go to the ignored `tools/benchmark/results/`, one new
   file per run with the commit, the build id, the model and the usage. Each hunt
   also writes a ledger of its tool calls (`<id>-<mode>-calls.json`: every call's
-  arguments and the first 2,000 characters of its result, read from the model
-  requests), because the panel transcript shows that a call failed, not how. This is
-  a paid command: keep it out of automatic test suites.
+  arguments and the first 2,000 characters of its result, each with the second it
+  was called and returned, read from the model requests), because the panel
+  transcript shows that a call failed or a hunt stalled, not how. This is a paid
+  command: keep it out of automatic test suites.
 
 ## Vocabulary
 

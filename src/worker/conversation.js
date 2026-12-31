@@ -68,6 +68,10 @@ async function runConversationLoop(e) {
     console.warn("[cert-x] Could not add browser context", error);
   }
   const m = e.turnId ?? crypto.randomUUID();
+  // A failed turn still did work: its transcript reaches the caller before
+  // the error does. It is read here, outside the catch, whose own n is a flag.
+  // A transcript that cannot be projected must not replace the real error.
+  const interrupted = () => { try { e.onInterrupted?.(n.messages); } catch {} };
   for (;;)
     try {
       return {
@@ -102,7 +106,7 @@ async function runConversationLoop(e) {
         messages: n.messages,
       };
     } catch (t) {
-      if (p === null) throw (c(t), t);
+      if (p === null) throw (interrupted(), c(t), t);
       let n = t instanceof APIContextOverflowError || (t instanceof ChatError && t.code === ErrorCode.CONTEXT_OVERFLOW),
         r = n ? p.estimateCurrentRequestTokens() : void 0;
       if (n || p.shouldRecoverFromContextOverflow(t, r)) {
@@ -111,7 +115,7 @@ async function runConversationLoop(e) {
           (o = null));
         continue;
       }
-      throw (c(t), t);
+      throw (interrupted(), c(t), t);
     }
 }
 function isContentFilterFailure(e) {

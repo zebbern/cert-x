@@ -1,5 +1,7 @@
 async function oP(e) {
   let t = crypto.randomUUID(),
+    // The transcript of the failed run that got furthest.
+    work,
     n = (n) => {
       e.onChildEvent?.({
         parentToolCallId: e.parentToolCallId,
@@ -53,6 +55,10 @@ async function oP(e) {
         signal: r.signal,
         onEvent: n,
         profile: "subagent",
+        onInterrupted: (messages) => {
+          // The [resume] rerun starts over, so keep whichever run got further.
+          if (messages.length > (work?.length ?? 0)) work = messages;
+        },
       });
     if (i.stopReason === "aborted")
       throw r.signal.reason ?? new DOMException("Subagent aborted", "AbortError");
@@ -69,7 +75,7 @@ async function oP(e) {
       "\n\n[resume] Your previous attempt was interrupted mid-run. Work you already persisted (knowledge-graph writes, saved files, runs) survived. Re-read the durable state (graph_digest/graph_find where relevant), verify only what is missing, and produce the final answer immediately. Do not redo completed work."
     );
   } finally {
-    (e.parentSignal.removeEventListener("abort", i), kt(t));
+    (e.parentSignal.removeEventListener("abort", i), kt(t), e.onWork?.(work));
   }
 }
 function sP(e) {

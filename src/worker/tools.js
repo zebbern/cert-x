@@ -276,6 +276,7 @@ function AP(e, t, n) {
               output: `agent failed: description is required.`,
               isError: !0,
             };
+          let work;
           try {
             return {
               output: (
@@ -286,6 +287,9 @@ function AP(e, t, n) {
                   parentConversationId: e,
                   llm: t,
                   parentToolCallId: r.toolCallId,
+                  onWork: (messages) => {
+                    work = messages;
+                  },
                   ...(n === void 0
                     ? {}
                     : {
@@ -297,7 +301,7 @@ function AP(e, t, n) {
           } catch (e) {
             if (r.signal.aborted) throw e;
             return {
-              output: kiSubagentFailure(e, classifyFailure(e).cls),
+              output: kiSubagentFailure(e, classifyFailure(e).cls, work),
               isError: !0,
             };
           }

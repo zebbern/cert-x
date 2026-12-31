@@ -80,57 +80,70 @@ async function KiResolveChatModel(session, models, firstKnown = true) {
   const model = await modelSettings.resolve(models, preference, firstKnown);
   return { model, missing: model ? null : preference || null };
 }
-function KiProfileSelector({ session, state, busy, onOpen }) {
+function KiProfileSelector({ session, state, busy, onOpen, lang }) {
+  const menu = useMenu(), zh = lang === "zh-CN", trigger = (0, _.useRef)(null);
   const [error, setError] = (0, _.useState)(""), [saving, setSaving] = (0, _.useState)(false);
   const chat = state.chats[session] || {}, workspace = state.workspaces.find(item => item.id === chat.workspaceId);
   const base = state.profiles.find(item => item.id === (workspace?.profileId || "default"));
+  const current = state.profiles.find(profile => profile.id === chat.profileId) || base;
+  const title = error || (chat.profileId ? "Profile: " + current?.name : (workspace ? "Workspace default: " : "Profile: ") + (base?.name || "Default"));
   const change = async value => {
-    if (value === "manage") return onOpen("profiles");
     setSaving(true); setError("");
     try { await KiContextRequest("assign_chat", { session, profileId: value || null }); }
     catch (failure) { setError(failure.message); }
-    finally { setSaving(false); }
+    // The disabled trigger loses focus to the page. Return it once the trigger is usable.
+    finally { setSaving(false); if (document.activeElement === document.body) requestAnimationFrame(() => trigger.current?.focus()); }
   };
-  return (0, A.jsxs)("span", { className: "ki-profile-control", children: [
-    (0, A.jsx)("select", { "aria-label": "Profile", title: error || (chat.profileId ? "Profile: " + state.profiles.find(profile => profile.id === chat.profileId)?.name : (workspace ? "Workspace default: " : "Profile: ") + (base?.name || "Default")), value: chat.profileId || "", disabled: !session || busy || saving || !state.profiles.length,
-      onChange: event => void change(event.target.value), children: [
-        (0, A.jsx)("option", { value: "", children: base?.name || "Default" }, "inherit"),
-        ...state.profiles.filter(profile => profile.id !== (base?.id || "default") || profile.id === chat.profileId).map(profile => (0, A.jsx)("option", { value: profile.id, children: profile.name }, profile.id)),
-        (0, A.jsx)("option", { value: "manage", children: "Manage profiles…" }, "manage"),
+  const ready = state.profiles.length > 0;
+  return (0, A.jsxs)("span", { ref: menu.anchor, className: "wb-pop-anchor ki-profile-control", children: [
+    (0, A.jsxs)("button", { ref: trigger, type: "button", className: "wb-mode-toggle", "aria-label": zh ? "配置文件" : "Profile", title,
+      "aria-haspopup": ready ? "menu" : undefined, "aria-expanded": ready ? menu.open : undefined,
+      disabled: !session || busy || saving || !ready, onClick: () => menu.setOpen(open => !open), children: [
+      (0, A.jsx)("span", { className: "ki-picker-name", children: current?.name || "Default" }),
+      (0, A.jsx)(je, { className: "h-3.5 w-3.5 ki-picker-chevron", "aria-hidden": true }),
+    ] }),
+    menu.open && (0, A.jsx)(KiChoiceMenu, { lang, noun: zh ? "配置文件" : "profiles", value: chat.profileId || "", onSelect: change, onClose: () => menu.setOpen(false),
+      footer: (0, A.jsx)(KiManageRow, { label: zh ? "管理配置文件" : "Manage profiles", onOpen: () => onOpen("profiles") }),
+      options: [
+        { key: "", name: base?.name || "Default", sub: workspace ? (zh ? "工作区默认" : "Workspace default") : undefined },
+        ...state.profiles.filter(profile => profile.id !== (base?.id || "default") || profile.id === chat.profileId).map(profile => ({ key: profile.id, name: profile.name })),
       ] }),
     error && (0, A.jsx)("span", { role: "alert", className: "ki-context-error", children: error }),
   ] });
 }
 function KiWorkspaceSelector({ session, state, busy, onOpen, lang }) {
+  const menu = useMenu(), zh = lang === "zh-CN", trigger = (0, _.useRef)(null);
   const [error, setError] = (0, _.useState)(""), [saving, setSaving] = (0, _.useState)(false);
   const workspace = state.workspaces.find(item => item.id === state.chats[session]?.workspaceId);
-  const disabled = !session || busy || saving, zh = lang === "zh-CN";
+  const disabled = !session || busy || saving, picker = state.workspaces.length > 0;
   const manage = zh ? "管理工作区" : "Manage workspaces";
   const title = workspace ? [workspace.name, workspace.folder].filter(Boolean).join(" · ") : zh ? "选择工作区" : "Choose workspace";
   const folder = (0, A.jsx)("svg", { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.7,
     strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true,
     children: (0, A.jsx)("path", { d: "M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z" }) });
   const change = async value => {
-    if (value === "manage") return onOpen("workspaces");
     setSaving(true); setError("");
     try { await KiContextRequest("assign_chat", { session, workspaceId: value || null, profileId: null }); }
     catch (failure) { setError(failure.message); }
-    finally { setSaving(false); }
+    // The disabled trigger loses focus to the page. Return it once the trigger is usable.
+    finally { setSaving(false); if (document.activeElement === document.body) requestAnimationFrame(() => trigger.current?.focus()); }
   };
-  return (0, A.jsxs)("div", { className: "ki-workspace-control", children: [
-    state.workspaces.length === 0
+  return (0, A.jsxs)("div", { ref: menu.anchor, className: "ki-workspace-control", children: [
+    !picker
       ? (0, A.jsx)("button", { type: "button", className: "wb-topnav-circle", title: manage, "aria-label": manage,
           disabled, onClick: () => onOpen("workspaces"), children: folder })
-      : (0, A.jsxs)("label", { className: "wb-topnav-circle ki-workspace-picker", title, children: [
+      : (0, A.jsxs)("button", { ref: trigger, type: "button", className: "wb-topnav-circle ki-workspace-picker", title, "aria-label": zh ? "工作区" : "Workspace",
+          "aria-haspopup": "menu", "aria-expanded": menu.open, disabled, onClick: () => menu.setOpen(open => !open), children: [
           folder,
-          workspace && (0, A.jsx)("span", { className: "ki-workspace-name", "aria-hidden": true, children: workspace.name }),
-          (0, A.jsxs)("select", { "aria-label": zh ? "工作区" : "Workspace", title, value: workspace?.id || "", disabled,
-            onChange: event => void change(event.target.value), children: [
-              (0, A.jsx)("option", { value: "", children: zh ? "无工作区" : "No workspace" }, "none"),
-              ...state.workspaces.map(item => (0, A.jsx)("option", { value: item.id, children: item.name }, item.id)),
-              (0, A.jsx)("option", { value: "manage", children: manage + "…" }, "manage"),
-            ] }),
+          workspace && (0, A.jsx)("span", { className: "ki-picker-name ki-workspace-name", "aria-hidden": true, children: workspace.name }),
+          kiSvg("M3 5.5 7 9.5l4-4", 12, "ki-picker-chevron"),
         ] }),
+    menu.open && picker && (0, A.jsx)(KiChoiceMenu, { lang, direction: "down", noun: zh ? "工作区" : "workspaces", value: workspace?.id || "", onSelect: change, onClose: () => menu.setOpen(false),
+      footer: (0, A.jsx)(KiManageRow, { label: manage, onOpen: () => onOpen("workspaces") }),
+      options: [
+        { key: "", name: zh ? "无工作区" : "No workspace" },
+        ...state.workspaces.map(item => ({ key: item.id, name: item.name, sub: item.folder || undefined })),
+      ] }),
     error && (0, A.jsx)("span", { role: "alert", className: "ki-context-error", children: error }),
   ] });
 }
@@ -169,11 +182,17 @@ function KiUseHistoryFilter(entries) {
   return { state, filter: selected, setFilter, entries: entries?.filter(entry => selected === "all" || (selected === "none" ? !state.chats[entry.chatId]?.workspaceId : state.chats[entry.chatId]?.workspaceId === selected)) ?? null };
 }
 function KiHistoryFilter({ value, lang }) {
+  const menu = useMenu(), zh = lang === "zh-CN";
   if (!value.state.workspaces.length) return null;
-  const zh = lang === "zh-CN";
-  return (0, A.jsx)("select", { className: "ki-history-filter", "aria-label": zh ? "按工作区筛选对话" : "Filter chats by workspace", value: value.filter, onChange: event => value.setFilter(event.target.value), children: [
-    (0, A.jsx)("option", { value: "all", children: zh ? "所有对话" : "All chats" }, "all"), (0, A.jsx)("option", { value: "none", children: zh ? "无工作区" : "No workspace" }, "none"),
-    ...value.state.workspaces.map(item => (0, A.jsx)("option", { value: item.id, children: item.name }, item.id)),
+  const current = [{ key: "all", name: zh ? "所有对话" : "All chats" }, { key: "none", name: zh ? "无工作区" : "No workspace" },
+    ...value.state.workspaces.map(item => ({ key: item.id, name: item.name }))];
+  return (0, A.jsxs)("div", { ref: menu.anchor, className: "wb-pop-anchor ki-history-control", children: [
+    (0, A.jsxs)("button", { type: "button", className: "ki-history-filter", "aria-label": zh ? "按工作区筛选对话" : "Filter chats by workspace",
+      "aria-haspopup": "menu", "aria-expanded": menu.open, onClick: () => menu.setOpen(open => !open), children: [
+      (0, A.jsx)("span", { className: "ki-picker-name", children: current.find(item => item.key === value.filter)?.name }),
+      kiSvg("M3 5.5 7 9.5l4-4", 12, "ki-picker-chevron"),
+    ] }),
+    menu.open && (0, A.jsx)(KiChoiceMenu, { lang, direction: "down", align: "left", noun: zh ? "工作区" : "workspaces", value: value.filter, onSelect: value.setFilter, onClose: () => menu.setOpen(false), options: current }),
   ] });
 }
 

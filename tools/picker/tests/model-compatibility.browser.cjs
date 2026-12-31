@@ -15,7 +15,7 @@ withProfile(async open=>open(false,async (page,respond,requests)=>{
     await editor.fill(prompt);
     await page.locator(".wb-send:enabled").click();
     await page.getByText(answer,{exact:true}).waitFor();
-    await page.locator(".ki-profile-control select:enabled").waitFor();
+    await page.locator(".ki-profile-control > button:enabled").waitFor();
     return requests.at(-1);
   };
   await picker.filter({hasText:"Reader"}).waitFor();

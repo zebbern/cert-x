@@ -39,7 +39,7 @@ async function check(ctx) {
     sidepanel_language:"en",sidepanel_connections:[{id:"demo",label:"Example",presetId:"local",apiKey:"",host}],
   }), "http://127.0.0.1:" + server.address().port + "/v1");
   const button = (view,name) => view.getByRole("button",{name,exact:true});
-  const ready = () => page.locator(".ki-profile-control select:enabled").waitFor();
+  const ready = () => page.locator(".ki-profile-control > button:enabled").waitFor();
   const composer = page.locator(".wb-editor").first();
   const send = async (prompt, i) => {
     await composer.fill(prompt);

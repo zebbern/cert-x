@@ -6,6 +6,7 @@ import {WorkflowOverlayService} from '../ptk/background/bugbounty/workflowOverla
 import {sensitiveArtifactStorage} from '../ptk/background/sensitiveArtifactStore.js';
 import '../compat/dast-inputs.js';
 import {prepareCandidateJob} from './candidate-inputs.mjs';
+import {buildFindingPackage,findingPackageSummary} from './finding-package.mjs';
 const copy=value=>value==null?value:JSON.parse(JSON.stringify(value));
 function describeReason(value){
  if(value==null)return '';
@@ -62,7 +63,10 @@ export function createCandidateWorkflows({privateStore=sensitiveArtifactStorage,
       let result;
       const explicitAccounts=!!input.baselineSessionProfileId&&!!input.comparisonSessionProfileId;
       if(['create','draft'].includes(args.action)&&(input.baselineSessionProfileId||input.comparisonSessionProfileId)&&(!explicitAccounts||input.baselineSessionProfileId===input.comparisonSessionProfileId))throw Error('An authorization report requires two distinct verified account references.');
-      if(['create','draft'].includes(args.action)&&!explicitAccounts){
+      if(args.action==='create'&&args.proof){
+        const evidencePackage=await service.evidencePackageStore.save(buildFindingPackage({proof:args.proof,invariant:args.invariant,title:args.title,notes:args.notes,scanId:scan.scanId,host:scan.host}));
+        result={success:true,evidencePackage:findingPackageSummary(evidencePackage),detailHint:'action:"export" with packageId returns the report as markdown or the full package as json; action:"get" returns every request and response.'};
+      }else if(['create','draft'].includes(args.action)&&!explicitAccounts){
         const candidate=getCandidate(args.candidateId);if(!candidate)throw Error('Candidate does not belong to this run.');
         let evidencePackage={kind:'candidate',candidateId:candidate.id,scanId:scan.scanId,host:scan.host,routeKey:candidate.routeKey,title:args.title||candidate.title||'Security investigation candidate',summary:describeReason(candidate.summary||candidate.why),sourceEvidence:{candidate:copy(candidate),findings:copy(scan.findings||[])},notes:args.notes||'',reproductionSteps:['Inspect the referenced source evidence and affected route.','Reproduce the suspected behavior using the selected account and permitted tools.','Record the observed effect and remaining uncertainty before claiming impact.']};
         if(input.baselineResponse||input.comparisonResponse){evidencePackage.baselineResponse=copy(input.baselineResponse);evidencePackage.comparisonResponse=copy(input.comparisonResponse);evidencePackage.sourceEvidence.responseProvenance={provenance:'caller_supplied',authorizationBoundaryVerified:false};}

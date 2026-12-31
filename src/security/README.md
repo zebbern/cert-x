@@ -73,6 +73,8 @@ The agent should keep scanning active while it browses relevant routes and submi
 
 `security_list_runs` recovers this chat's public run IDs. Use those for status, findings and candidate investigation; native engine session IDs are separate. `security_capabilities` exposes the actual public argument schemas and the loaded integration fingerprint. Security utilities require an `arguments.tool` selector; ZAP uses its own tool.
 
+`security_evidence_package` packages a scanner candidate, or a finding proven by hand from the `runId`s `security_replay_request` returned and the finding invariant (given, demonstrated, boundary, effect — all four are required). A hand-proven package keeps each proving request and response, a replay script of `curl` commands and a markdown report; credentials stay as redacted as they were in the results the agent read.
+
 Thorough can start from an already-loaded page using a safe GET seed. PTK defaults waits for its original interaction prerequisite. A baseline alone, skipped probes or zero traffic does not establish a clean DAST assessment. Status separates application observations, tasks, baselines, probes, errors and skips.
 
 SCA separates captured HTTP bodies from already-loaded executable script text, including scoped same-process and cross-origin child documents. URI/filename matches alone do not prove content analysis. Stop establishes a browser-protocol cut and drains relevant in-flight acquisition and analysis; timeouts preserve partial evidence and report the unresolved work. Inspect `coverage.scaAcquisition` and `coverage.actionableGaps` before concluding. Script and body counts may overlap.

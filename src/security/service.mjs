@@ -1,5 +1,6 @@
 import { SETTINGS_KEY, cleanSettings, resolveConfig, validateOptions, validateLimits, validateScope, scopeAllows, scopeWithin, copy } from './config.mjs';
 import { OPERATION_SCHEMAS, validateOperationSelection } from './engine/operation-arguments.mjs';
+import { INVARIANT_FIELDS } from './engine/finding-package.mjs';
 import { actionableCoverage } from './engine/coverage.mjs';
 
 export const RUNS_KEY = 'ki_security_runs';
@@ -164,6 +165,19 @@ export function createSecurityService(runtime, { storage = globalThis.chrome?.st
     return finish(engineError || seedError || dast.lastTaskError);
   }
   function owned(id, context) { const run = runs.get(id); if (!run || !context?.owner || run.owner !== context.owner) throw Object.assign(Error('This security run does not belong to this chat. Use the public runId returned by security_start_scan, not its native sessionId/runtimeId. Use security_list_runs to recover this chat’s run references, or runId "latest" for its newest run.'), { code:'run_reference_unavailable', retryable:false, recovery:'List this chat’s runs with security_list_runs and use the source scan runId, or pass runId "latest" for the newest one. Do not substitute a run from another chat.' }); return run; }
+  // A finding proven by hand is packaged from the replays that proved it; each replay keeps its own run.
+  function proofSteps(runIds, invariant, context) {
+    const missing = INVARIANT_FIELDS.filter(field => typeof invariant?.[field] !== 'string' || !invariant[field].trim());
+    if (missing.length) throw Error('A finding package states the invariant and ' + missing.join(', ') + ' ' + (missing.length > 1 ? 'are' : 'is') + ' missing. Shape: {given:"attacker prerequisites", demonstrated:"unauthorized action", boundary:"security boundary crossed", effect:"observable effect"}. No package was created.');
+    if (!Array.isArray(runIds) || !runIds.length) throw Error('Pass replayRunIds: the runIds returned by security_replay_request, in the order that proves the finding. No package was created.');
+    return runIds.map(id => {
+      const run = owned(id, context);
+      if (run.kind !== 'operation' || run.operation !== 'replay') throw Error('Run ' + id + ' is not a request replay. replayRunIds takes the runIds returned by security_replay_request. No package was created.');
+      const result = evidence.get(id)?.result || run.result;
+      if (!result?.request?.url || !result?.response) throw Error('Replay ' + id + ' kept no request and response evidence. No package was created.');
+      return { runId: id, request: copy(result.request), response: copy(result.response) };
+    });
+  }
   function argumentsFor(run, args = {}) { return { ...copy(run.runtimeHandle || {}), ...args, tabId: run.tabId, sessionId: run.runtimeId, scanId: run.runtimeId, runId: run.runId, engines: run.engines }; }
   function contextFor(run, context = {}) { return { ...context, owner: run.owner, workspaceId: run.workspaceId, tabId: run.tabId, scope: run.scope, config: run.config, runId: run.runId }; }
   function bindBackends(runtimeContext, caller) {
@@ -624,6 +638,7 @@ export function createSecurityService(runtime, { storage = globalThis.chrome?.st
         }
         let sourceRun;
         if (['candidate','evidencePackage'].includes(capability) || capability === 'utility' && input.tool === 'api_explorer' && input.runId) { sourceRun = owned(input.runId, context); if (!sourceRun.runtimeId) throw Error('This run has no native scan evidence.'); input.sessionId = sourceRun.runtimeId; if (!context.scope?.origins?.length) context.scope = copy(sourceRun.scope); }
+        if (capability === 'evidencePackage' && input.action === 'create' && input.replayRunIds != null) input.proof = proofSteps(input.replayRunIds, input.invariant, context);
         if (['macro', 'capture'].includes(capability) && input.action === 'stop') {
           const existing = [...runs.values()].find(run => run.owner === context.owner && run.kind === 'operation' && run.operation === capability && ACTIVE.has(run.state) && (tabId == null || run.tabId === tabId));
           if (existing) return stop(existing.runId, context);

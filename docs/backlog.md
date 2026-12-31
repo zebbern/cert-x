@@ -16,7 +16,9 @@
    Two native-host tests joined them on 2026-12-31 with about 5 GB of RAM
    free: one test in `tools/host/tests/security-mcp.test.cjs` (6.8 s) and the
    background-jobs test in `tools/host/tests/host.test.js` (15 s). Each failed
-   once under the full parallel suite and passed alone.
+   once under the full parallel suite and passed alone. The
+   background-commands test in `tools/host/tests/host.test.js` (20 s) timed
+   out once on the CI runner the same day, on a text-only change.
 4. **BugHunterz and Shodan integrations**: follow-up work, not started
     (moved here from the README).
 5. **omnigraph**: deferred until graph-query volume justifies a real graph
@@ -37,8 +39,8 @@
    installed directory aside to publish the new tree, and Windows refuses to
    move the working directory of a running process: with Chrome open the
    update fails on `Move-Item` and rolls back cleanly (2026-12-31). The
-   command shown in settings should say to quit the browser first, or
-   publication should switch by manifest path instead of by moving directories.
+   settings hint now says to quit the browser first. Publication by
+   manifest path, into a versioned directory, is not done.
 8. **Engine order from the map.** No security engine reads the knowledge
    graph (checked 2026-12-31: only the skill text mentions it). DAST orders
    its queue by module, runtime mode and URL in `_taskPriority`, so it does

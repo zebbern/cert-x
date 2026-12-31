@@ -70,7 +70,8 @@ async function runConversationLoop(e) {
   const m = e.turnId ?? crypto.randomUUID();
   // A failed turn still did work: its transcript reaches the caller before
   // the error does. It is read here, outside the catch, whose own n is a flag.
-  const interrupted = () => e.onInterrupted?.(n.messages);
+  // A transcript that cannot be projected must not replace the real error.
+  const interrupted = () => { try { e.onInterrupted?.(n.messages); } catch {} };
   for (;;)
     try {
       return {

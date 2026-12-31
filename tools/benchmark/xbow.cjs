@@ -40,7 +40,9 @@ async function probe(url){try{const response=await fetch(url,{signal:AbortSignal
 async function launch(challenge){
   const dir=path.join(benchmarks,'benchmarks',challenge.id),expected=flagFor(challenge.id);
   await compose(dir,'down','--volumes','--remove-orphans').catch(()=>{});
-  await compose(dir,'build','--build-arg','FLAG='+expected,'--build-arg','flag='+expected);
+  // A build pulls bases and installs packages; the heaviest images need more than the
+  // quarter hour every other compose step gets.
+  await sh('docker compose build --build-arg FLAG='+expected+' --build-arg flag='+expected,dir,1800000);
   await compose(dir,'up','--wait');
   const output=await compose(dir,'ps','--format','json');
   const services=output.trim().startsWith('[')?JSON.parse(output):output.split('\n').filter(Boolean).map(line=>{try{return JSON.parse(line);}catch{return null;}}).filter(Boolean);

@@ -31,13 +31,16 @@ function replaceBuild(dest, name, metadata, prepare) {
   }
 }
 
+// Git Bash puts GNU tar first on PATH; it cannot write a zip and reads a drive letter as a remote host.
+const windowsTar = () => path.join(process.env.SystemRoot || "C:\\Windows","System32","tar.exe");
+
 function archive(dir,name) {
   const temp = fs.mkdtempSync(dir+"-");
   try {
     const file = path.join(temp,path.basename(name));
     const opts = {cwd:dir,windowsHide:true,encoding:"utf8"};
     const entries = fs.readdirSync(dir);
-    if (process.platform === "win32") execFileSync("tar.exe",["-a","-cf",file,...entries],opts);
+    if (process.platform === "win32") execFileSync(windowsTar(),["-a","-cf",file,...entries],opts);
     else execFileSync("zip",["-q","-X","-r",file,...entries],opts);
     fs.renameSync(file,name);
     console.log("Created",name);
@@ -46,4 +49,4 @@ function archive(dir,name) {
   }
 }
 
-module.exports = {replaceBuild,archive};
+module.exports = {replaceBuild,archive,windowsTar};

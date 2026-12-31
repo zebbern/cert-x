@@ -4,6 +4,7 @@ const {execFileSync} = require("node:child_process");
 const fs = require("node:fs");
 const path = require("node:path");
 const os = require("node:os");
+const {windowsTar} = require("../package-files.cjs");
 const project = path.resolve(__dirname, "../../..");
 const dist = path.join(project, "dist");
 
@@ -50,7 +51,7 @@ if (!process.argv.includes("--zip")) {
   try {
     const archive = path.join(project,"cert-x.zip");
     const windows = process.platform === "win32";
-    execFileSync(windows ? "tar.exe" : "unzip",windows ? ["-xf",archive] : ["-q",archive],
+    execFileSync(windows ? windowsTar() : "unzip",windows ? ["-xf",archive] : ["-q",archive],
       {cwd:scratch, windowsHide:true, stdio:"inherit"});
     console.log("Verified",verifyFiles(dist,scratch),"ZIP entries against dist.");
     testExtension(scratch);

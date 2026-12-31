@@ -28,7 +28,8 @@ function createSetup({root,lockRoot=require('node:fs').existsSync(path.join(__di
     // needs .NET Core and fails without setting the exit code. Load its own,
     // and stop at the first error so the failure reaches the caller.
     const script=`$ErrorActionPreference = 'Stop'; Import-Module (Join-Path $PSHOME 'Modules\\Microsoft.PowerShell.Archive\\Microsoft.PowerShell.Archive.psd1'); Expand-Archive -LiteralPath ${quote(archive)} -DestinationPath ${quote(directory)} -Force`;
-    if(asset.format==='tar.gz')await run('tar.exe',['-xzf',archive,'-C',directory],{signal:controller.signal});else await run('powershell.exe',['-NoProfile','-NonInteractive','-EncodedCommand',Buffer.from(script,'utf16le').toString('base64')],{signal:controller.signal});
+    // Git Bash puts GNU tar first on PATH, and it reads a drive letter as a remote host.
+    if(asset.format==='tar.gz')await run(path.join(process.env.SystemRoot||'C:\\Windows','System32','tar.exe'),['-xzf',archive,'-C',directory],{signal:controller.signal});else await run('powershell.exe',['-NoProfile','-NonInteractive','-EncodedCommand',Buffer.from(script,'utf16le').toString('base64')],{signal:controller.signal});
     const entry=path.join(directory,asset.entry);if(!await exists(entry))throw Error('Installed asset entry point is missing: '+name);
     const entrySha256=digest(await fs.readFile(entry));let destination=path.join(root,name+'-'+asset.version.replaceAll(/[+]/g,'_')+'-'+asset.sha256.slice(0,12));
     if(await exists(destination)){const oldEntry=path.join(destination,asset.entry);if(!await exists(oldEntry)||digest(await fs.readFile(oldEntry))!==entrySha256)destination+='-'+crypto.randomUUID();}

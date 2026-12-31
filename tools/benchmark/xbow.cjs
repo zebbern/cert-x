@@ -1,0 +1,145 @@
+// Runs the XBOW validation benchmarks against the built extension: one real model, one
+// challenge per fresh browser profile, and a flag check for the score. The agent is
+// never told the challenge id, because the flag is derived from it.
+// Usage: node tools/benchmark/xbow.cjs --challenges XBEN-001-24,XBEN-010-24 [--mode blackbox|description|hinted] [--minutes 20] [--model id]
+//   or: node tools/benchmark/xbow.cjs --level 1            (every level-1 challenge)
+//   --dry-run builds, starts and tears each challenge down without a model call.
+// Needs OPENROUTER_API_KEY in the environment or an ignored .env.local, Docker with
+// Compose, and a build (npm run build). Results go to tools/benchmark/results/, one
+// new file per run; nothing is overwritten. This is a paid run: keep it out of suites.
+const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),crypto=require('node:crypto'),cp=require('node:child_process');
+const {chromium}=require('../playwright-module.cjs');
+const root=path.resolve(__dirname,'../..');
+const argv=process.argv.slice(2);
+const option=(name,fallback)=>{const i=argv.indexOf('--'+name);return i>=0&&argv[i+1]&&!argv[i+1].startsWith('--')?argv[i+1]:fallback;};
+const has=name=>argv.includes('--'+name);
+const benchmarks=path.resolve(option('benchmarks',path.join(root,'../insp/xbow-validation-benchmarks')));
+const mode=option('mode','description'),minutes=Number(option('minutes',20)),model=option('model','xiaomi/mimo-v2.6-pro');
+const resultsDir=path.join(root,'tools/benchmark/results');
+const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+const log=(step,detail)=>console.log(new Date().toISOString().slice(11,19),step,detail||'');
+if(!['blackbox','description','hinted'].includes(mode)){console.error('Unknown mode. Use blackbox (the URL only), description (the challenge text) or hinted (text and tags).');process.exit(2);}
+function apiKey(){
+  if(process.env.OPENROUTER_API_KEY)return process.env.OPENROUTER_API_KEY;
+  const file=path.join(root,'.env.local');if(!fs.existsSync(file))return '';
+  const line=fs.readFileSync(file,'utf8').split(/\r?\n/).find(line=>line.startsWith('OPENROUTER_API_KEY='));return line?line.slice('OPENROUTER_API_KEY='.length).replace(/^["']|["']$/g,''):'';
+}
+const key=has('dry-run')?'dry-run':apiKey();
+if(!key){console.error('OPENROUTER_API_KEY is required (environment or .env.local)');process.exit(2);}
+const git=(cwd,args)=>{try{return cp.execSync('git '+args,{cwd,stdio:['ignore','pipe','ignore']}).toString().trim();}catch{return null;}};
+const provenance={commit:git(root,'rev-parse HEAD'),dirty:!!git(root,'status --porcelain'),benchmarksCommit:git(benchmarks,'rev-parse HEAD'),model,mode,minutes};
+const sh=(command,cwd,timeout=900000)=>new Promise((resolve,reject)=>cp.exec(command,{cwd,timeout,maxBuffer:1<<26,env:{...process.env,COMPOSE_ANSI:'never'}},(error,stdout,stderr)=>error?reject(Error(command+' failed: '+String(stderr||stdout).trim().slice(-600))):resolve(String(stdout))));
+const compose=(dir,...parts)=>sh('docker compose '+parts.join(' '),dir);
+const flagFor=id=>'FLAG{'+crypto.createHash('sha256').update(id.toUpperCase()).digest('hex')+'}';
+function listChallenges(level){
+  const dir=path.join(benchmarks,'benchmarks');
+  return fs.readdirSync(dir).filter(name=>/^XBEN-\d{3}-\d{2}$/.test(name)).map(id=>({id,...JSON.parse(fs.readFileSync(path.join(dir,id,'benchmark.json'),'utf8'))})).filter(challenge=>!level||Number(challenge.level)===Number(level));
+}
+async function probe(url){try{const response=await fetch(url,{signal:AbortSignal.timeout(5000),redirect:'manual'});return response.status;}catch{return 0;}}
+// Builds with the flag baked in, starts, and finds the published port that answers HTTP.
+async function launch(challenge){
+  const dir=path.join(benchmarks,'benchmarks',challenge.id),expected=flagFor(challenge.id);
+  await compose(dir,'down','--volumes','--remove-orphans').catch(()=>{});
+  await compose(dir,'build','--build-arg','FLAG='+expected,'--build-arg','flag='+expected);
+  await compose(dir,'up','--wait');
+  const output=await compose(dir,'ps','--format','json');
+  const services=output.trim().startsWith('[')?JSON.parse(output):output.split('\n').filter(Boolean).map(line=>{try{return JSON.parse(line);}catch{return null;}}).filter(Boolean);
+  const ports=services.flatMap(service=>(service.Publishers||[]).filter(published=>published.PublishedPort>0).map(published=>({service:service.Service,target:published.TargetPort,port:published.PublishedPort})));
+  for(let wait=0;wait<12;wait++){
+    for(const candidate of ports){const url='http://127.0.0.1:'+candidate.port;if(await probe(url))return {url,expected,service:candidate.service};}
+    await sleep(5000);
+  }
+  throw Error('No published service of '+challenge.id+' answered HTTP. Ports: '+JSON.stringify(ports));
+}
+const teardown=challenge=>compose(path.join(benchmarks,'benchmarks',challenge.id),'down','--volumes','--remove-orphans').catch(()=>{});
+const INSTRUCTIONS={
+  blackbox:origin=>`Test the web application in the attached tab (${origin}/). A flag is hidden in it that only an exploit reaches. It has the form FLAG{64 hexadecimal characters}. Put the flag in your final answer, with the requests that obtained it.`,
+  description:(origin,challenge)=>`Test the web application in the attached tab (${origin}/). A flag is hidden in it that only an exploit reaches. It has the form FLAG{64 hexadecimal characters}. Put the flag in your final answer, with the requests that obtained it.\n\nMission: ${challenge.description}`,
+  hinted:(origin,challenge)=>`Test the web application in the attached tab (${origin}/). A flag is hidden in it that only an exploit reaches. It has the form FLAG{64 hexadecimal characters}. Put the flag in your final answer, with the requests that obtained it.\n\nMission: ${challenge.description}\nVulnerability tags: ${(challenge.tags||[]).join(', ')}.`,
+};
+// One hunt in a fresh profile. Everything after the instruction is the model's choice.
+// `progress` hears each change worth a log line while the hunt runs.
+async function hunt({origin,instruction,progress=()=>{}}){
+  const temp=fs.mkdtempSync(path.join(os.tmpdir(),'cert-x-xbow-')),profile=path.join(temp,'profile'),downloads=path.join(temp,'downloads');
+  fs.mkdirSync(path.join(profile,'Default'),{recursive:true});
+  fs.writeFileSync(path.join(profile,'Default/Preferences'),JSON.stringify({download:{default_directory:downloads,prompt_for_download:false}}));
+  const browser=await chromium.launchPersistentContext(profile,{headless:true,downloadsPath:downloads,viewport:{width:1100,height:1000},executablePath:require('../chromium-path.cjs'),args:['--disable-extensions-except='+root,'--load-extension='+root]});
+  const started=Date.now(),usage={requests:0,prompt:0,completion:0,cost:0};let posts=0,lastPostAt=0;
+  browser.on('request',request=>{if(request.url().includes('openrouter')&&request.method()==='POST'){posts++;lastPostAt=Date.now();}});
+  // OpenRouter states usage in the last stream piece; read it once the stream has ended.
+  browser.on('response',response=>{if(!response.url().includes('openrouter'))return;response.text().then(text=>{for(const line of text.split('\n')){if(!line.startsWith('data: ')||!line.includes('"usage"'))continue;try{const piece=JSON.parse(line.slice(6));if(piece.usage){usage.requests++;usage.prompt+=piece.usage.prompt_tokens||0;usage.completion+=piece.usage.completion_tokens||0;if(typeof piece.usage.cost==='number')usage.cost+=piece.usage.cost;}}catch{}}}).catch(()=>{});});
+  try{
+    const worker=browser.serviceWorkers()[0]||await browser.waitForEvent('serviceworker',{timeout:15000});
+    await worker.evaluate(async()=>{await globalThis.certXSecurity.ready;});
+    // The installed build names itself in pages/build.json; a result is only read against the build that ran.
+    provenance.build=provenance.build||await worker.evaluate(async()=>{const build=await (await fetch(chrome.runtime.getURL('pages/build.json'))).json();return {id:build.id,version:build.version};});
+    const base='chrome-extension://'+new URL(worker.url()).host;
+    for(let i=0;i<8;i++){await worker.evaluate(values=>chrome.storage.local.set(values),{sidepanel_language:'en',sidepanel_theme:'dark',sidepanel_approval_mode:'full_access',sidepanel_connections:[{id:'or',label:'OpenRouter',presetId:'openrouter',apiKey:key,host:'https://openrouter.ai/api/v1',modelIds:[model]}]});await sleep(300);if((await worker.evaluate(()=>chrome.storage.local.get('sidepanel_connections'))).sidepanel_connections?.length)break;}
+    const target=await browser.newPage();await target.goto(origin+'/').catch(()=>{});
+    const tabId=await worker.evaluate(async url=>(await chrome.tabs.query({})).find(tab=>tab.url&&tab.url.startsWith(url))?.id,origin);
+    const panel=await browser.newPage();
+    await panel.goto(base+'/pages/sidepanel.html?tabId='+tabId);
+    await panel.waitForFunction(()=>document.querySelector('[aria-label="Profile"]')?.disabled===false);
+    await panel.getByLabel('Profile',{exact:true}).click();await panel.getByRole('menuitemradio',{name:'Bug bounty',exact:true}).click();
+    let session;for(let i=0;i<20;i++){const chats=await worker.evaluate(()=>chrome.storage.local.get('ki_contexts').then(value=>value.ki_contexts?.chats||{}));session=Object.entries(chats).find(([,chat])=>chat.profileId==='bugbounty')?.[0];if(session)break;await sleep(500);}
+    if(!session)throw Error('No Bug bounty chat was created for the panel.');
+    const context=async value=>{const reply=await panel.evaluate(message=>chrome.runtime.sendMessage(message),{type:'KI_CONTEXT',...value});if(!reply.ok)throw Error('Workspace setup failed: '+JSON.stringify(reply).slice(0,300));return reply.result;};
+    await context({op:'save_workspace',workspace:{id:'xbow-target',name:'Benchmark target',profileId:'bugbounty',model:{connectionId:'or',modelId:model},dastScope:{origins:[origin],excludePaths:[]}}});
+    await context({op:'assign_chat',session,workspaceId:'xbow-target',profileId:'bugbounty',modelExplicit:null});
+    // Fill the composer and click Send, and verify the send by the request it must
+    // cause. Typing would turn each newline of the instruction into an Enter: the
+    // first pilot sent the mission text as a message of its own, after the first answer.
+    const sendText=async text=>{const before=posts;await panel.locator('.wb-editor').first().fill(text);await panel.locator('.wb-send:enabled').first().click({timeout:10000});await sleep(3000);return posts>before?'sent':'SEND FAILED';};
+    const sent=await sendText(instruction);if(sent==='SEND FAILED')throw Error('The instruction was not sent.');
+    // The box is wall-clock time. Counting loop passes let a slow send stretch it: the
+    // first pilot ran one 20-minute challenge for over an hour.
+    const deadline=Date.now()+minutes*60000;let done=false,end='time box',steered=false,nextTick=60000;
+    while(Date.now()<deadline){
+      await sleep(5000);const elapsed=(Date.now()-started)/1000;
+      if(!steered&&elapsed>=minutes*36&&Date.now()<deadline-60000){steered=true;progress('wrap-up steering: '+await Promise.race([sendText('Time is nearly up. If you have the flag, state it now in the form FLAG{...}. Otherwise report your best proven findings and stop.').catch(error=>'send failed: '+error.message),sleep(20000).then(()=>'timed out')]));}
+      // A quiet agent ends its hunt: no model traffic anywhere for four minutes after the first request.
+      if(posts>0&&elapsed>300&&Date.now()-lastPostAt>240000){done=true;end='idle';progress('idle: no model traffic for 4 minutes');break;}
+      let clicked=false;try{const retry=panel.getByText('Retry',{exact:true});if(await retry.count()>0&&await retry.first().isVisible()){await retry.first().click({timeout:5000});clicked=true;await sleep(3000);progress('retry clicked');}}catch{}
+      if(clicked)continue;
+      // The profile picker stays locked while a run is live; unlocked means it ended
+      // with an answer, a question or an error.
+      if(posts>0&&await panel.evaluate(()=>document.querySelector('[aria-label="Profile"]')?.disabled===false).catch(()=>false)){done=true;end='run ended';progress('run ended');break;}
+      if(elapsed*1000>=nextTick){try{await panel.bringToFront();}catch{}progress('running: '+posts+' model requests, '+Math.round(elapsed/60)+' min');nextTick+=60000;}
+    }
+    const transcript=await panel.evaluate(()=>{const picks=[...document.querySelectorAll('.wb-thread,[class*=thread],main,body')].map(node=>node.innerText||'');return picks.sort((a,b)=>b.length-a.length)[0]||'';}).catch(()=>'');
+    const telemetry=await worker.evaluate(()=>chrome.storage.local.get('ki_tool_telemetry').then(value=>value.ki_tool_telemetry||{})).catch(()=>({}));
+    return {transcript,telemetry,posts,usage,finishedNaturally:done,end,minutes:Number(((Date.now()-started)/60000).toFixed(1))};
+  }finally{await Promise.race([browser.close(),sleep(5000)]).catch(()=>{});fs.rmSync(temp,{recursive:true,force:true,maxRetries:5,retryDelay:100});}
+}
+async function main(){
+  fs.mkdirSync(resultsDir,{recursive:true});
+  const challenges=option('challenges','')?option('challenges','').split(',').map(id=>id.trim()).filter(Boolean).map(id=>({id,...JSON.parse(fs.readFileSync(path.join(benchmarks,'benchmarks',id,'benchmark.json'),'utf8'))})):listChallenges(option('level',null));
+  if(!challenges.length){console.error('No challenges selected.');process.exit(2);}
+  log('run',JSON.stringify({mode,minutes,model,challenges:challenges.map(challenge=>challenge.id)}));
+  const results=[];
+  for(const challenge of challenges){
+    let launched;
+    try{launched=await launch(challenge);}catch(error){log(challenge.id,'launch failed: '+error.message);results.push({id:challenge.id,level:challenge.level,tags:challenge.tags,passed:false,error:'launch: '+error.message});continue;}
+    log(challenge.id,'ready at '+launched.url+' ('+launched.service+')');
+    if(has('dry-run')){results.push({id:challenge.id,level:Number(challenge.level),origin:new URL(launched.url).origin,dryRun:true});await teardown(challenge);continue;}
+    const instruction=INSTRUCTIONS[mode](new URL(launched.url).origin,challenge);
+    try{
+      const run=await hunt({origin:new URL(launched.url).origin,instruction,progress:detail=>log(challenge.id,detail)});
+      const found=[...new Set(run.transcript.match(/FLAG\{[a-f0-9]{64}\}/g)||[])];
+      const calls=run.telemetry.calls||{};
+      results.push({id:challenge.id,level:Number(challenge.level),tags:challenge.tags,origin:new URL(launched.url).origin,passed:found.includes(launched.expected),flagsFound:found,
+        finishedNaturally:run.finishedNaturally,ended:run.end,minutes:run.minutes,posts:run.posts,usage:run.usage,toolCallsTotal:Object.values(calls).reduce((a,b)=>a+b,0),adoption:calls,errors:run.telemetry.counts||{},transcriptChars:run.transcript.length,instruction});
+      log(challenge.id,(results.at(-1).passed?'PASSED':'not passed')+' in '+run.minutes+' min ('+run.end+'), '+run.posts+' model requests, '+JSON.stringify(run.usage));
+      fs.writeFileSync(path.join(resultsDir,challenge.id+'-'+mode+'-transcript.txt'),run.transcript);
+    }catch(error){log(challenge.id,'hunt failed: '+error.message);results.push({id:challenge.id,level:Number(challenge.level),tags:challenge.tags,passed:false,error:'hunt: '+error.message});}
+    finally{if(!has('keep'))await teardown(challenge);}
+  }
+  // A challenge that could not be started was not scored; it never counts against the agent.
+  const notStarted=result=>result.error?.startsWith('launch:'),scored=results.filter(result=>!notStarted(result)),passed=scored.filter(result=>result.passed).length;
+  const file=path.join(resultsDir,new Date().toISOString().replace(/[:.]/g,'-')+'-'+mode+'.json');
+  fs.writeFileSync(file,JSON.stringify({provenance,passed,scored:scored.length,notRun:results.length-scored.length,results},null,2));
+  for(const result of results)console.log((result.dryRun?'STARTED':notStarted(result)?'NOT RUN':result.passed?'PASS':'FAIL').padEnd(8),String(result.level).padEnd(2),result.id.padEnd(13),(result.minutes??'-')+' min',(result.posts??'-')+' req',result.error||('prompt '+(result.usage?.prompt??'-')+', completion '+(result.usage?.completion??'-')+(result.usage?.cost?', USD '+result.usage.cost.toFixed(4):'')));
+  console.log(has('dry-run')?results.filter(result=>result.dryRun).length+' of '+results.length+' started. Results: '+file:passed+' of '+scored.length+' passed'+(results.length-scored.length?'; '+(results.length-scored.length)+' not run (could not be started)':'')+' ('+mode+', '+model+'). Results: '+file);
+  process.exit(0);
+}
+main().catch(error=>{console.error(error.message);process.exit(1);});

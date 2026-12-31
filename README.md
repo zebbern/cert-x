@@ -247,7 +247,7 @@ npm test
 
 After `npm run build`, use `npm run test:dist` to load only the packaged files in disposable Chrome profiles. After `npm run package`, use `npm run test:zip` to check the archive byte for byte and run the same tests on the extracted extension. Run `node tools/picker/tests/options.browser.cjs` for the options page's theme, language, saved grants and side-panel checks.
 
-The host's raw HTTP/2 and TLS tests load the runtime's pinned packages; install them once with `npm ci --ignore-scripts --prefix tools/security/runtime`. The managed-browser host tests (`security-browser*.test.cjs`) skip unless `CERT_X_TEST_RUNTIME` points at a prepared runtime; `tools/run-browser-tests.cjs` runs them when one is installed.
+The host's raw HTTP/2 and TLS tests load the runtime's pinned packages; install them once with `npm ci --ignore-scripts --prefix tools/security/runtime`. The managed-browser host tests (`security-browser*.test.cjs`) skip unless `CERT_X_TEST_RUNTIME` points at a prepared runtime; `tools/run-browser-tests.cjs` runs them when one is installed. The targeted DAST coverage check renders its fixture with Python and Jinja2 (`python -m pip install jinja2`). CI runs the whole list nightly and on request; its `checks` input takes comma-separated terms to rerun a subset.
 
 Real Chromium checks use temporary profiles and local fixtures. Run every check in the list below with real exit codes (nothing silently skips; the DVWA rehearsal is reported as skipped unless DVWA answers at `DVWA_ORIGIN`, default `http://127.0.0.1:4280/`, and the two managed-browser checks unless a local runtime is installed) via:
 

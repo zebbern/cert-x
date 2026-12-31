@@ -9,6 +9,12 @@ on:
   schedule:
     - cron: "17 5 * * *"
   workflow_dispatch:
+    inputs:
+      checks:
+        description: "Run only the checks whose name or file contains one of these comma-separated terms; leave empty for all of them"
+        type: string
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -112,6 +118,8 @@ jobs:
       - run: npm ci --ignore-scripts --no-fund --no-audit
       - run: npm ci --ignore-scripts --no-fund --no-audit --prefix tools/security/runtime
       - run: npx playwright-core install chromium
+      # The targeted DAST coverage check renders its fixture with Jinja2.
+      - run: python -m pip install jinja2
       # The parity checks compare this copy against
       # tools/security/reference/baseline.json before they use it.
       - name: Fetch the PTK reference
@@ -124,7 +132,13 @@ jobs:
           $source = Get-ChildItem -Directory $out | Select-Object -First 1
           "PTK_REFERENCE_ROOT=$(Join-Path $source.FullName src)" >> $env:GITHUB_ENV
       - run: npm run build
-      - run: node tools/run-browser-tests.cjs
+      - name: Run the browser checks
+        shell: pwsh
+        env:
+          CHECKS: ${{ inputs.checks }}
+        run: |
+          $terms = @($env:CHECKS -split "," | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+          node tools/run-browser-tests.cjs @terms
       # These two read the stall budget and element references through test hooks.
       - name: Build with test hooks
         env:

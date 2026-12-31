@@ -8,7 +8,9 @@ export const PRIVATE_EVIDENCE_KEY = 'ki_security_private_evidence';
 const ACTIVE = new Set(['starting', 'running', 'stopping']);
 function checked(value) {
   const transportError = value?.response?.errorMessage || value?.response?.errorName || (value?.response && Object.hasOwn(value.response, 'statusCode') && Number(value.response.statusCode) === 0 ? 'The HTTP response is opaque or unavailable; completion could not be confirmed.' : null);
-  if (value == null || value.ok === false || value.success === false || value.result?.ok === false || value.result?.success === false || transportError) throw Object.assign(Error(transportError || value?.error?.message || value?.error || value?.message || value?.result?.error || 'Security engine returned no successful result.'), { nativeResult: copy(value) });
+  // An unsuccessful result without a message of its own still says what came back.
+  const detail = value == null ? 'The security engine returned nothing.' : 'The security engine returned no successful result: ' + JSON.stringify(value).slice(0, 300);
+  if (value == null || value.ok === false || value.success === false || value.result?.ok === false || value.result?.success === false || transportError) throw Object.assign(Error(transportError || value?.error?.message || value?.error || value?.message || value?.result?.error || detail), { nativeResult: copy(value) });
   return value;
 }
 function runState(result, fallback = 'running') {

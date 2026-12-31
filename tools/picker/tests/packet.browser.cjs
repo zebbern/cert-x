@@ -86,7 +86,8 @@ async function check(ctx){
   const edited="New venue <b>Willow</b> · 诗歌";
   await modal.getByRole("textbox",{name:"Document text",exact:true}).fill(edited);
   await button(modal,"Save").click();await modal.waitFor({state:"hidden"});
-  await doc.getByText(edited,{exact:true}).waitFor();
+  // The closing editor keeps its hidden textarea for a moment; only the visible document counts.
+  await doc.getByText(edited,{exact:true}).filter({visible:true}).waitFor();
   const table=card("present_table"),search=table.getByLabel("Search table");
   await search.fill("North");
   await table.locator(".ki-card-fold").click();

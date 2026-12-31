@@ -108,7 +108,7 @@ async function main(){
  panel=await browser.newPage();panel.on('pageerror',error=>evidence.errors.push(error.message));await panel.goto('chrome-extension://'+extensionId+'/pages/sidepanel.html');await panel.waitForFunction(()=>document.querySelector('.wb-composer-model .wb-mode-toggle')?.disabled===false);
  async function prompt(value){await panel.locator('.wb-editor').first().click();await panel.keyboard.type(value);await panel.keyboard.press('Enter')}
  phase='prime';await prompt('Prepare fixture workspace.');await panel.getByText('Fixture workspace ready.',{exact:true}).waitFor({timeout:45000});
- await panel.getByLabel('Workspace',{exact:true}).selectOption('live-agent');await panel.waitForFunction(()=>document.querySelector('[aria-label="Profile"]').disabled===false);
+ await panel.getByLabel('Workspace',{exact:true}).click();await panel.getByRole('menuitemradio',{name:'Live agent'}).click();await panel.waitForFunction(()=>document.querySelector('[aria-label="Profile"]').disabled===false);
  phase='setup';await prompt('Prepare the local fixture scan.');await panel.getByText('Fixture scan setup complete.',{exact:true}).waitFor({timeout:90000});
  assert.ok(setupResults.get('scan')?.runId,'Real setup scan run was not created');assert.equal(setupResults.get('stop')?.error,undefined,JSON.stringify(setupResults.get('stop')));
  evidence.setup.scanRunId=setupResults.get('scan').runId;evidence.setup.stopResult=setupResults.get('stop');

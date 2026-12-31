@@ -43,7 +43,9 @@ async function main() {
   await toggle.click(); await settings.getByRole("status").filter({ hasText: "Off · reload to restore" }).waitFor();
   assert.equal(await target.evaluate(() => window.cspRan), true, "disabling cannot undo a loaded page");
   await settings.getByRole("button", { name: "Reload to apply" }).click(); await target.waitForLoadState("load");
-  await settings.getByRole("status").filter({ hasText: /^Off$/ }).waitFor(); assert.equal(await target.evaluate(() => window.cspRan), undefined);
+  // Off and applied: the control says nothing and offers no reload (6551dd3 dropped the "Off" text).
+  await settings.waitForFunction(() => document.querySelector('[role="status"]').textContent === "");
+  assert.equal(await settings.getByRole("button", { name: "Reload to apply" }).isHidden(), true); assert.equal(await target.evaluate(() => window.cspRan), undefined);
   await toggle.click(); await settings.getByRole("status").filter({ hasText: "On · reload to apply" }).waitFor();
   await target.goto(origin + "/meta"); assert.equal(await target.evaluate(() => window.cspRan), undefined, "meta policy is intentionally unaffected");
   await target.goto(otherOrigin + "/header"); assert.equal(await target.evaluate(() => window.cspRan), undefined, "cross-origin navigation must not inherit bypass");

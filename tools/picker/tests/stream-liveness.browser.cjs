@@ -2,11 +2,16 @@
 // - think: the subagent reasons (OpenRouter's delta.reasoning / reasoning_details,
 //   the wire format captured from xiaomi/mimo-v2.6-pro) for longer than the stall
 //   budget, then calls a tool, then answers. The stream is alive, so there is no
-//   stall retry, and the reasoning is neither echoed in the next request nor shown.
+//   stall retry; the reasoning blocks return with the next request as the
+//   provider's continuation, and are not shown.
 // - silent: headers, then nothing. The orchestrator must get the stall error itself,
 //   after the retries, not an error thrown by the error handling.
-// - cut: the stream closes without a finish reason. That is a retryable
-//   incomplete-response error and must be reported as one.
+// - cut: text, then the stream closes without a finish reason. That is a retryable
+//   incomplete-response error and must be reported as one. Text was delivered, so
+//   the stream is not retried: a retry would replace the answer.
+// - cutwork: a full step (text and a tool call), then the stream closes without
+//   a finish reason, every time. What the subagent reported and called is in
+//   the envelope the orchestrator gets.
 // - error: the provider reports an error inside the stream, a generic provider error
 //   whose retry decision goes through the media-error check (Rd, Fd).
 // - quiet: only OpenRouter's keep-alive comments (": OPENROUTER PROCESSING") for
@@ -23,7 +28,7 @@ const root = path.resolve(__dirname, '../../..'), temp = fs.mkdtempSync(path.joi
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 // 1.5 s instead of 90 s; the think scenario reasons for three budgets.
 const IDLE_MS = 1500, THINK_MS = 3 * IDLE_MS, THINK_EVERY_MS = 200;
-const SCENARIOS = ['think', 'silent', 'cut', 'error', 'quiet', 'refused', 'gone'];
+const SCENARIOS = ['think', 'silent', 'cut', 'cutwork', 'error', 'quiet', 'refused', 'gone'];
 const sub = Object.fromEntries(SCENARIOS.map(s => [s, { requests: 0, resumes: 0 }])), results = {}, pageErrors = [];
 let echoed = null;
 
@@ -49,6 +54,12 @@ async function subagent(scenario, res, request) {
   // Headers out, then nothing: what the live run saw (NET-RES 200, then silence).
   if (scenario === 'silent') return res.flushHeaders();
   if (scenario === 'cut') return res.end(chunk({ role: 'assistant', content: 'partial' }));
+  if (scenario === 'cutwork') {
+    // The request after the tool call is cut; the first step completes.
+    if (request.messages.some(m => m.role === 'tool')) return res.end(chunk({ role: 'assistant', content: 'cut' }));
+    const call = { index: 0, id: 'call-cutwork', type: 'function', function: { name: 'graph_digest', arguments: '{}' } };
+    return res.end(chunk({ role: 'assistant', content: 'SUB-CUTWORK-FOUND unauthenticated order lookup' }) + chunk({ tool_calls: [call] }) + finish('tool_calls'));
+  }
   // OpenRouter's in-stream error shape (HTTP 200, then an error event).
   if (scenario === 'error') return res.end(chunk({ role: 'assistant', content: '' }) + 'data: ' + JSON.stringify({ error: { message: 'Provider returned error', code: 502 } }) + '\n\n');
   if (request.messages.some(m => m.role === 'tool')) {
@@ -123,14 +134,20 @@ async function main() {
 
     assert.equal(sub.think.requests, 2, 'a subagent that keeps streaming reasoning is alive: its reasoning turn and the turn after its tool call, no stall retry');
     assert.match(results.think, /SUB-THOUGHT-OK/, 'the reasoning subagent answer reaches the orchestrator');
-    assert.equal(echoed, false, 'reasoning kept the stream alive but is not sent back in the history');
+    // The step made a tool call, so its reasoning blocks return with the next
+    // request as the provider's continuation. They are still not shown.
+    assert.equal(echoed, true, 'reasoning returns with the tool call that followed it');
     assert.doesNotMatch(await panel.locator('body').innerText(), /step step/, 'reasoning is not shown in the panel');
-    // Three tries per run (Rj maxAttempts 3), then the runner's one [resume] rerun.
-    for (const scenario of ['silent', 'cut', 'error']) {
+    // Three tries per run, then the runner's one [resume] rerun.
+    for (const scenario of ['silent', 'error']) {
       assert.equal(sub[scenario].requests, 6, scenario + ': retried three times per run, and the run once more with [resume]');
       assert.equal(sub[scenario].resumes, 3, scenario + ': the second run is the [resume] rerun');
-      assert.doesNotMatch(results[scenario], /Class constructor|object Object|is not a function/, scenario + ': the error handling must not throw its own error');
     }
+    // Text was already delivered when the stream was cut. A retry would replace
+    // it with a different answer, so only the runner's one [resume] rerun follows.
+    assert.equal(sub.cut.requests, 2, 'cut: not retried once text was delivered');
+    assert.equal(sub.cut.resumes, 1, 'cut: the second run is the [resume] rerun');
+    for (const scenario of ['silent', 'cut', 'error', 'cutwork']) assert.doesNotMatch(results[scenario], /Class constructor|object Object|is not a function/, scenario + ': the error handling must not throw its own error');
     assert.match(results.silent, /no chunk arrived for 1500ms/, 'the orchestrator gets the stall error itself');
     assert.match(results.cut, /ended without a finish reason/, 'the orchestrator gets the incomplete-response error itself');
     assert.match(results.error, /Provider returned error/, 'the orchestrator gets the provider error itself');
@@ -138,6 +155,15 @@ async function main() {
     assert.match(results.quiet, /SUB-QUIET-OK/, 'the quiet subagent answer reaches the orchestrator');
     const envelope = scenario => JSON.parse(results[scenario].slice(results[scenario].indexOf('{')));
     for (const scenario of ['silent', 'cut', 'error']) assert.equal(envelope(scenario).retryable, true, scenario + ': delegating again can work');
+    // One full step, then the cut after the delivered text, once per run.
+    assert.equal(sub.cutwork.requests, 4, 'cutwork: the step before the cut is redone once per run');
+    assert.equal(sub.cutwork.resumes, 2, 'cutwork: the second run is the [resume] rerun');
+    assert.match(results.cutwork, /ended without a finish reason/, 'cutwork: the orchestrator gets the incomplete-response error itself');
+    assert.equal(envelope('cutwork').retryable, true, 'cutwork: delegating again can work');
+    assert.equal(envelope('cutwork').work.text, 'SUB-CUTWORK-FOUND unauthenticated order lookup', 'cutwork: the text the subagent produced survives the failure');
+    assert.deepEqual(envelope('cutwork').work.calls, ['graph_digest {}'], 'cutwork: so does the call it made');
+    assert.equal('work' in envelope('silent'), false, 'silent: nothing was done, so there is no work to carry');
+    assert.equal('work' in envelope('error'), false, 'error: nothing was done, so there is no work to carry');
     for (const scenario of ['refused', 'gone']) {
       assert.equal(sub[scenario].requests, 1, scenario + ': neither the stream retry nor the [resume] rerun repeats it');
       assert.equal(envelope(scenario).retryable, false, scenario + ': delegating again fails the same way');

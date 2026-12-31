@@ -82,11 +82,36 @@ var KI_USER_FIXES = new Set(['auth', 'quota-exhausted', 'connection-gone', 'no-a
 function kiRetryable(error, cls) {
   return !KI_USER_FIXES.has(cls) && !String(error && error.message || error).includes(KI_REFUSAL_TEXT);
 }
-// What the orchestrator gets back from a subagent that failed.
-function kiSubagentFailure(error, cls) {
+// What a failed subagent did before it failed: the text it produced and one
+// line per call. Tool results are left out; a line is enough to fetch one
+// again. The orchestrator re-reads this result in every later request of its
+// chat, so the work stays about the size of a successful answer, which is one
+// model message.
+var KI_WORK_TEXT = 6000, KI_WORK_CALLS = 40, KI_WORK_CALL = 160;
+function kiSubagentWork(messages) {
+  const said = [], calls = [];
+  for (const message of messages || []) {
+    if (message.role !== 'assistant') continue;
+    const text = message.content.filter(part => part.type === 'text').map(part => part.text).join('').trim();
+    if (text) said.push(text);
+    for (const call of message.toolCalls || []) calls.push(call.name + (call.arguments ? ' ' + call.arguments : ''));
+  }
+  if (!said.length && !calls.length) return undefined;
+  const text = said.join('\n\n');
+  return {
+    text: text.length > KI_WORK_TEXT ? '…' + text.slice(1 - KI_WORK_TEXT) : text,
+    calls: calls.slice(-KI_WORK_CALLS).map(line => line.length > KI_WORK_CALL ? line.slice(0, KI_WORK_CALL - 1) + '…' : line),
+    ...(calls.length > KI_WORK_CALLS ? { callsOmitted: calls.length - KI_WORK_CALLS } : {}),
+  };
+}
+// What the orchestrator gets back from a subagent that failed. messages is
+// the subagent's transcript, when it got that far.
+function kiSubagentFailure(error, cls, messages) {
   const message = error instanceof Error ? error.message : String(error);
-  if (!kiRetryable(error, cls)) return JSON.stringify({ error: 'Subagent failed: ' + message, retryable: false, userAction: true, recovery: 'Delegating again fails the same way. Stop and tell the user what the error says; only they can change the key, credit, model or connection.' });
+  const work = kiSubagentWork(messages);
+  if (!kiRetryable(error, cls)) return JSON.stringify({ error: 'Subagent failed: ' + message, retryable: false, userAction: true, ...(work ? { work } : {}), recovery: 'Delegating again fails the same way. Stop and tell the user what the error says; only they can change the key, credit, model or connection.' + (work ? ' work holds what the subagent reported before the failure; keep it for the report.' : '') });
   // A stream death loses the final summary but not the work.
+  if (work) return JSON.stringify({ error: 'Subagent interrupted: ' + message, retryable: true, work, recovery: 'work holds the text the subagent produced and the calls it made before the interruption. Use what it found and delegate only what is missing. Its graph_write calls persist in the workspace graph too.' });
   return JSON.stringify({ error: 'Subagent interrupted: ' + message, retryable: true, recovery: 'Its graph_write calls persist in the workspace graph. Do not repeat the same enumeration from scratch: delegate a resume brief ("a previous subagent already mapped the surface with graph_write; read graph_digest and graph_find, fill only visible gaps, then produce the final summary"). If the subagent wrote no graph, re-delegate the original task.' });
 }
 
@@ -97,4 +122,4 @@ function kiWrapFetchForRefusals() {
 }
 if (typeof chrome === 'object' && chrome.runtime && chrome.runtime.id) kiWrapFetchForRefusals();
 
-if (typeof module === 'object' && module.exports) module.exports = { kiProviderToolOptions, kiRefusalFetchWrapper, kiWrapFetchForRefusals, kiRefusalError, kiRetryable, kiSubagentFailure, KI_REFUSAL_MARKER, KI_ALIVE_EVENT };
+if (typeof module === 'object' && module.exports) module.exports = { kiProviderToolOptions, kiRefusalFetchWrapper, kiWrapFetchForRefusals, kiRefusalError, kiRetryable, kiSubagentWork, kiSubagentFailure, KI_REFUSAL_MARKER, KI_ALIVE_EVENT };

@@ -89,6 +89,47 @@ test("a failed subagent says whether delegating again can work", () => {
   assert.equal(refused.userAction, true);
 });
 
+test("a failed subagent's envelope carries the text it produced and the calls it made", () => {
+  const said = (text, calls = []) => ({ role: "assistant", content: [{ type: "text", text }], toolCalls: calls });
+  const call = (id, name, args) => ({ type: "function", id, name, arguments: JSON.stringify(args) });
+  const messages = [
+    { role: "user", content: [{ type: "text", text: "SUB-x: map the orders API" }], toolCalls: [] },
+    said("Orders are returned without a session cookie.", [call("c1", "download", { url: "https://api.test/orders/7" })]),
+    { role: "tool", toolCallId: "c1", content: [{ type: "text", text: "{\"user\":42,\"total\":150}" }], isError: false },
+    said("Order 7 belongs to another user: IDOR.", []),
+  ];
+  const parse = (error, cls, work) => JSON.parse(kiSubagentFailure(error, cls, work));
+  const interrupted = parse(Error("ended without a finish reason"), "provider-error", messages);
+  assert.equal(interrupted.retryable, true);
+  assert.equal(interrupted.work.text, "Orders are returned without a session cookie.\n\nOrder 7 belongs to another user: IDOR.");
+  assert.deepEqual(interrupted.work.calls, ['download {"url":"https://api.test/orders/7"}']);
+  assert.doesNotMatch(JSON.stringify(interrupted), /\\"user\\":42/, "tool results are not carried; the calls are enough to fetch them again");
+  assert.match(interrupted.recovery, /work/);
+  // Only the user can fix these, but what the subagent found is still reported.
+  const failed = parse(Error("402 Insufficient credits"), "quota-exhausted", messages);
+  assert.equal(failed.retryable, false);
+  assert.equal(failed.userAction, true);
+  assert.equal(failed.work.text, interrupted.work.text);
+  // Nothing to carry: no work field, and the recovery still points at the graph.
+  for (const work of [undefined, [], [{ role: "user", content: [{ type: "text", text: "SUB-x" }], toolCalls: [] }]]) {
+    const result = parse(Error("x"), "timeout", work);
+    assert.equal("work" in result, false);
+    assert.match(result.recovery, /graph_write calls persist/);
+  }
+});
+
+test("a failed subagent's work stays about the size of a successful answer", () => {
+  const text = "x".repeat(1000);
+  const messages = Array.from({ length: 80 }, (_, i) => ({ role: "assistant", content: [{ type: "text", text }], toolCalls: [{ type: "function", id: "c" + i, name: "download", arguments: JSON.stringify({ url: "https://api.test/" + i + "/" + "p".repeat(300) }) }] }));
+  const work = JSON.parse(kiSubagentFailure(Error("x"), "timeout", messages)).work;
+  assert.ok(work.text.startsWith("…"), "text cut to its end keeps a marker");
+  assert.ok(work.text.length < 6000 + 10, "text is bounded: " + work.text.length);
+  assert.equal(work.calls.length, 40, "the last forty calls");
+  assert.equal(work.callsOmitted, 40, "the envelope says how many earlier calls are not listed");
+  assert.ok(work.calls.every(line => line.length <= 160), "each call is one bounded line");
+  assert.match(work.calls.at(-1), /^download \{"url":"https:\/\/api\.test\/79\/p+…$/);
+});
+
 test("non-chat endpoints are not wrapped at all", async () => {
   const original = { passthrough: true };
   const wrapped = kiRefusalFetchWrapper(async () => original);

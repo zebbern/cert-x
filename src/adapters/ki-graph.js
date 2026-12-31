@@ -53,14 +53,20 @@ function kiGraphNormalizeEdge(edge, known, reset) {
   for (const end of [edge.from, edge.to]) if (!kiGraphId(end) || !known.has(end)) throw kiGraphInputError("Edge endpoint " + JSON.stringify(end) + " does not exist.", reset ? "reset:true starts from an empty graph, so include every endpoint in this call's nodes." : "Create the node first (same graph_write call is fine), or reuse an id from graph_find.");
   return { from: edge.from, to: edge.to, kind: edge.kind, ...(typeof edge.note === "string" && edge.note.trim() ? { note: edge.note.trim().slice(0, 200) } : {}) };
 }
+// A list argument also arrives as its JSON text, or as one item on its own.
+function kiGraphList(value) {
+  if (typeof value === "string") { try { value = JSON.parse(value); } catch { return null; } }
+  return Array.isArray(value) ? value : value && typeof value === "object" ? [value] : null;
+}
 function kiGraphApply(session, args) { return kiGraphSerial(() => kiGraphApplyNow(session, args)); }
 async function kiGraphApplyNow(session, args) {
   if (!args || typeof args !== "object") throw kiGraphInputError("graph_write needs nodes and/or edges.", "Example: {nodes:[{id:'route:api.orders', kind:'route', label:'/api/orders'}], edges:[]}.");
-  for (const field of ["nodes", "edges"]) if (args[field] != null && !Array.isArray(args[field])) throw kiGraphInputError(field + " must be an array.", "Pass " + field + " as a JSON array, not a string or a single object.");
+  const nodes = kiGraphList(args.nodes), edges = kiGraphList(args.edges);
+  for (const [field, list] of [["nodes", nodes], ["edges", edges]]) if (args[field] != null && !list) throw kiGraphInputError(field + " must be an array.", "Pass " + field + " as an array of objects or as their JSON text; one object on its own counts as one item.");
   const record = await kiGraphLoad(), key = await kiGraphKey(session), reset = args.reset === true;
   // reset starts this workspace's graph over, then writes whatever came with it.
   const graph = !reset && record[key] || { version: 1, nodes: {}, edges: [], updatedAt: 0 };
-  const incoming = (args.nodes || []).map(kiGraphNormalizeNode), incomingEdges = args.edges || [];
+  const incoming = (nodes || []).map(kiGraphNormalizeNode), incomingEdges = edges || [];
   if (!incoming.length && !incomingEdges.length && !reset) throw kiGraphInputError("Nothing to write.", "Pass nodes and/or edges, or reset:true to clear this workspace graph.");
   const count = Object.keys(graph.nodes).length, ids = new Set(), generated = [], existing = [];
   for (const node of incoming) {

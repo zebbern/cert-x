@@ -139,8 +139,9 @@ test("bad input fails with the fix in the error and writes nothing", async () =>
   const cases = [
     [null, /needs nodes/, /nodes:\[/],
     [{}, /Nothing to write/, /reset:true/],
-    [{ nodes: '[{"kind":"route","label":"/b"}]' }, /nodes must be an array/, /JSON array/],
-    [{ edges: { from: "r1", to: "r1", kind: "links_to" } }, /edges must be an array/, /JSON array/],
+    [{ nodes: 5 }, /nodes must be an array/, /JSON text/],
+    [{ nodes: "not json" }, /nodes must be an array/, /JSON text/],
+    [{ edges: '"links"' }, /edges must be an array/, /JSON text/],
     [{ nodes: [null] }, /must be an object/, /kind is one of/],
     [{ edges: [null] }, /must be an object/, /kind is one of/],
     [{ nodes: [{ kind: "endpoint", label: "/b" }] }, /Unknown node kind "endpoint"/, /route/],
@@ -164,6 +165,18 @@ test("bad input fails with the fix in the error and writes nothing", async () =>
     assert.match(out.error, error); assert.match(out.recovery, recovery); assert.equal(out.retryable, false);
   }
   assert.deepEqual(f.graph(), before);
+});
+
+test("nodes and edges also arrive as their JSON text or as one item on their own", async () => {
+  const f = fixture();
+  // A model sent nodes this way twice in one live session.
+  const out = await f.write({ nodes: '[{"id":"o1","kind":"origin","label":"https://shop.test"},{"kind":"route","label":"/login"}]' });
+  assert.equal(out.isError, false, out.error);
+  const [route] = out.written.generated;
+  assert.deepEqual(out.counts, { nodes: 2, edges: 0, byKind: { origin: 1, route: 1 } });
+  const edge = await f.write({ edges: { from: "o1", to: route, kind: "serves" } });
+  assert.deepEqual([edge.isError, edge.written, edge.counts.edges], [false, { nodes: 0, edges: 1 }, 1]);
+  assert.deepEqual(hops(await f.find({ id: "o1" })), ["o1>" + route]);
 });
 
 test("the 500-node bound says how much room is left, counts only new nodes, and still takes updates", async () => {

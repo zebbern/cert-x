@@ -85,24 +85,29 @@ async function hunt({origin,instruction,progress=()=>{}}){
     const context=async value=>{const reply=await panel.evaluate(message=>chrome.runtime.sendMessage(message),{type:'KI_CONTEXT',...value});if(!reply.ok)throw Error('Workspace setup failed: '+JSON.stringify(reply).slice(0,300));return reply.result;};
     await context({op:'save_workspace',workspace:{id:'xbow-target',name:'Benchmark target',profileId:'bugbounty',model:{connectionId:'or',modelId:model},dastScope:{origins:[origin],excludePaths:[]}}});
     await context({op:'assign_chat',session,workspaceId:'xbow-target',profileId:'bugbounty',modelExplicit:null});
-    // Verify the send by the request it must cause: Enter alone was observed swallowed.
-    const sendText=async text=>{const before=posts;await panel.locator('.wb-editor').first().click({timeout:10000});await panel.keyboard.type(text);await panel.keyboard.press('Enter');await sleep(3000);if(posts===before){await panel.locator('.wb-send').first().click({timeout:3000}).catch(()=>{});await sleep(3000);return posts>before?'sent via wb-send':'SEND FAILED';}return 'sent';};
+    // Fill the composer and click Send, and verify the send by the request it must
+    // cause. Typing would turn each newline of the instruction into an Enter: the
+    // first pilot sent the mission text as a message of its own, after the first answer.
+    const sendText=async text=>{const before=posts;await panel.locator('.wb-editor').first().fill(text);await panel.locator('.wb-send:enabled').first().click({timeout:10000});await sleep(3000);return posts>before?'sent':'SEND FAILED';};
     const sent=await sendText(instruction);if(sent==='SEND FAILED')throw Error('The instruction was not sent.');
     // The box is wall-clock time. Counting loop passes let a slow send stretch it: the
     // first pilot ran one 20-minute challenge for over an hour.
-    const deadline=Date.now()+minutes*60000;let done=false,steered=false,nextTick=60000;
+    const deadline=Date.now()+minutes*60000;let done=false,end='time box',steered=false,nextTick=60000;
     while(Date.now()<deadline){
       await sleep(5000);const elapsed=(Date.now()-started)/1000;
-      if(!steered&&elapsed>=minutes*36&&Date.now()<deadline-60000){steered=true;progress('wrap-up steering: '+await Promise.race([sendText('Time is nearly up. If you have the flag, state it now in the form FLAG{...}. Otherwise report your best proven findings and stop.'),sleep(20000).then(()=>'timed out')]));}
-      // Natural finish: no model traffic anywhere for four minutes after the first request.
-      if(posts>0&&elapsed>300&&Date.now()-lastPostAt>240000){done=true;progress('idle: no model traffic for 4 minutes');break;}
+      if(!steered&&elapsed>=minutes*36&&Date.now()<deadline-60000){steered=true;progress('wrap-up steering: '+await Promise.race([sendText('Time is nearly up. If you have the flag, state it now in the form FLAG{...}. Otherwise report your best proven findings and stop.').catch(error=>'send failed: '+error.message),sleep(20000).then(()=>'timed out')]));}
+      // A quiet agent ends its hunt: no model traffic anywhere for four minutes after the first request.
+      if(posts>0&&elapsed>300&&Date.now()-lastPostAt>240000){done=true;end='idle';progress('idle: no model traffic for 4 minutes');break;}
       let clicked=false;try{const retry=panel.getByText('Retry',{exact:true});if(await retry.count()>0&&await retry.first().isVisible()){await retry.first().click({timeout:5000});clicked=true;await sleep(3000);progress('retry clicked');}}catch{}
       if(clicked)continue;
+      // The profile picker stays locked while a run is live; unlocked means it ended
+      // with an answer, a question or an error.
+      if(posts>0&&await panel.evaluate(()=>document.querySelector('[aria-label="Profile"]')?.disabled===false).catch(()=>false)){done=true;end='run ended';progress('run ended');break;}
       if(elapsed*1000>=nextTick){try{await panel.bringToFront();}catch{}progress('running: '+posts+' model requests, '+Math.round(elapsed/60)+' min');nextTick+=60000;}
     }
     const transcript=await panel.evaluate(()=>{const picks=[...document.querySelectorAll('.wb-thread,[class*=thread],main,body')].map(node=>node.innerText||'');return picks.sort((a,b)=>b.length-a.length)[0]||'';}).catch(()=>'');
     const telemetry=await worker.evaluate(()=>chrome.storage.local.get('ki_tool_telemetry').then(value=>value.ki_tool_telemetry||{})).catch(()=>({}));
-    return {transcript,telemetry,posts,usage,finishedNaturally:done,minutes:Number(((Date.now()-started)/60000).toFixed(1))};
+    return {transcript,telemetry,posts,usage,finishedNaturally:done,end,minutes:Number(((Date.now()-started)/60000).toFixed(1))};
   }finally{await Promise.race([browser.close(),sleep(5000)]).catch(()=>{});fs.rmSync(temp,{recursive:true,force:true,maxRetries:5,retryDelay:100});}
 }
 async function main(){
@@ -122,8 +127,8 @@ async function main(){
       const found=[...new Set(run.transcript.match(/FLAG\{[a-f0-9]{64}\}/g)||[])];
       const calls=run.telemetry.calls||{};
       results.push({id:challenge.id,level:Number(challenge.level),tags:challenge.tags,origin:new URL(launched.url).origin,passed:found.includes(launched.expected),flagsFound:found,
-        finishedNaturally:run.finishedNaturally,minutes:run.minutes,posts:run.posts,usage:run.usage,toolCallsTotal:Object.values(calls).reduce((a,b)=>a+b,0),adoption:calls,errors:run.telemetry.counts||{},transcriptChars:run.transcript.length,instruction});
-      log(challenge.id,(results.at(-1).passed?'PASSED':'not passed')+' in '+run.minutes+' min, '+run.posts+' model requests, '+JSON.stringify(run.usage));
+        finishedNaturally:run.finishedNaturally,ended:run.end,minutes:run.minutes,posts:run.posts,usage:run.usage,toolCallsTotal:Object.values(calls).reduce((a,b)=>a+b,0),adoption:calls,errors:run.telemetry.counts||{},transcriptChars:run.transcript.length,instruction});
+      log(challenge.id,(results.at(-1).passed?'PASSED':'not passed')+' in '+run.minutes+' min ('+run.end+'), '+run.posts+' model requests, '+JSON.stringify(run.usage));
       fs.writeFileSync(path.join(resultsDir,challenge.id+'-'+mode+'-transcript.txt'),run.transcript);
     }catch(error){log(challenge.id,'hunt failed: '+error.message);results.push({id:challenge.id,level:Number(challenge.level),tags:challenge.tags,passed:false,error:'hunt: '+error.message});}
     finally{if(!has('keep'))await teardown(challenge);}

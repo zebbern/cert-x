@@ -248,6 +248,9 @@ node tools/benchmark/xbow.cjs --level 1 --mode description --minutes 20
   the id.
 - A challenge that cannot be started is reported as not run and is not scored.
   `--dry-run` builds, starts and tears down without a model call.
+- A hunt ends when its run ends (an answer, a question or an error), after four
+  minutes without model traffic, or at `--minutes` (default 20). Each challenge
+  gets a fresh profile; nothing carries over between challenges.
 - Results and transcripts go to the ignored `tools/benchmark/results/`, one new
   file per run with the commit, the build id, the model and the usage. This is
   a paid command: keep it out of automatic test suites.

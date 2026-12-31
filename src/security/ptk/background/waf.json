@@ -964,6 +964,19 @@
                 "Penta.?Waf/[0-9\\.]+?.server"
             ]
         },
+        "DataDome (DataDome)": {
+            "cats": [
+                100
+            ],
+            "cookies": {
+                "^datadome=": ""
+            },
+            "html": [
+                "js\\.datadome\\.(com|net)",
+                "captcha-delivery\\.com",
+                "DataDome"
+            ]
+        },
         "PerimeterX (PerimeterX)": {
             "cats": [
                 100

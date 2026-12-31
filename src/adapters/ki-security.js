@@ -442,6 +442,7 @@ function kiSecurityAgentResult(op, args, result) {
       // Said while it can still change the next call: the scan holds its state-changing probes behind the read probes.
       detail:'summary', detailHint:(['starting','running','stopping'].includes(result.state) && result.coverage?.dast?.writeProbesQueued > 0
         ? result.coverage.dast.writeProbesQueued + ' state-changing probes are waiting behind the read probes, so the scan does not fuzz the scanned account while you use it. Let them finish with waitForIdle once manual work on that account is done, or start a scan with its own accountId. ' : '')
+        + (result.coverage?.dast?.botDefenseBlocks > 0 ? result.coverage.dast.botDefenseBlocks + ' probes were answered by ' + (result.coverage.dast.botDefenses?.join(', ') || 'a bot defense') + ', not by the application, so their misses prove nothing. Engines cannot pass a bot defense; the signed-in tab can, so test from the page or with security_replay_request withSession:true. ' : '')
         + 'Tasks entered are not HTTP requests. Use requestBudget.exhausted for budget claims; detail:"full" returns native engine diagnostics.' };
   }
   if (op === 'findings') {

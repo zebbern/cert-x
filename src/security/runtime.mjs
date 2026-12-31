@@ -7,6 +7,7 @@ import { createIastDocuments } from './engine/iast-documents.mjs';
 import { createCookiePolicies } from './engine/cookies.mjs';
 import { OPERATION_SCHEMAS } from './engine/operation-arguments.mjs';
 import { precondition } from './engine/precondition.mjs';
+import { responseVerdict } from './engine/response-verdict.mjs';
 import { readProgressResponse } from './engine/progress.mjs';
 import { parseSpec, specSummary, describeOperations, createApiOperations } from './engine/openapi.mjs';
 import { createCandidateWorkflows } from './engine/candidates.mjs';
@@ -394,7 +395,8 @@ export function createSecurityRuntime({resources}={}) {
     if(account)schema.opts.credentials='omit';
     const dispatch=()=>request.sendRequest(schema);
     const result=context.withRequest?await context.withRequest(schema.request,dispatch):await dispatch();
-    return sessionCookies?hideSessionCookies(result,sessionCookies):result;
+    // Said with the response, since it decides whether a miss means anything.
+    return {...(sessionCookies?hideSessionCookies(result,sessionCookies):result),verdict:responseVerdict(result?.response||{})};
   }
   const apiOperations=createApiOperations({replay});
   const supplementalBackends=createSupplementalBackends();

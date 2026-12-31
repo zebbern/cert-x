@@ -1,4 +1,5 @@
 import { securityBrowser as browser, securityChrome as chrome } from "../../../engine/platform.mjs";
+import { responseVerdict } from "../../../engine/response-verdict.mjs";
 // dastEngine.js
 import {
     ptk_module,
@@ -307,6 +308,8 @@ export class dastEngine {
         const requestedStrategy = settings.scanStrategy || settings.dastScanStrategy || DEFAULT_SCAN_STRATEGY
         this.strategyConfig = this._resolveStrategyConfig(requestedStrategy)
         this.scanStats = this._createStrategyStats(this.strategyConfig.strategy)
+        this._botDefenseBlocks = 0
+        this._botDefenses = new Set()
         this._strategyFindingKeys = new Set()
         const initialScanControls = this.settings?.scanControls || (
             this.settings?.safetyProfile
@@ -3584,6 +3587,14 @@ export class dastEngine {
             attackMeta.actionToken = actionToken
         }
         record.attacks.push(attackMeta)
+        // A bot defense answering the probe is a gap in coverage, not a negative result.
+        const verdict = responseVerdict(responseSource || {})
+        if (verdict.status === 'challenge') {
+            this._botDefenseBlocks = (this._botDefenseBlocks || 0) + 1
+            attackMeta.verdict = 'challenge'
+            if (!this._botDefenses) this._botDefenses = new Set()
+            this._botDefenses.add(verdict.waf || 'unknown')
+        }
         if (attackResult && typeof attackResult === 'object') {
             attackResult.__requestRecordEntry = attackMeta
         }
@@ -4793,6 +4804,8 @@ export class dastEngine {
             activeTasks,
             taskQueue,
             writeTaskQueue: this._writeTaskQueue(),
+            botDefenseBlocks: Number(this._botDefenseBlocks || 0),
+            botDefenses: Array.from(this._botDefenses || []),
             requestQueue,
             pendingPlans,
             planning,
@@ -5849,7 +5862,9 @@ export class dastEngine {
     _initializeStrategyState(strategyConfig = this.strategyConfig) {
         const cfg = strategyConfig && strategyConfig.strategy ? Object.assign({}, strategyConfig) : this._resolveStrategyConfig(strategyConfig)
         this.strategyConfig = cfg
-        this.scanStats = this._createStrategyStats(cfg.strategy)
+            this.scanStats = this._createStrategyStats(cfg.strategy)
+            this._botDefenseBlocks = 0
+            this._botDefenses = new Set()
         this._strategyFindingKeys = new Set()
         if (this.scanResult) {
             this._syncScanSettings({ scanStrategy: cfg.strategy })

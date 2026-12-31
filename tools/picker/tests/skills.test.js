@@ -9,19 +9,28 @@ function registry(saved = []) {
   return context.createSkillRegistry(saved);
 }
 
-test("finding-review is one listing line, and its method names only tools that exist", () => {
-  const skills = registry(), listing = skills.getModelSkillListing();
-  assert.ok(listing.includes("- finding-review: Chain findings, state counterevidence and calibrate severity.\n  When to use: Before an evidence package or a final report, or when findings could combine."));
-  assert.ok(!listing.includes("attackPaths"), "the method stays out of the listing");
-  const body = skills.renderSkillPrompt(skills.getSkill("finding-review"), "");
-  assert.match(body, /impact of its final state, never the sum of its links/);
-  assert.match(body, /"None" is not counterevidence/);
-  assert.match(body, /trust the anchors and say why/);
+test("three methodology skills are one listing line each, timed to their own moment, and name only tools that exist", () => {
+  const skills = registry(), listing = skills.getModelSkillListing(), lines = listing.split("\n");
+  const expected = [
+    ["attack-chaining", "Chain minor findings into one demonstrated exploit path.", "Mid-hunt, when two findings could combine or graph_digest lists attackPaths."],
+    ["counterevidence", "The strongest case against a finding, and its confidence.", "Before security_evidence_package or a report."],
+    ["severity-calibration", "Rate a finding or a chain against severity anchors.", "When choosing a severity for a finding or a report."],
+  ];
+  for (const [name, description, when] of expected) {
+    const at = lines.findIndex(text => text === "- " + name + ": " + description);
+    assert.ok(at >= 0, name + " is listed once, as its own line");
+    assert.equal(lines[at + 1], "  When to use: " + when, name + " says when it loads");
+  }
+  assert.ok(!/impact of its final state|is not counterevidence|trust the anchors/.test(listing), "the methods stay out of the listing");
+  const body = name => skills.renderSkillPrompt(skills.getSkill(name), "");
+  assert.match(body("attack-chaining"), /impact of its final state, never the sum of its links/);
+  assert.match(body("counterevidence"), /"None" is not counterevidence/);
+  assert.match(body("severity-calibration"), /trust the anchors and say why/);
   const graph = read("src/adapters/ki-graph.js"), security = read("src/adapters/ki-security.js");
   for (const name of ["graph_digest", "graph_write"]) {
-    assert.ok(body.includes(name) && graph.includes('name: "' + name + '"'), name);
+    assert.ok(body("attack-chaining").includes(name) && graph.includes('name: "' + name + '"'), name);
   }
-  for (const name of ["security_evidence_package", "security_replay_request"]) {
-    assert.ok(body.includes(name) && security.includes("name: '" + name + "'"), name);
+  for (const [skill, tool] of [["attack-chaining", "security_replay_request"], ["counterevidence", "security_evidence_package"]]) {
+    assert.ok(body(skill).includes(tool) && security.includes("name: '" + tool + "'"), tool);
   }
 });

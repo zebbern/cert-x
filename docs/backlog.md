@@ -29,16 +29,12 @@
    after the click and kept painting, while the test's 30-second wait ended
    after 62 to 282 seconds of page time. The test process is being starved,
    not the page. Run browser checks one at a time.
-7. **Browser checks outside `npm test`.** The `*.browser.cjs` files run only
-   by hand, and `stream-liveness.browser.cjs` stayed red on `main` from
-   6551dd3 to 2026-12-31. Give them a place in CI (the Windows runner has
-   Chromium; some need a `KI_TEST_HOOKS=1` build) or a scheduled run.
-8. **Evidence packages for findings proven by hand.** `security_evidence_package`
+7. **Evidence packages for findings proven by hand.** `security_evidence_package`
    builds a package per scanner candidate. In the 2026-12-31 BugStore run
    (25.5 min, 12 finding groups) every finding was proven with the agent's own
    requests, so none had a candidate and the run ended without packages. Decide
    whether captured or replayed evidence should package a hand-proven finding.
-9. **Native host update while the host runs.** `stage-install.ps1` moves the
+8. **Native host update while the host runs.** `stage-install.ps1` moves the
    installed directory aside to publish the new tree, and Windows refuses to
    move the working directory of a running process: with Chrome open the
    update fails on `Move-Item` and rolls back cleanly (2026-12-31). The

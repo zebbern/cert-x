@@ -7,7 +7,7 @@
   "scripts": {
     "build": "node tools/picker/distribution.cjs",
     "package": "node tools/picker/distribution.cjs --zip",
-    "test": "node --test tools/host/tests/*.test.js tools/host/tests/*.test.cjs tools/picker/tests/*.test.js src/providers/*.test.js tools/ptk/*.test.cjs tools/ptk/*.test.mjs tools/security/tests/*.test.mjs",
+    "test": "node --test tools/host/tests/*.test.js tools/host/tests/*.test.cjs tools/picker/tests/*.test.js tools/benchmark/*.test.cjs src/providers/*.test.js tools/ptk/*.test.cjs tools/ptk/*.test.mjs tools/security/tests/*.test.mjs",
     "test:build": "node --test tools/picker/tests/dependencies.test.js tools/picker/tests/naming.test.js tools/picker/tests/build-inventory.test.js tools/picker/tests/distribution.test.js tools/picker/tests/source-build.test.js tools/picker/tests/language.test.js tools/picker/tests/model-settings.test.js tools/picker/tests/model-reasoning.test.js tools/picker/tests/model-capabilities.test.js tools/picker/tests/model-discovery.test.js tools/picker/tests/chat-bindings.test.js tools/picker/tests/chat-compaction.test.js tools/picker/tests/chat-journal.test.js tools/picker/tests/provider-stream.test.js tools/picker/tests/panel-preferences.test.js && node tools/security/tests/clean-build.cjs",
     "test:dist": "node tools/picker/tests/distribution-suite.cjs",
     "test:zip": "node tools/picker/tests/distribution-suite.cjs --zip"

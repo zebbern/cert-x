@@ -60,7 +60,7 @@ let posts=0,lastPostAt=Date.now();
  panel=await browser.newPage();
  await panel.goto(base+'/pages/sidepanel.html?tabId='+tabId);
  await panel.waitForFunction(()=>document.querySelector('[aria-label="Profile"]')?.disabled===false);
- await panel.getByLabel('Profile',{exact:true}).selectOption('bugbounty');
+ await panel.getByLabel('Profile',{exact:true}).click();await panel.getByRole('menuitemradio',{name:'Bug bounty',exact:true}).click();
  for(let i=0;i<20;i++){const chats=await worker.evaluate(()=>chrome.storage.local.get('ki_contexts').then(value=>value.ki_contexts?.chats||{}));const hit=Object.entries(chats).find(([,chat])=>chat.profileId==='bugbounty');if(hit){session=hit[0];break;}await sleep(500);}
  assert.ok(session,'bugbounty chat found');
  const ctx=async value=>{const reply=await panel.evaluate(message=>chrome.runtime.sendMessage(message),{type:'KI_CONTEXT',...value});assert.equal(reply.ok,true,JSON.stringify(reply));return reply.result;};

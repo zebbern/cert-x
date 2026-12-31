@@ -33,10 +33,11 @@ function kiCmdGroup(e){return e?e.ki?"add":e.kind==="action"?"action":"skill":nu
 function kiCmdHead(e,prev,P,lang){let g=kiCmdGroup(e);if(g===kiCmdGroup(prev))return null;return(0,A.jsx)("div",{className:g==="action"?"wb-command-label wb-command-label-actions":"wb-command-label",children:g==="add"?(kiAddCopy[lang]||kiAddCopy.en).add:P(g==="action"?"command.actions":"command.skills")})}
 function kiSvg(d,size,extra){return(0,A.jsx)("svg",{width:size,height:size,viewBox:"0 0 14 14",fill:"none","aria-hidden":!0,className:extra,children:(0,A.jsx)("path",{d,stroke:"currentColor",strokeWidth:1.75,strokeLinecap:"round",strokeLinejoin:"round"})})}
 var kiRecCheck=null;
+function kiGlass(){return(0,A.jsxs)("svg",{width:12,height:12,viewBox:"0 0 14 14",fill:"none","aria-hidden":!0,className:"ki-mm-glass",children:[(0,A.jsx)("circle",{cx:6.2,cy:6.2,r:4.2,stroke:"currentColor",strokeWidth:1.4}),(0,A.jsx)("path",{d:"M9.4 9.4 12.5 12.5",stroke:"currentColor",strokeWidth:1.4,strokeLinecap:"round"})]})}
 function kiVendorIcon(v){return kiVendorIcons[String(v||"").toLowerCase().replace(/[^a-z0-9]+/g,"")]||null}
 function KiGlyph({vendor,size}){let ic=kiVendorIcon(vendor),[bad,setBad]=(0,_.useState)(!1);if(ic&&!bad){let url=chrome.runtime.getURL("icon/vendors/"+ic.f);return(0,A.jsx)("span",{className:"ki-glyph ki-glyph-logo","aria-hidden":!0,style:{width:size,height:size},children:ic.mono?(0,A.jsx)("span",{className:"ki-logo-mask",style:{WebkitMaskImage:`url("${url}")`,maskImage:`url("${url}")`}}):(0,A.jsx)("img",{className:ic.img?"ki-logo-img is-avatar":"ki-logo-img",src:url,alt:"",draggable:!1,onError:()=>setBad(!0)})})}return(0,A.jsx)("span",{className:"ki-glyph","aria-hidden":!0,style:{"--ki-tint":kiTint(vendor||""),width:size,height:size,fontSize:Math.round(size*.62)},children:(vendor||"?").charAt(0).toUpperCase()})}
 function KiEffortBars({level}){return(0,A.jsx)("svg",{width:12,height:12,viewBox:"0 0 14 14",fill:"none","aria-hidden":!0,children:[[1.5,8,4.5],[5.75,5,7.5],[10,2,10.5]].map(([x,y,h],i)=>(0,A.jsx)("rect",{x,y,width:2.5,height:h,rx:1,fill:"currentColor",opacity:i<level?1:.3},i))})}
-function kiUseMenuPosition(ref) {
+function kiUseMenuPosition(ref, direction = "up", align = "right") {
   React.useLayoutEffect(() => {
     const menu = ref.current;
     if (!menu) return;
@@ -48,9 +49,12 @@ function kiUseMenuPosition(ref) {
       const anchor = menu.parentElement.getBoundingClientRect();
       const scale = menu.offsetWidth / width;
       const gutter = 8;
-      const right = Math.max(width + gutter, Math.min(anchor.right, innerWidth - gutter));
-      menu.style.right = (anchor.right - right) * scale + "px";
-      menu.style.setProperty("--ki-menu-room", Math.floor((anchor.top - gutter) * scale - gutter) + "px");
+      if (align === "left") {
+        menu.style.right = "auto";
+        menu.style.left = (Math.max(gutter, Math.min(anchor.left, innerWidth - gutter - width)) - anchor.left) * scale + "px";
+      } else menu.style.right = (anchor.right - Math.max(width + gutter, Math.min(anchor.right, innerWidth - gutter))) * scale + "px";
+      const room = direction === "down" ? innerHeight - anchor.bottom : anchor.top;
+      menu.style.setProperty("--ki-menu-room", Math.floor((room - gutter) * scale - gutter) + "px");
     }
     fit();
     window.addEventListener("resize", fit);
@@ -270,13 +274,89 @@ function KiModelMenu({ models, connections, selected, onSelect, onClose, titleOf
             "aria-label": L.search, "aria-controls": id, "aria-activedescendant": active && optionId(active), spellCheck: false,
             autoComplete: "off", onChange: event => changeSearch(event.target.value), onKeyDown: onKey }),
           q ? (0, A.jsx)("button", { type: "button", className: "ki-mm-back", "aria-label": zh ? "清除搜索" : "Clear search",
-            onClick: () => changeSearch(""), children: kiSvg("M3 3l8 8M11 3l-8 8", 12) }) :
-            (0, A.jsxs)("svg",{width:12,height:12,viewBox:"0 0 14 14",fill:"none","aria-hidden":!0,className:"ki-mm-glass",children:[(0,A.jsx)("circle",{cx:6.2,cy:6.2,r:4.2,stroke:"currentColor",strokeWidth:1.4}),(0,A.jsx)("path",{d:"M9.4 9.4 12.5 12.5",stroke:"currentColor",strokeWidth:1.4,strokeLinecap:"round"})]}),
+            onClick: () => changeSearch(""), children: kiSvg("M3 3l8 8M11 3l-8 8", 12) }) : kiGlass(),
         ] }),
         (0, A.jsx)("span", { className: lost ? "ki-mm-empty" : "ki-sr-only", role: "status",
           children: lost ? (zh ? "选项已更改，请重新选择。" : "Options changed. Choose a model.") : status }),
         (0, A.jsx)("div", { ref: list, id, role: "menu", "aria-label": vendor || L.search, className: "ki-mm-list", children }),
         !count && (0, A.jsx)("div", { className: "ki-mm-empty", children: L.none(q.trim()) }),
+        footer && (0, A.jsx)("div", { className: "ki-mm-foot", role: "menu", children: footer }),
+      ] }),
+    ] });
+}
+
+// A single-choice list in the model menu's shell: search, rows with a check
+// mark and an optional footer. The anchor's first child is the trigger. The
+// menu opens up or down and pins to the trigger's right edge, or its left.
+function KiChoiceMenu({ options, value, onSelect, onClose, noun, lang, footer, direction = "up", align = "right" }) {
+  const zh = lang === "zh-CN", search = (zh ? "搜索" : "Search ") + noun + "…";
+  const [q, setQ] = (0, _.useState)(""), [hi, setHi] = (0, _.useState)(value);
+  const input = (0, _.useRef)(null), list = (0, _.useRef)(null), box = (0, _.useRef)(null);
+  const id = (0, _.useId)();
+  kiUseMenuPosition(box, direction, align);
+  const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const rows = words.length ? options.filter(row => {
+    const text = [row.name, row.sub].filter(Boolean).join(" ").toLowerCase();
+    return words.every(word => text.includes(word));
+  }) : options;
+  // A search or a removed choice leaves the highlight off the list. Fall back
+  // to the first row so Enter and the arrows always have a target.
+  const at = Math.max(0, rows.findIndex(row => row.key === hi)), active = rows[at];
+  const optionId = row => id + "-" + encodeURIComponent(row.key);
+  const name = row => [row.name, row.sub].filter(Boolean).join(", ");
+  const status = active && [name(active), zh ? "第 " + (at + 1) + " 项，共 " + rows.length + " 项" : (at + 1) + " of " + rows.length,
+    active.key === value ? (zh ? "已选中" : "selected") : (zh ? "已聚焦" : "focused")].join(", ");
+  function changeSearch(text) {
+    setQ(text);
+    if (!text.trim()) input.current?.focus();
+  }
+  function pick(key) {
+    box.current?.parentElement.firstElementChild?.focus();
+    onClose();
+    if (key !== value) onSelect(key);
+  }
+  function onKey(event) {
+    if (event.nativeEvent?.isComposing) return;
+    const k = event.key;
+    if (k === "ArrowDown" || k === "ArrowUp") {
+      event.preventDefault();
+      if (rows.length) setHi(rows[k === "ArrowDown" ? (at + 1) % rows.length : (at <= 0 ? rows.length : at) - 1].key);
+    } else if (k === "Enter") {
+      event.preventDefault();
+      if (active) pick(active.key);
+    } else if (k === "Escape" && q) {
+      event.preventDefault(); event.stopPropagation();
+      changeSearch("");
+    }
+  }
+  (0, _.useEffect)(() => { input.current?.focus(); }, []);
+  (0, _.useEffect)(() => { list.current?.querySelector(".is-hi")?.scrollIntoView({ block: "nearest" }); }, [at, q]);
+  return (0, A.jsxs)("div", { ref: box, className: direction === "down" ? "ki-mm is-down" : "ki-mm",
+    // Escape reaches the menu's owner, which closes it. Leave focus on the trigger.
+    onKeyDown: event => { if (event.key === "Escape" && !event.defaultPrevented) box.current?.parentElement.firstElementChild?.focus(); },
+    children: [
+      (0, A.jsxs)("div", { className: "ki-pop ki-mm-menu", children: [
+        (0, A.jsxs)("div", { className: "ki-mm-head", children: [
+          (0, A.jsx)("input", { ref: input, role: "searchbox", className: "ki-mm-search", value: q, placeholder: search,
+            "aria-label": search, "aria-controls": id, "aria-activedescendant": active ? optionId(active) : undefined, spellCheck: false,
+            autoComplete: "off", onChange: event => changeSearch(event.target.value), onKeyDown: onKey }),
+          q ? (0, A.jsx)("button", { type: "button", className: "ki-mm-back", "aria-label": zh ? "清除搜索" : "Clear search",
+            onClick: () => changeSearch(""), children: kiSvg("M3 3l8 8M11 3l-8 8", 12) }) : kiGlass(),
+        ] }),
+        (0, A.jsx)("span", { className: "ki-sr-only", role: "status", children: status }),
+        (0, A.jsx)("div", { ref: list, id, role: "menu", "aria-label": search, className: "ki-mm-list", children: rows.map((row, index) => (0, A.jsxs)("button", {
+          type: "button", id: optionId(row), role: "menuitemradio", "aria-checked": row.key === value,
+          "aria-setsize": rows.length, "aria-posinset": index + 1, title: name(row),
+          className: "ki-mm-row" + (index === at ? " is-hi" : ""), onClick: () => pick(row.key),
+          children: [
+            (0, A.jsxs)("span", { className: "ki-mm-copy", children: [
+              (0, A.jsx)("span", { className: "ki-mm-name", children: row.name }),
+              row.sub && (0, A.jsx)("span", { className: "ki-mm-sub", children: row.sub }),
+            ] }),
+            row.key === value && kiSvg("M2.5 7.5 5.5 10.5 11.5 3.5", 12, "ki-mm-check"),
+          ],
+        }, row.key)) }),
+        !rows.length && (0, A.jsx)("div", { className: "ki-mm-empty", children: zh ? "没有匹配“" + q.trim() + "”的" + noun : "No " + noun + " match “" + q.trim() + "”" }),
         footer && (0, A.jsx)("div", { className: "ki-mm-foot", role: "menu", children: footer }),
       ] }),
     ] });

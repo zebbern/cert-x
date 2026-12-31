@@ -44,7 +44,7 @@ async function withPanel(source, use) {
     const connections = source ? [{id:"fixture",label:"HIDDEN_PROVIDER",presetId:"local",apiKey:"",host:"http://127.0.0.1:"+server.address().port+"/v1"}] : [];
     await worker.evaluate(data=>chrome.storage.local.set(data),{...display,sidepanel_connections:connections});
     await page.goto(base+"/pages/sidepanel.html");
-    await page.locator(".ki-profile-control select:enabled").waitFor();
+    await page.locator(".ki-profile-control > button:enabled").waitFor();
     async function openArchive() {
       await page.getByRole("button",{name:/history/i}).click();
       const archive = page.locator(".ki-archive");
@@ -61,7 +61,7 @@ async function exportChat(page,openArchive) {
     await editor.fill(text);
     await page.locator(".wb-send:enabled").click();
     await page.getByText(expected,{exact:false}).last().waitFor();
-    await page.locator(".ki-profile-control select:enabled").waitFor();
+    await page.locator(".ki-profile-control > button:enabled").waitFor();
   }
   await page.locator(".wb-file-input").setInputFiles([{name:"private-example.txt",mimeType:"text/plain",buffer:Buffer.from("ATTACHMENT_BYTES_MARKER")}]);
   await page.locator(".wb-file-card:not(.is-parsing)").waitFor();

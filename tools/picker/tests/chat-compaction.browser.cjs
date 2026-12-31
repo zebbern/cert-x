@@ -11,7 +11,7 @@ async function send(page, text) {
   await page.locator(".wb-editor").first().fill(text);
   await page.locator(".wb-send:enabled").click();
 }
-const idle = page => page.locator(".ki-profile-control select:enabled").waitFor();
+const idle = page => page.locator(".ki-profile-control > button:enabled").waitFor();
 
 function charged(content, cost) {
   return () => ({role:"assistant", content, usage:{prompt_tokens:250,completion_tokens:40,cost}});

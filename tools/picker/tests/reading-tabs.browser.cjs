@@ -26,7 +26,7 @@ async function check(ctx){
     return articles.find(t=>t.url.endsWith("/june")).id;
   },origin);
   await page.bringToFront();await page.goto(base+"/pages/sidepanel.html?tabId="+home);
-  await page.locator(".ki-profile-control select:enabled").waitFor();
+  await page.locator(".ki-profile-control > button:enabled").waitFor();
   await page.mouse.move(3,300);
   const edit=page.locator(".wb-editor").first(), options=page.locator(".wb-tab-mention-item");
   const selected=page.locator(".wb-tab-mention-item.is-highlighted");

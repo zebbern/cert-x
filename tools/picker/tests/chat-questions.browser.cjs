@@ -93,7 +93,7 @@ async function run(ctx) {
     assert.match(await choice.innerText(),/Your answer · Tulip/);
     await send(3);
     await page.locator(".wb-stop-button").click();
-    await page.locator(".ki-profile-control select:enabled").waitFor();
+    await page.locator(".ki-profile-control > button:enabled").waitFor();
     await page.locator(".ki-question").waitFor({state:"detached"});
     assert.equal(round,7);
     assert.deepEqual(errors,[]);

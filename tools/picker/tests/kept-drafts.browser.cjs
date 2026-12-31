@@ -21,7 +21,7 @@ fixture.withProfile(async open => {
     await editor(page).fill("Book club");
     await editor(page).press("Enter");
     await page.getByText("Meeting confirmed",{exact:true}).waitFor();
-    await page.locator(".ki-profile-control select:enabled").waitFor();
+    await page.locator(".ki-profile-control > button:enabled").waitFor();
     await editor(page).fill(draft);
     await page.locator(".wb-file-input").setInputFiles([{name:"minutes.txt",mimeType:"text/plain",buffer:Buffer.from("Not part of the kept text")}]);
     await page.locator(".wb-file-card:not(.is-parsing)").waitFor();

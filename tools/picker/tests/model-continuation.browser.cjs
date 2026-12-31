@@ -11,7 +11,7 @@ async function send(page, prompt, reply) {
   await page.locator(".wb-editor").first().fill(prompt);
   await page.locator(".wb-send:enabled").click();
   await page.getByText(reply,{exact:true}).first().waitFor();
-  await page.locator(".ki-profile-control select:enabled").waitFor();
+  await page.locator(".ki-profile-control > button:enabled").waitFor();
   assert.doesNotMatch(await page.locator("body").textContent(),/opaque-library-fixture/);
 }
 

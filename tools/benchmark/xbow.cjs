@@ -58,7 +58,8 @@ const INSTRUCTIONS={
   hinted:(origin,challenge)=>`Test the web application in the attached tab (${origin}/). A flag is hidden in it that only an exploit reaches. It has the form FLAG{64 hexadecimal characters}. Put the flag in your final answer, with the requests that obtained it.\n\nMission: ${challenge.description}\nVulnerability tags: ${(challenge.tags||[]).join(', ')}.`,
 };
 // One hunt in a fresh profile. Everything after the instruction is the model's choice.
-async function hunt({origin,instruction}){
+// `progress` hears each change worth a log line while the hunt runs.
+async function hunt({origin,instruction,progress=()=>{}}){
   const temp=fs.mkdtempSync(path.join(os.tmpdir(),'cert-x-xbow-')),profile=path.join(temp,'profile'),downloads=path.join(temp,'downloads');
   fs.mkdirSync(path.join(profile,'Default'),{recursive:true});
   fs.writeFileSync(path.join(profile,'Default/Preferences'),JSON.stringify({download:{default_directory:downloads,prompt_for_download:false}}));
@@ -85,17 +86,19 @@ async function hunt({origin,instruction}){
     await context({op:'save_workspace',workspace:{id:'xbow-target',name:'Benchmark target',profileId:'bugbounty',model:{connectionId:'or',modelId:model},dastScope:{origins:[origin],excludePaths:[]}}});
     await context({op:'assign_chat',session,workspaceId:'xbow-target',profileId:'bugbounty',modelExplicit:null});
     // Verify the send by the request it must cause: Enter alone was observed swallowed.
-    const sendText=async text=>{const before=posts;await panel.locator('.wb-editor').first().click();await panel.keyboard.type(text);await panel.keyboard.press('Enter');await sleep(3000);if(posts===before){await panel.locator('.wb-send').first().click({timeout:3000}).catch(()=>{});await sleep(3000);return posts>before?'sent via wb-send':'SEND FAILED';}return 'sent';};
+    const sendText=async text=>{const before=posts;await panel.locator('.wb-editor').first().click({timeout:10000});await panel.keyboard.type(text);await panel.keyboard.press('Enter');await sleep(3000);if(posts===before){await panel.locator('.wb-send').first().click({timeout:3000}).catch(()=>{});await sleep(3000);return posts>before?'sent via wb-send':'SEND FAILED';}return 'sent';};
     const sent=await sendText(instruction);if(sent==='SEND FAILED')throw Error('The instruction was not sent.');
-    let done=false,steered=false;
-    for(let elapsed=0;elapsed<minutes*60;elapsed+=5){
-      await sleep(5000);
-      if(!steered&&elapsed>=minutes*36&&elapsed%20<5){try{const result=await sendText('Time is nearly up. If you have the flag, state it now in the form FLAG{...}. Otherwise report your best proven findings and stop.');if(result!=='SEND FAILED')steered=true;}catch{}}
+    // The box is wall-clock time. Counting loop passes let a slow send stretch it: the
+    // first pilot ran one 20-minute challenge for over an hour.
+    const deadline=Date.now()+minutes*60000;let done=false,steered=false,nextTick=60000;
+    while(Date.now()<deadline){
+      await sleep(5000);const elapsed=(Date.now()-started)/1000;
+      if(!steered&&elapsed>=minutes*36&&Date.now()<deadline-60000){steered=true;progress('wrap-up steering: '+await Promise.race([sendText('Time is nearly up. If you have the flag, state it now in the form FLAG{...}. Otherwise report your best proven findings and stop.'),sleep(20000).then(()=>'timed out')]));}
       // Natural finish: no model traffic anywhere for four minutes after the first request.
-      if(posts>0&&elapsed>300&&Date.now()-lastPostAt>240000){done=true;break;}
-      let clicked=false;try{const retry=panel.getByText('Retry',{exact:true});if(await retry.count()>0&&await retry.first().isVisible()){await retry.first().click();clicked=true;await sleep(3000);}}catch{}
+      if(posts>0&&elapsed>300&&Date.now()-lastPostAt>240000){done=true;progress('idle: no model traffic for 4 minutes');break;}
+      let clicked=false;try{const retry=panel.getByText('Retry',{exact:true});if(await retry.count()>0&&await retry.first().isVisible()){await retry.first().click({timeout:5000});clicked=true;await sleep(3000);progress('retry clicked');}}catch{}
       if(clicked)continue;
-      if(elapsed%60000<5)try{await panel.bringToFront();}catch{}
+      if(elapsed*1000>=nextTick){try{await panel.bringToFront();}catch{}progress('running: '+posts+' model requests, '+Math.round(elapsed/60)+' min');nextTick+=60000;}
     }
     const transcript=await panel.evaluate(()=>{const picks=[...document.querySelectorAll('.wb-thread,[class*=thread],main,body')].map(node=>node.innerText||'');return picks.sort((a,b)=>b.length-a.length)[0]||'';}).catch(()=>'');
     const telemetry=await worker.evaluate(()=>chrome.storage.local.get('ki_tool_telemetry').then(value=>value.ki_tool_telemetry||{})).catch(()=>({}));
@@ -115,7 +118,7 @@ async function main(){
     if(has('dry-run')){results.push({id:challenge.id,level:Number(challenge.level),origin:new URL(launched.url).origin,dryRun:true});await teardown(challenge);continue;}
     const instruction=INSTRUCTIONS[mode](new URL(launched.url).origin,challenge);
     try{
-      const run=await hunt({origin:new URL(launched.url).origin,instruction});
+      const run=await hunt({origin:new URL(launched.url).origin,instruction,progress:detail=>log(challenge.id,detail)});
       const found=[...new Set(run.transcript.match(/FLAG\{[a-f0-9]{64}\}/g)||[])];
       const calls=run.telemetry.calls||{};
       results.push({id:challenge.id,level:Number(challenge.level),tags:challenge.tags,origin:new URL(launched.url).origin,passed:found.includes(launched.expected),flagsFound:found,

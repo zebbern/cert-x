@@ -7,6 +7,7 @@ import {sensitiveArtifactStorage} from '../ptk/background/sensitiveArtifactStore
 import '../compat/dast-inputs.js';
 import {prepareCandidateJob} from './candidate-inputs.mjs';
 import {buildFindingPackage,findingPackageSummary} from './finding-package.mjs';
+import {precondition} from './precondition.mjs';
 const copy=value=>value==null?value:JSON.parse(JSON.stringify(value));
 function describeReason(value){
  if(value==null)return '';
@@ -31,15 +32,15 @@ export function createCandidateWorkflows({privateStore=sensitiveArtifactStorage,
       if(state.owner!==context.owner||state.runId!==context.sourceRun.runId)throw Error('Investigation ownership mismatch.');
       if(args.snapshotId&&args.snapshotId!==state.snapshotId)throw Error('Candidate snapshot changed; list the current candidates before continuing.');
       if(args.action==='recompute'&&snapshot){if(state.scan?.scanId!==snapshot.scanId)throw Error('Cannot replace a snapshot with another scan.');state.scan=copy(snapshot);state.snapshotId=crypto.randomUUID();}
-      if(!state.scan?.scanId)throw Error('The selected run has no retained native scan snapshot.');
+      if(!state.scan?.scanId)throw precondition('The selected run has no retained native scan snapshot.',{runId:context.sourceRun.runId,engines:copy(context.sourceRun.engines||[])},'Start a DAST or SAST scan on the target tab and pass its runId; this run kept no native scan to investigate.');
       if(!state.scan.analysis||args.action==='recompute') applyScanAnalysis(state.scan,{force:true});
       const scan=state.scan,candidates=scan.analysis?.candidates||[];
       const getCandidate=id=>candidates.find(candidate=>candidate.id===id)||null;
       const storage={getItem:async k=>copy(state.packages[k]??null),setItem:async(k,v)=>{state.packages[k]=copy(v);}};
       const workflowStorage={getItem:async k=>k==='ptk_recorder'?{recording:copy(recording)}:null};
-      const local=async(action,payload)=>{if(typeof context.localExecute!=='function')throw Error('Local browser execution is unavailable.');return context.localExecute(action,payload);};
+      const local=async(action,payload)=>{if(typeof context.localExecute!=='function')throw precondition('Local browser execution is unavailable.',{localExecutor:'disconnected'},'Reproduction in a managed browser needs the native host. Ask the user to turn on local access in cert-x settings and connect the native host, then call again.',{userAction:true});return context.localExecute(action,payload);};
       const profiles=[];
-      const resolveProfile=async id=>{if(typeof context.resolveAccount!=='function')throw Error('Account references are unavailable.');const profile=await context.resolveAccount(id);await profile.checkRevision?.();profiles.push(profile);return profile;};
+      const resolveProfile=async id=>{if(typeof context.resolveAccount!=='function')throw precondition('Account references are unavailable.',{accountReferences:'unavailable'},'Account comparisons need saved accounts in the native host. Ask the user to connect the native host and save both accounts, then call again.',{userAction:true});const profile=await context.resolveAccount(id);await profile.checkRevision?.();profiles.push(profile);return profile;};
       const service=new DastCandidateRunService({
         getScanResult:()=>scan,getCandidate,
         getRequestRecordById:id=>(scan.requests||[]).find(request=>String(request.id)===String(id)),

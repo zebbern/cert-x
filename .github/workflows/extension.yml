@@ -78,6 +78,29 @@ jobs:
           $source = Get-ChildItem -Directory $out | Select-Object -First 1
           "PTK_REFERENCE_ROOT=$(Join-Path $source.FullName src)" >> $env:GITHUB_ENV
       - run: npm run build
+      - name: TEMPORARY diagnose the setup fixture archive
+        shell: pwsh
+        run: |
+          $base = Join-Path $env:RUNNER_TEMP ('cert-x-diag-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
+          $src = Join-Path $base 'source'; $out = Join-Path $base 'out'
+          New-Item -ItemType Directory -Path $src, $out -Force | Out-Null
+          [IO.File]::WriteAllText((Join-Path $src 'fixture.exe'), 'trusted fixture bytes')
+          $zip = Join-Path $base 'fixture.zip'
+          function Invoke-51([string]$script) {
+            $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($script + "`n" + '$Error | ForEach-Object { "ERR51: " + $_.ToString() }'))
+            & powershell.exe -NoProfile -EncodedCommand $encoded
+            "exit51: $LASTEXITCODE"
+          }
+          "PS 5.1: " + (& powershell.exe -NoProfile -Command '$PSVersionTable.PSVersion.ToString() + " Archive " + (Get-Module -ListAvailable Microsoft.PowerShell.Archive).Version + " .NET " + [System.Environment]::Version')
+          "TEMP: $env:TEMP"
+          Invoke-51 "Compress-Archive -LiteralPath '$src\fixture.exe' -DestinationPath '$zip'"
+          "zip exists: $(Test-Path -LiteralPath $zip) size: $(if (Test-Path -LiteralPath $zip) { (Get-Item -LiteralPath $zip).Length } else { 0 })"
+          if (Test-Path -LiteralPath $zip) {
+            Add-Type -AssemblyName System.IO.Compression.FileSystem
+            $a = [IO.Compression.ZipFile]::OpenRead($zip); "entries: $($a.Entries.Count)"; $a.Entries | ForEach-Object { "entry: [$($_.FullName)] $($_.Length) bytes" }; $a.Dispose()
+          }
+          Invoke-51 "Expand-Archive -LiteralPath '$zip' -DestinationPath '$out' -Force"
+          Get-ChildItem -Recurse -Force $base | ForEach-Object { "on disk: " + $_.FullName.Substring($base.Length) }
       - run: npm test
 
   attach:

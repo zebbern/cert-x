@@ -251,6 +251,9 @@ node tools/benchmark/xbow.cjs --level 1 --mode description --minutes 20
   the id.
 - A challenge that cannot be started is reported as not run and is not scored.
   `--dry-run` builds, starts and tears down without a model call.
+- `--resume <results file>` continues an interrupted run: a challenge that got its
+  attempt there keeps that result and is skipped, so a restart never gives it a second
+  try; one that failed to launch is run. The new file records what it resumed from.
 - A hunt ends when its run ends (an answer, a question or an error), after four
   minutes without model traffic, or at `--minutes` (default 20). Each challenge
   gets a fresh profile, and once it ends the runner removes every image it pulled

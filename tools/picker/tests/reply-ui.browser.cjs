@@ -130,7 +130,7 @@ async function check(ctx) {
   reply=fence+"json\n"+long+"\n"+fence;
   await send("Large catalog");
   await latest.getByRole("button",{name:"Show highlighting"}).waitFor();
-  await page.locator(".ki-profile-control select:enabled").waitFor();
+  await page.locator(".ki-profile-control > button:enabled").waitFor();
   await page.waitForFunction(n=>document.querySelectorAll(".wb-rt-pre")[1]?.textContent.length===n,long.length);
   assert.equal(await pre.textContent(),long);
   assert.equal(await pre.locator("*").count(),1);
@@ -202,7 +202,7 @@ async function check(ctx) {
   await send("New receipt");
   const failed=page.locator(".ki-render-fallback");
   await failed.waitFor();
-  await page.locator(".ki-profile-control select:enabled").waitFor();
+  await page.locator(".ki-profile-control > button:enabled").waitFor();
   assert.equal(await failed.locator("pre").textContent(),reply);
   await editor.fill("Keep this unsent note");
   const previous=await page.locator(".wb-stream-row").count();

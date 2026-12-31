@@ -49,7 +49,7 @@ async function check(ctx){
   const send=question.getByRole("button",{name:"Send answer",exact:true});
   try{
     await p.goto(url+"/pages/sidepanel.html");
-    await p.locator(".ki-profile-control select:enabled").waitFor();
+    await p.locator(".ki-profile-control > button:enabled").waitFor();
     await p.locator(".wb-model-name").filter({hasText:"Fast reader"}).waitFor();
     assert.ok(pending.size,"provider has to be available while the first lookup is pending");
     await p.locator(".wb-editor").first().fill("Prepare the club notices and a seating table, and ask me when and where.");
@@ -72,7 +72,7 @@ async function check(ctx){
     }
     assert.equal(requests.length,1);
     assert.equal(requests[0].name,"fast");
-    assert.equal(catalogs.filter(id=>id==="fast").length,2,"one panel lookup and one worker lookup for the turn");
+    assert.equal(catalogs.filter(id=>id==="fast").length,1,"a turn reuses the panel's stored catalog for the preferred provider");
     for(const response of pending)reply(response,"Slow reader");
     await question.getByRole("radio",{name:"Friday"}).check();
     await p.waitForFunction(async()=>Object.values(await chrome.storage.session.get(null))

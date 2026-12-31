@@ -26,7 +26,7 @@ fixture.withProfile(async open=>{
       await editor.fill(prompt);
       await page.locator(".wb-send:enabled").click();
       await page.getByText(reply,{exact:true}).waitFor();
-      await page.locator(".ki-profile-control select:enabled").waitFor();
+      await page.locator(".ki-profile-control > button:enabled").waitFor();
       await editor.fill(draft);
       const registered=await page.evaluate(async()=> (await chrome.commands.getAll()).map(c=>c.name));
       for (const key of ["focus-chat","stop-reply"]) assert.ok(registered.includes(key));

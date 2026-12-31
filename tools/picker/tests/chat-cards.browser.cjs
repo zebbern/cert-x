@@ -129,7 +129,7 @@ async function check(ctx) {
     await shot("question");
     await button(ask,"Send answer").click();
     await page.getByText("The club pack is ready.",{exact:true}).first().waitFor({timeout:25000});
-    await page.locator(".ki-profile-control select:enabled").waitFor();
+    await page.locator(".ki-profile-control > button:enabled").waitFor();
     assert.deepEqual(received.sort(),Object.keys(samples).sort());
     assert.equal(await page.locator(".wb-livebar.is-summary").count(),0,"Cards don't need a second activity log");
     assert.equal(await page.locator(".ki-chat-card").count(),7);

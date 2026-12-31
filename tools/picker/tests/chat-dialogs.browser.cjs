@@ -98,7 +98,7 @@ async function check(ctx){
   tabId=await sw.evaluate(async url=>(await chrome.tabs.query({})).find(t=>t.url===url).id,article.url());
   await p.goto(base+"/pages/sidepanel.html?tabId="+tabId);
   await p.getByText("Librarian",{exact:true}).first().waitFor();
-  await p.locator(".ki-profile-control select:enabled").waitFor();
+  await p.locator(".ki-profile-control > button:enabled").waitFor();
   // A real provider supplied a Playwright-only selector to the CSS field.
   // Chrome must reject it before any page action and return a usable correction.
   const invalid=step={key:"invalid selector",id:"bad_css",requests:0,selector:'button:has-text("Join the reading club")',
@@ -107,7 +107,7 @@ async function check(ctx){
   await p.locator(".wb-editor").first().fill("Check the library button.");
   await p.locator(".wb-send:enabled").click();
   await p.getByText("Recorded invalid selector",{exact:true}).waitFor();
-  await p.locator(".ki-profile-control select:enabled").waitFor();
+  await p.locator(".ki-profile-control > button:enabled").waitFor();
   assert.equal(await article.evaluate(()=>window.count),0);
   const failure=JSON.parse((await invalid.receipt.promise).replace(/^<system>[^<]*<\/system>\s*/,""));
   assert.match(failure.error,/invalid CSS selector/i);
@@ -157,7 +157,7 @@ async function check(ctx){
       }else{
         current.closed.resolve();
         await p.getByText("Recorded later",{exact:true}).waitFor();
-        await p.locator(".ki-profile-control select:enabled").waitFor();
+        await p.locator(".ki-profile-control > button:enabled").waitFor();
         assert.equal(current.reminded,true,"must signal a late opening during the same turn");
         await banner.waitFor();
         current.probe=true;

@@ -38,7 +38,7 @@ async function main() {
       });
     });
     await page.goto("chrome-extension://" + base + "/pages/sidepanel.html");
-    await page.locator(".ki-profile-control select:enabled").waitFor();
+    await page.locator(".ki-profile-control > button:enabled").waitFor();
     await page.locator(".wb-model-name").filter({ hasText: /sample/i }).waitFor();
     const input = page.locator(".wb-file-input"), tray = page.locator(".wb-att-tray");
     const rows = page.locator(".ki-attachment-failures li"), send = page.locator(".wb-send");
@@ -59,7 +59,7 @@ async function main() {
       }
       await page.getByRole("button", { name: "Send without failed files" }).waitFor();
       assert.equal(await rows.count(), 2);
-      assert.match(await rows.filter({ hasText: "legend.svg" }).innerText(), /Supported/);
+      assert.match(await rows.filter({ hasText: "legend.svg" }).innerText(), /supported media file/);
       assert.match(await rows.filter({ hasText: "budget.xls" }).innerText(), /CSV/);
       assert.equal(await page.getByRole("button", { name: /^Retry / }).count(), 0);
       assert.equal(await send.isDisabled(), true);
@@ -77,7 +77,7 @@ async function main() {
         await back.click();
         await skip.waitFor();
         assert.equal(await editor.innerText(), "A draft");
-        assert.match(await rows.filter({ hasText: "legend.svg" }).innerText(), /Supported/);
+        assert.match(await rows.filter({ hasText: "legend.svg" }).innerText(), /supported media file/);
         assert.match(await rows.filter({ hasText: "budget.xls" }).innerText(), /CSV/);
         assert.equal(await tray.locator(".wb-file-card").count(), 1);
         assert.deepEqual(await page.evaluate(() => window.testSends), []);

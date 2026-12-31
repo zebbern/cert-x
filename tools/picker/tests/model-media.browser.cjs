@@ -139,7 +139,7 @@ withProfile(async open=>{
       await page.locator(".wb-editor").first().fill(prompt);
       await page.locator(".wb-send:enabled").click();
       await page.getByText(reply,{exact:true}).waitFor({timeout:10000});
-      await page.locator(".ki-profile-control select:enabled").waitFor();
+      await page.locator(".ki-profile-control > button:enabled").waitFor();
       return requests.at(-1).messages;
     };
     const same = await next("What format is the clip?","WebM.");

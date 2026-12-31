@@ -22,7 +22,12 @@ function createSetup({root,lockRoot=require('node:fs').existsSync(path.join(__di
     const archive=path.join(stage,name+(asset.format==='tar.gz'?'.tar.gz':'.zip')),directory=path.join(stage,name),cache=path.join(root,'cache',asset.sha256+'.zip');
     await fs.mkdir(path.dirname(cache),{recursive:true});
     if(await exists(cache)&&digest(await fs.readFile(cache))===asset.sha256)await fs.copyFile(cache,archive);else{await download(asset,archive,controller.signal);await fs.copyFile(archive,cache);}
-    await fs.mkdir(directory);const script=`Expand-Archive -LiteralPath ${quote(archive)} -DestinationPath ${quote(directory)} -Force`;
+    await fs.mkdir(directory);
+    // Windows PowerShell finds modules through the inherited PSModulePath. Under
+    // a PowerShell 7 path it loads 7's Archive module, whose extraction call
+    // needs .NET Core and fails without setting the exit code. Load its own,
+    // and stop at the first error so the failure reaches the caller.
+    const script=`$ErrorActionPreference = 'Stop'; Import-Module (Join-Path $PSHOME 'Modules\\Microsoft.PowerShell.Archive\\Microsoft.PowerShell.Archive.psd1'); Expand-Archive -LiteralPath ${quote(archive)} -DestinationPath ${quote(directory)} -Force`;
     if(asset.format==='tar.gz')await run('tar.exe',['-xzf',archive,'-C',directory],{signal:controller.signal});else await run('powershell.exe',['-NoProfile','-NonInteractive','-EncodedCommand',Buffer.from(script,'utf16le').toString('base64')],{signal:controller.signal});
     const entry=path.join(directory,asset.entry);if(!await exists(entry))throw Error('Installed asset entry point is missing: '+name);
     const entrySha256=digest(await fs.readFile(entry));let destination=path.join(root,name+'-'+asset.version.replaceAll(/[+]/g,'_')+'-'+asset.sha256.slice(0,12));

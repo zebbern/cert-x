@@ -263,33 +263,30 @@ function useAvailableTabs(activeTabRef, activeTabId, language) {
   }, [activeTabId, refreshTabs]);
   return availableTabs;
 }
-function useModelMenu() {
-  const [modelMenuOpen, setModelMenuOpen] = React.useState(false);
-  const modelMenuAnchor = React.useRef(null);
+// Open state for one anchored menu. A press outside or Escape closes it.
+function useMenu() {
+  const [open, setOpen] = React.useState(false);
+  const anchor = React.useRef(null);
   React.useEffect(() => {
-    if (!modelMenuOpen) return;
-    const e = (e) => {
-      if (outsideMenu(e.target, modelMenuAnchor.current)) {
-        setModelMenuOpen(false);
+    if (!open) return;
+    const press = (event) => {
+      if (outsideMenu(event.target, anchor.current)) {
+        setOpen(false);
       }
     };
-    const t = (e) => {
-      if (e.key === "Escape") {
-        setModelMenuOpen(false);
+    const key = (event) => {
+      if (event.key === "Escape") {
+        setOpen(false);
       }
     };
-    window.addEventListener("mousedown", e);
-    window.addEventListener("keydown", t);
+    window.addEventListener("mousedown", press);
+    window.addEventListener("keydown", key);
     return () => {
-      window.removeEventListener("mousedown", e);
-      window.removeEventListener("keydown", t);
+      window.removeEventListener("mousedown", press);
+      window.removeEventListener("keydown", key);
     };
-  }, [modelMenuOpen]);
-  return {
-    modelMenuOpen,
-    setModelMenuOpen,
-    modelMenuAnchor,
-  };
+  }, [open]);
+  return { open, setOpen, anchor };
 }
 function usePendingRequests(dispatchTimeline) {
   const [pendingRequests, setPendingRequests] = React.useState(0);

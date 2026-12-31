@@ -9,7 +9,7 @@ async function check(page, reply, restart) {
   const workspace = page.getByLabel("Workspace", { exact: true });
   const settings = page.frameLocator(".wb-models-frame");
   const history = page.locator(".wb-history-page"), titles = history.locator(".wb-history-title");
-  const idle = () => page.locator(".ki-profile-control select:enabled").waitFor();
+  const idle = () => page.locator(".ki-profile-control > button:enabled").waitFor();
   async function workspaceSettings() {
     await page.locator(".wb-topnav-settings > button").click();
     await page.locator("[data-settings-row=workspaces]").click();
@@ -69,16 +69,18 @@ async function check(page, reply, restart) {
   await settings.getByRole("button", { name: "Save", exact: true }).click();
   await settings.getByRole("heading", { name: "Club records" }).waitFor();
   await back();
-  await workspace.selectOption({ label: "Club records" });
+  await workspace.click();
+  await page.getByRole("menuitemradio", { name: "Club records" }).click();
   await page.locator(".ki-workspace-name").filter({ hasText: "Club records" }).waitFor();
   await send(invite, answer);
   for (let i = 1; i <= 10; i++) {
     await newChat();
     if (i === 1) {
-      await workspace.selectOption("");
+      await workspace.click();
+      await page.getByRole("menuitemradio", { name: "No workspace", exact: true }).click();
       await page.locator(".ki-workspace-name").waitFor({ state: "hidden" });
     }
-    assert.equal(await workspace.inputValue(), "");
+    assert.equal(await page.locator(".ki-workspace-name").count(), 0);
     await send(room(i), "Confirmed reading room number " + i + ".");
   }
   await verifyHistory(1, false);

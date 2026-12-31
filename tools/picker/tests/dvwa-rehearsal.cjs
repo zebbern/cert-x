@@ -84,7 +84,7 @@ try{
  panel=await browser.newPage();panel.on('pageerror',error=>pageErrors.push(error.message));
  await panel.goto(base+'/pages/sidepanel.html?tabId='+tabId);
  await panel.waitForFunction(()=>document.querySelector('[aria-label="Profile"]')?.disabled===false);
- await panel.getByLabel('Profile',{exact:true}).selectOption('bugbounty');
+ await panel.getByLabel('Profile',{exact:true}).click();await panel.getByRole('menuitemradio',{name:'Bug bounty',exact:true}).click();
  await panel.locator('.ki-security-panel').waitFor();
  // The profile assignment lives on the panel's real chat; use that session.
  for(let i=0;i<20;i++){const chats=await worker.evaluate(()=>chrome.storage.local.get('ki_contexts').then(value=>value.ki_contexts?.chats||{}));

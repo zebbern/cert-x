@@ -33,7 +33,7 @@
 .ki-mm-list .ki-mm-row:hover { background: var(--ki-hi); }
 .ki-mm-foot{margin-top:4px;padding-top:4px;border-top:1px solid var(--wb-line-faint)}
 .ki-mm-foot .wb-pop-item{width:100%;min-height:34px;border-radius:11px;font-size:13px}
-.ki-manage-models:hover{background:var(--ki-hi)}
+.ki-manage-row:hover{background:var(--ki-hi)}
 .ki-manage-icon{width:18px;height:18px;color:var(--wb-mid)}
 .ki-glyph{display:inline-flex;flex:none;align-items:center;justify-content:center;border-radius:5px;background:color-mix(in srgb,var(--ki-tint) 18%,transparent);color:var(--ki-tint);font-family:var(--wb-font);font-weight:700;line-height:1}
 .ki-glyph-logo{background:transparent;overflow:hidden}
@@ -199,31 +199,27 @@
 .ki-output-tray button:disabled { opacity: .5; cursor: wait; }
 .ki-output-preview pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 220px; overflow: auto; }
 .ki-output-preview img { max-width: 100%; max-height: 260px; object-fit: contain; }
-/* Keep the workspace in the header. The native select remains the keyboard
-   and pointer target; the current name can shrink without sizing to the list. */
+/* Keep the workspace in the header. Its menu opens below the pill. */
 .ki-workspace-control { position: relative; margin-left: auto; min-width: 0; max-width: 260px; display: flex; align-items: center; justify-content: flex-end; }
 .wb-header > .wb-pop-anchor { flex: none; }
-.wb-header .ki-workspace-picker { display: inline-flex; align-items: center; justify-content: center; gap: 6px; overflow: hidden; }
+.wb-header .ki-workspace-picker { display: inline-flex; align-items: center; justify-content: center; gap: 6px; overflow: hidden; font: inherit; }
 .wb-header .ki-workspace-picker:has(.ki-workspace-name) { width: auto; max-width: 100%; padding: 0 12px; }
 .ki-workspace-picker svg { flex: none; }
+.ki-workspace-picker .ki-picker-chevron { width: 12px; height: 12px; color: var(--wb-mid); }
 .ki-workspace-name { font-size: 13px; font-weight: 500; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
-.ki-workspace-picker select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
-.ki-workspace-picker:focus-within { outline: 2px solid var(--wb-blue); outline-offset: 2px; }
 .ki-workspace-control .ki-context-error { top: calc(100% + 6px); right: 0; }
 
-/* Match the lightweight model and approval buttons. */
+/* The profile picker and the history filter open the model menu's shell. */
+.ki-mm.is-down { bottom: auto; top: calc(100% + 8px); }
+.ki-picker-name { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .ki-profile-control { display: inline-flex; position: relative; flex: 0 1 auto; min-width: 0; margin-inline: 5px 2px; }
-.ki-profile-control select, .ki-history-filter { color: var(--wb-text); background: transparent; border: 0; border-radius: 8px; padding: 6px 8px; font: inherit; font-size: 13px; min-width: 0; max-width: 100%; cursor: pointer; text-overflow: ellipsis; }
-.ki-profile-control select { appearance: none; field-sizing: content; width: fit-content; max-width: 142px; padding-right: 22px; }
-.ki-profile-control::after {
-  content: ""; position: absolute; right: 9px; top: calc(50% - 4px);
-  width: 6px; height: 6px; border: solid var(--wb-mid); border-width: 0 1.5px 1.5px 0;
-  transform: rotate(45deg); pointer-events: none;
-}
-.ki-profile-control select:hover, .ki-history-filter:hover, .ki-context-default:hover { background: var(--wb-fill-1); }
-.ki-profile-control select:focus-visible, .ki-history-filter:focus-visible { outline: 2px solid var(--wb-blue); }
-.ki-profile-control option, .ki-workspace-picker option, .ki-history-filter option { color: var(--wb-text); background: var(--wb-bg); }
-.ki-profile-control select:disabled, .ki-workspace-control :disabled { cursor: default; }
+.wb-stage .ki-profile-control .wb-mode-toggle { gap: 6px; max-width: 142px; padding: 0 8px; font-size: 13px; }
+.ki-history-control { display: flex; align-self: flex-start; margin-bottom: 12px; }
+.ki-history-filter { display: inline-flex; align-items: center; gap: 6px; color: var(--wb-text); background: transparent; border: 0; border-radius: 8px; padding: 6px 8px; font: inherit; font-size: 13px; min-width: 0; max-width: 100%; cursor: pointer; }
+.ki-history-filter .ki-picker-chevron { color: var(--wb-mid); }
+.ki-history-filter:hover, .ki-context-default:hover { background: var(--wb-fill-1); }
+.ki-history-filter:focus-visible { outline: 2px solid var(--wb-blue); }
+.ki-profile-control button:disabled, .ki-workspace-control :disabled { cursor: default; }
 .ki-profile-control:has(:disabled), .ki-workspace-control:has(:disabled) { opacity: .55; }
 .ki-context-default { color: var(--wb-text); cursor: pointer; border: 0; background: transparent; }
 .ki-context-default:disabled { opacity: .55; cursor: default; }
@@ -231,7 +227,6 @@
 .ki-context-error > .ki-context-default { margin-left: 6px; padding: 2px 4px; text-decoration: underline; }
 .ki-profile-control > .ki-context-error, .ki-workspace-control > .ki-context-error { position: absolute; z-index: 2; background: var(--wb-bg); padding: 8px; width: min(220px, 65vw); border: 1px solid var(--wb-line); border-radius: 8px; }
 .ki-profile-control > .ki-context-error { bottom: 100%; right: 0; }
-.ki-history-filter { margin-bottom: 12px; }
 .ki-show-all { color: var(--wb-blue); background: none; border: 0; font: inherit; padding: 6px; cursor: pointer; }
 .ki-sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
@@ -279,15 +274,15 @@
 /* Use the post-zoom panel width, so narrow layouts keep Send in view. */
 @container wb-stage (width <= 480px) {
   .ki-settings-tab { display: inline-flex; }
-  .ki-profile-control select { max-width: 112px; padding-left: 6px; }
-  .wb-stage .wb-composer-model .wb-model-chevron, .ki-effort .ki-effort-toggle>svg:last-child { display: none; }
+  .ki-profile-control .wb-mode-toggle { max-width: 112px; padding-left: 6px; }
+  .wb-stage .wb-composer-model .wb-model-chevron, .ki-effort .ki-effort-toggle>svg:last-child, .ki-profile-control .ki-picker-chevron { display: none; }
   .wb-stage .wb-input-bar > .wb-context-indicator { margin-left: 4px; }
   .wb-stage .wb-composer-model .wb-mode-toggle { padding: 0 5px; }
   .ki-effort .ki-effort-toggle { gap: 3px; padding-inline: 4px; }
   .wb-input-bar:has(.ki-effort) .ki-profile-control { flex-shrink: 0; }
 }
 @container wb-stage (380px <= width <= 448px) {
-  .wb-input-bar:has(.ki-effort) .ki-profile-control select { max-width: 20cqw; }
+  .wb-input-bar:has(.ki-effort) .ki-profile-control .wb-mode-toggle { max-width: 20cqw; }
   .wb-stage .wb-input-bar:has(.ki-effort) .wb-approval-toggle { padding-inline: 3px; }
 }
 @container wb-stage (width <= 448px) {
@@ -310,7 +305,7 @@
   .wb-stage .wb-composer { padding-inline: 10px; }
   .wb-stage .wb-input-bar .wb-icon-button { width: 30px; min-width: 30px; }
   .ki-profile-control { margin-inline: 2px; flex-shrink: 0; }
-  .ki-profile-control select { max-width: 96px; }
+  .ki-profile-control .wb-mode-toggle { max-width: 96px; }
 }
 @container wb-stage (width < 300px) {
   .ki-build-id { display: none; }
@@ -328,8 +323,8 @@
 }
 @container wb-stage (width < 260px) {
   .wb-header .ki-workspace-picker:has(.ki-workspace-name) { padding: 0; width: 30px; color: var(--wb-blue); }
-  .ki-workspace-name { display: none; }
-  .ki-profile-control select { max-width: 84px; }
+  .ki-workspace-name, .ki-workspace-picker .ki-picker-chevron { display: none; }
+  .ki-profile-control .wb-mode-toggle { max-width: 84px; }
 }
 /* A second line holds the model and Send together when the bar is very narrow. */
 @container wb-stage (width < 310px) or ((width < 380px) and style(--wb-has-effort: 1)) {

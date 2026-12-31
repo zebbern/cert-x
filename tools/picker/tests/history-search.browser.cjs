@@ -14,7 +14,7 @@ fixture.withProfile(async open => {
       await editor.fill(question);
       await page.locator(".wb-send:enabled").click();
       await page.locator(".wb-assistant-body").filter({hasText:response}).waitFor();
-      await page.locator(".ki-profile-control select:enabled").waitFor();
+      await page.locator(".ki-profile-control > button:enabled").waitFor();
     }
     async function next() {
       await button("New task").click();

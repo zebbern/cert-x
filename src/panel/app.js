@@ -65,7 +65,7 @@ function SidePanel() {
   const [settingsOpen, setSettingsOpen] = React.useState(false);
   const [pendingHistoryEntry, setPendingHistoryEntry] = React.useState(null);
   const newTaskHintId = React.useId();
-  const { modelMenuOpen, setModelMenuOpen, modelMenuAnchor } = useModelMenu();
+  const { open: modelMenuOpen, setOpen: setModelMenuOpen, anchor: modelMenuAnchor } = useMenu();
   const [savedEfforts, setSavedEfforts] = React.useState({});
   const [modelRevision, setModelRevision] = React.useState(0);
   const [pendingModel, setPendingModel] = React.useState(null);
@@ -3180,6 +3180,7 @@ function SidePanel() {
                                 session: chatId,
                                 state: kiTaskContext,
                                 busy: running,
+                                lang: language,
                                 onOpen: kiOpenSettings,
                               }),
                               modelPicker,

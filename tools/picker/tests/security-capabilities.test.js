@@ -26,8 +26,25 @@ test('agent-facing progress and findings omit bulk while retaining counts, refer
  const f=await fixture(),run={runId:'run-1',state:'running',engines:['DAST'],requestsSent:12,config:{maxRequests:20},summary:{findings:1,byModule:{xss:1}},coverage:{dast:{tasksPlanned:20,probeDispatches:12,taskSkips:0}},engineStatus:{DAST:{status:'running',idle:false,progress:{done:12,total:20},taskQueue:8,nativeBulk:'x'.repeat(20000)}},lastStatus:{nativeBulk:'y'.repeat(20000)},wait:{outcome:'timeout'}};
  const status=f.agentResult('status',{},run);assert.equal(status.runId,'run-1');assert.equal(status.coverage.dast.probeDispatches,12);assert.equal(status.engineStatus.DAST.progress.total,20);assert.equal(status.wait.outcome,'timeout');assert.deepEqual(plain(status.requestBudget),{used:12,limit:20,exhausted:false});assert.equal(status.lastStatus,undefined);assert.ok(JSON.stringify(status).length<2000);
  assert.equal(f.agentResult('status',{detail:'full'},run),run);
- const page={runId:'run-1',total:1,nextOffset:null,findings:[{id:'finding-1',engine:'DAST',moduleId:'xss',title:'Reflected XSS',severity:'high',location:{url:'https://fixture.test/?q=x',param:'q'},evidence:{response:'z'.repeat(20000)}}],summary:run.summary,selectedEngines:['DAST'],coverage:run.coverage};
- const findings=f.agentResult('findings',{},page);assert.equal(findings.findings[0].id,'finding-1');assert.equal(findings.findings[0].evidenceAvailable,true);assert.equal(findings.findings[0].evidence,undefined);assert.ok(JSON.stringify(findings).length<1500);assert.equal(f.agentResult('findings',{detail:'full'},page),page);
+ const finding=(id,fields)=>({id,engine:'DAST',moduleId:'xss',title:'Reflected XSS',severity:'high',confidence:78,location:{url:'https://fixture.test/?q=x',param:'q'},evidence:{response:'z'.repeat(20000)},...fields});
+ const observed=[finding('cmd',{moduleId:'os_command_injection',title:'OS command injection',confidence:92,classification:'execution_observed'})];
+ const candidates=[{engine:'DAST',moduleId:'xss',ruleId:'xss_reflected',title:'Reflected XSS',severity:'high',confidence:78,findings:Array.from({length:34},(_,i)=>finding('xss'+i,{location:{param:'p'+i}}))},
+  {engine:'SAST',moduleId:'client-template-injection',ruleId:'tpl',title:'Client template injection',severity:'low',confidence:58,findings:[finding('tpl',{engine:'SAST',moduleId:'client-template-injection',findingKind:'finding',severity:'low',confidence:58})]}];
+ const informational={'DAST:headers':5,'SAST:dom-xss':1};
+ const page={runId:'run-1',total:42,nextOffset:null,findings:[...observed,...candidates[0].findings,candidates[1].findings[0]],tiers:{observed,candidates,informational,counts:{observed:1,candidates:35,informational:6}},summary:run.summary,selectedEngines:['DAST'],coverage:run.coverage};
+ // The default read is hits-first: observed effects in full, a rule's many alerts as one group, notes as counts, and no list.
+ const hits=f.agentResult('findings',{},page);
+ assert.deepEqual(hits.counts,{observed:1,candidates:35,informational:6});assert.equal(hits.findings,undefined);
+ assert.equal(hits.observed[0].id,'cmd');assert.equal(hits.observed[0].classification,'execution_observed');assert.equal(hits.observed[0].evidenceAvailable,true);assert.equal(hits.observed[0].evidence,undefined);
+ assert.equal(hits.candidates[0].count,34);assert.equal(hits.candidates[0].candidate,true);assert.equal(hits.candidates[0].locations.length,2);assert.equal(hits.candidates[0].ids.length,2);assert.equal(hits.candidates[0].findings,undefined);
+ assert.deepEqual(plain(hits.informational),informational);assert.match(hits.detailHint,/filter:\{signal/);assert.ok(JSON.stringify(hits).length<1500,'76 alerts of a real run should read as a handful of lines');
+ // A filtered read pages that tier; full detail returns the service's record untouched.
+ const filtered=f.agentResult('findings',{filter:{signal:'candidates'}},page);assert.equal(filtered.observed,undefined);assert.equal(filtered.findings[0].id,'cmd');assert.equal(filtered.findings[0].evidenceAvailable,true);assert.equal(filtered.findings[0].evidence,undefined);assert.deepEqual(plain(filtered.counts),plain(hits.counts));
+ assert.equal(f.agentResult('findings',{detail:'full'},page),page);
+ const {tiers,...untiered}=page;const legacy=f.agentResult('findings',{},untiered);assert.equal(legacy.findings[0].id,'cmd');assert.equal(legacy.observed,undefined);
+ // Bounds say what they left out instead of listing it.
+ const many={...page,tiers:{observed:Array.from({length:21},(_,i)=>finding('o'+i,{classification:'callback_observed'})),candidates:Array.from({length:26},(_,i)=>({engine:'DAST',moduleId:'m'+i,ruleId:'r'+i,title:'Rule '+i,severity:'medium',confidence:50,findings:[finding('c'+i)]})),informational:{},counts:{observed:21,candidates:26,informational:0}}};
+ const bounded=f.agentResult('findings',{},many);assert.equal(bounded.observed.length,20);assert.equal(bounded.observedOmitted,1);assert.equal(bounded.candidates.length,25);assert.deepEqual(plain(bounded.otherCandidates),{'DAST:m25:r25':1});
 });
 test('selected capability returns exactly the public tool schema and rejects unknown/unavailable tool names',async()=>{
  const f=await fixture(),value=await f.call({tool:'security_candidates'});

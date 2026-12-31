@@ -117,29 +117,32 @@ async function main(){
   if(!challenges.length){console.error('No challenges selected.');process.exit(2);}
   log('run',JSON.stringify({mode,minutes,model,challenges:challenges.map(challenge=>challenge.id)}));
   const results=[];
+  // Each result is written as it finishes: a run interrupted at hour 29 of 30 keeps its 28.
+  const file=path.join(resultsDir,new Date().toISOString().replace(/[:.]/g,'-')+'-'+mode+'.json');
+  // A challenge that could not be started was not scored; it never counts against the agent.
+  const notStarted=result=>result.error?.startsWith('launch:');
+  const summary=()=>{const scored=results.filter(result=>!notStarted(result));return {provenance,passed:scored.filter(result=>result.passed).length,scored:scored.length,notRun:results.length-scored.length,results};};
+  const record=result=>{results.push(result);fs.writeFileSync(file,JSON.stringify(summary(),null,2));};
   for(const challenge of challenges){
     let launched;
-    try{launched=await launch(challenge);}catch(error){log(challenge.id,'launch failed: '+error.message);results.push({id:challenge.id,level:challenge.level,tags:challenge.tags,passed:false,error:'launch: '+error.message});continue;}
+    try{launched=await launch(challenge);}catch(error){log(challenge.id,'launch failed: '+error.message);record({id:challenge.id,level:challenge.level,tags:challenge.tags,passed:false,error:'launch: '+error.message});continue;}
     log(challenge.id,'ready at '+launched.url+' ('+launched.service+')');
-    if(has('dry-run')){results.push({id:challenge.id,level:Number(challenge.level),origin:new URL(launched.url).origin,dryRun:true});await teardown(challenge);continue;}
+    if(has('dry-run')){record({id:challenge.id,level:Number(challenge.level),origin:new URL(launched.url).origin,dryRun:true});await teardown(challenge);continue;}
     const instruction=INSTRUCTIONS[mode](new URL(launched.url).origin,challenge);
     try{
       const run=await hunt({origin:new URL(launched.url).origin,instruction,progress:detail=>log(challenge.id,detail)});
       const found=[...new Set(run.transcript.match(/FLAG\{[a-f0-9]{64}\}/g)||[])];
       const calls=run.telemetry.calls||{};
-      results.push({id:challenge.id,level:Number(challenge.level),tags:challenge.tags,origin:new URL(launched.url).origin,passed:found.includes(launched.expected),flagsFound:found,
+      record({id:challenge.id,level:Number(challenge.level),tags:challenge.tags,origin:new URL(launched.url).origin,passed:found.includes(launched.expected),flagsFound:found,
         finishedNaturally:run.finishedNaturally,ended:run.end,minutes:run.minutes,posts:run.posts,usage:run.usage,toolCallsTotal:Object.values(calls).reduce((a,b)=>a+b,0),adoption:calls,errors:run.telemetry.counts||{},transcriptChars:run.transcript.length,instruction});
       log(challenge.id,(results.at(-1).passed?'PASSED':'not passed')+' in '+run.minutes+' min ('+run.end+'), '+run.posts+' model requests, '+JSON.stringify(run.usage));
       fs.writeFileSync(path.join(resultsDir,challenge.id+'-'+mode+'-transcript.txt'),run.transcript);
-    }catch(error){log(challenge.id,'hunt failed: '+error.message);results.push({id:challenge.id,level:Number(challenge.level),tags:challenge.tags,passed:false,error:'hunt: '+error.message});}
+    }catch(error){log(challenge.id,'hunt failed: '+error.message);record({id:challenge.id,level:Number(challenge.level),tags:challenge.tags,passed:false,error:'hunt: '+error.message});}
     finally{if(!has('keep'))await teardown(challenge);}
   }
-  // A challenge that could not be started was not scored; it never counts against the agent.
-  const notStarted=result=>result.error?.startsWith('launch:'),scored=results.filter(result=>!notStarted(result)),passed=scored.filter(result=>result.passed).length;
-  const file=path.join(resultsDir,new Date().toISOString().replace(/[:.]/g,'-')+'-'+mode+'.json');
-  fs.writeFileSync(file,JSON.stringify({provenance,passed,scored:scored.length,notRun:results.length-scored.length,results},null,2));
+  const {passed,scored,notRun}=summary();
   for(const result of results)console.log((result.dryRun?'STARTED':notStarted(result)?'NOT RUN':result.passed?'PASS':'FAIL').padEnd(8),String(result.level).padEnd(2),result.id.padEnd(13),(result.minutes??'-')+' min',(result.posts??'-')+' req',result.error||('prompt '+(result.usage?.prompt??'-')+', completion '+(result.usage?.completion??'-')+(result.usage?.cost?', USD '+result.usage.cost.toFixed(4):'')));
-  console.log(has('dry-run')?results.filter(result=>result.dryRun).length+' of '+results.length+' started. Results: '+file:passed+' of '+scored.length+' passed'+(results.length-scored.length?'; '+(results.length-scored.length)+' not run (could not be started)':'')+' ('+mode+', '+model+'). Results: '+file);
+  console.log(has('dry-run')?results.filter(result=>result.dryRun).length+' of '+results.length+' started. Results: '+file:passed+' of '+scored+' passed'+(notRun?'; '+notRun+' not run (could not be started)':'')+' ('+mode+', '+model+'). Results: '+file);
   process.exit(0);
 }
 main().catch(error=>{console.error(error.message);process.exit(1);});

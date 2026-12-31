@@ -28,7 +28,7 @@ async function main(){
  for(let i=0;i<8;i++){await worker.evaluate(origin=>chrome.storage.local.set({sidepanel_language:'en',sidepanel_theme:'dark',sidepanel_approval_mode:'full_access',sidepanel_connections:[{id:'mock',label:'Mock',presetId:'openrouter',apiKey:'fixture',host:origin+'/api/v1'}]}),origin);await sleep(300);if((await worker.evaluate(()=>chrome.storage.local.get('sidepanel_connections'))).sidepanel_connections?.length)break;}
  const target=await browser.newPage(),foreign=await browser.newPage();for(const page of [target,foreign])page.on('pageerror',error=>pageErrors.push(error.message));await target.goto(origin+'/safe');await foreign.goto(origin+'/foreign');
  targetId=await worker.evaluate(async url=>(await chrome.tabs.query({})).find(tab=>tab.url===url).id,origin+'/safe');const foreignId=await worker.evaluate(async url=>(await chrome.tabs.query({})).find(tab=>tab.url===url).id,origin+'/foreign');
- panel=await browser.newPage();panel.on('pageerror',error=>pageErrors.push(error.message));await panel.goto(base+'/pages/sidepanel.html?tabId='+targetId);await panel.waitForFunction(()=>document.querySelector('[aria-label="Profile"]')?.disabled===false);await panel.getByLabel('Profile',{exact:true}).selectOption('bugbounty');await panel.locator('.ki-security-panel').waitFor();
+ panel=await browser.newPage();panel.on('pageerror',error=>pageErrors.push(error.message));await panel.goto(base+'/pages/sidepanel.html?tabId='+targetId);await panel.waitForFunction(()=>document.querySelector('[aria-label="Profile"]')?.disabled===false);await panel.getByLabel('Profile',{exact:true}).click();await panel.getByRole('menuitemradio',{name:'Bug bounty',exact:true}).click();await panel.locator('.ki-security-panel').waitFor();
  const runAgent=async value=>{
   phase=value;step=0;
   if(directBrowser){
@@ -38,13 +38,15 @@ async function main(){
   }
   await panel.locator('.wb-editor').first().click();await panel.keyboard.type('Exercise the '+value+' workflow.');await panel.keyboard.press('Enter');await panel.getByText('IAST-DONE '+value,{exact:true}).waitFor();await panel.waitForFunction(()=>document.querySelector('[aria-label="Profile"]').disabled===false);
  };mark('attach browser');await runAgent('attach');mark('attached');
- if(await panel.getByLabel('Profile',{exact:true}).inputValue()!=='bugbounty')await panel.getByLabel('Profile',{exact:true}).selectOption('bugbounty');
- const beforeTabs=await worker.evaluate(async()=> (await chrome.tabs.query({})).map(tab=>tab.id).sort()),beforeProfile=await panel.getByLabel('Profile',{exact:true}).inputValue();
+ // The profile picker is a menu: its trigger's title names the selected profile.
+ const selectedProfile=()=>panel.getByLabel('Profile',{exact:true}).getAttribute('title');
+ if(await selectedProfile()!=='Profile: Bug bounty')await panel.getByLabel('Profile',{exact:true}).click(),await panel.getByRole('menuitemradio',{name:'Bug bounty',exact:true}).click();
+ const beforeTabs=await worker.evaluate(async()=> (await chrome.tabs.query({})).map(tab=>tab.id).sort()),beforeProfile=await selectedProfile();
  await panel.locator('.ki-security-panel > summary').click();await panel.getByRole('button',{name:'Scans and settings',exact:true}).click();await panel.locator('.wb-models-frame').waitFor();
  const settingsUrl=await panel.locator('.wb-models-frame').getAttribute('src'),session=new URL(settingsUrl,base).searchParams.get('session');assert.ok(session);assert.equal(new URL(settingsUrl,base).searchParams.get('section'),'security');
  assert.deepEqual(await worker.evaluate(async()=> (await chrome.tabs.query({})).map(tab=>tab.id).sort()),beforeTabs,'Opening Security testing must not create another browser tab');
  // Scans and settings opens straight on its section, so one Back closes settings.
- await panel.locator('.wb-settings-back').click();await panel.locator('.wb-editor').first().waitFor();assert.equal(await panel.getByLabel('Profile',{exact:true}).inputValue(),beforeProfile,'Opening settings must preserve the selected profile');
+ await panel.locator('.wb-settings-back').click();await panel.locator('.wb-editor').first().waitFor();assert.equal(await selectedProfile(),beforeProfile,'Opening settings must preserve the selected profile');
  const settings=panel;
  const raw=async(op,args={},owner=session)=>{
   let timer;
@@ -67,7 +69,7 @@ async function main(){
  let findings;for(let i=0;i<60;i++){findings=await call('findings',{runId:started.runId,limit:500});if(findings.findings.some(item=>item.ruleId==='dom_innerhtml_xss'))break;await sleep(100);}const xss=findings.findings.find(item=>item.ruleId==='dom_innerhtml_xss');assert.ok(xss,JSON.stringify(findings));
  assert.ok(JSON.stringify(xss).includes('/vulnerable'));const evidence=await call('evidence',{runId:started.runId,evidenceId:xss.id});assert.ok(JSON.stringify(evidence).includes('dom_innerhtml_xss'));assert.ok(JSON.stringify(evidence).includes('CERT-X-IAST-PROOF'));
  const chained=await target.evaluate(()=>decodeURIComponent(location.hash.slice(1)).substring(0,30).replace('img','IMG').split(' ').join('-').toLowerCase());assert.ok(chained.length,'Comprehensive string propagation must return without recursive bookkeeping');
- status=await call('status',{runId:started.runId});if(!directBrowser){console.log('ACTIVITY',JSON.stringify({owner:status.owner,tabId:status.tabId,calls:await worker.evaluate(()=>globalThis.__certXActivityCalls),profile:await panel.getByLabel('Profile',{exact:true}).inputValue()}));assert.ok(status.activity?.some(action=>action.tool==='click'),'Browser-agent click activity retained');assert.ok(!JSON.stringify(status.activity).includes(proof),'Activity does not retain typed values');}
+ status=await call('status',{runId:started.runId});if(!directBrowser){console.log('ACTIVITY',JSON.stringify({owner:status.owner,tabId:status.tabId,calls:await worker.evaluate(()=>globalThis.__certXActivityCalls),profile:await selectedProfile()}));assert.ok(status.activity?.some(action=>action.tool==='click'),'Browser-agent click activity retained');assert.ok(!JSON.stringify(status.activity).includes(proof),'Activity does not retain typed values');}
  const old=JSON.stringify(findings.findings);const stopped=await call('stop',{runId:started.runId});assert.ok(['stopping','completed'].includes(stopped.state));for(let i=0;i<60;i++){status=await call('status',{runId:started.runId});if(status.state==='completed')break;await sleep(100);}assert.equal(status.state,'completed');assert.equal(status.engineStatus?.IAST?.pendingFindingReports,0);
  const agentAfter=await worker.evaluate(tabId=>certXBrowserChrome.debugger.sendCommand({tabId},'Runtime.evaluate',{expression:'document.title',returnByValue:true}),targetId);assert.equal(agentAfter.result.value,'Native IAST fixture');
  const exported=await call('export',{runId:started.runId});assert.equal(exported.reports.length,1);const download=(await worker.evaluate(id=>chrome.downloads.search({id}),exported.reports[0].downloadId))[0];assert.equal(download.state,'complete');const file=path.resolve(download.filename);assert.ok(file.startsWith(path.resolve(temp)+path.sep));const report=JSON.parse(fs.readFileSync(file,'utf8'));assert.equal(report.run.runId,started.runId);assert.ok(JSON.stringify(report).includes('dom_innerhtml_xss'));

@@ -19,7 +19,7 @@ withProfile(async open=>open(false,async(page,respond,requests)=>{
     await editor.fill(text);
     await page.locator(".wb-send:enabled").click();
     await page.getByText(answer,{exact:true}).waitFor();
-    await page.locator(".ki-profile-control select:enabled").waitFor();
+    await page.locator(".ki-profile-control > button:enabled").waitFor();
   };
   respond(body=>({role:"assistant",content:summary(body)?"Saved the list.":"List checked."}));
   await editor.fill(notes);

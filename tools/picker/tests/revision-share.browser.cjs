@@ -80,7 +80,7 @@ async function check(ctx) {
   await editor.fill("Please write an invitation.");
   await send.click();
   await page.getByText("Invitation ready.",{exact:true}).waitFor();
-  await page.locator(".ki-profile-control select:enabled").waitFor();
+  await page.locator(".ki-profile-control > button:enabled").waitFor();
   assert.equal(await preview.innerText(),original);
   await editor.fill(note);
   await save(first);

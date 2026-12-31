@@ -426,10 +426,10 @@ async function run(trace,key,extension) {
     });
     test.tabId = await worker.evaluate(async url => (await chrome.tabs.query({})).find(t => t.url===url).id,page.url());
     await panel.goto(base+"/pages/sidepanel.html?tabId="+test.tabId);
-    const pick = panel.locator(".ki-profile-control select:enabled");
+    const pick = panel.locator(".ki-profile-control > button:enabled");
     await pick.waitFor();
-    if (trace.profile === "bugbounty") await pick.selectOption("bugbounty");
-    await panel.waitForFunction(expected => document.querySelector(".ki-profile-control select:enabled")?.selectedOptions[0]?.textContent.trim() === expected,
+    if (trace.profile === "bugbounty") { await pick.click(); await panel.getByRole("menuitemradio", { name: "Bug bounty", exact: true }).click(); }
+    await panel.waitForFunction(expected => document.querySelector(".ki-profile-control > button:enabled")?.textContent.trim() === expected,
       trace.profile === "bugbounty" ? "Bug bounty" : "Default");
     trace.goal = task.goal;
     if (task.presentation==="create_document") {

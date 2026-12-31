@@ -77,7 +77,7 @@ async function check(ctx){
     await page.locator(".wb-editor").first().fill(text);
     await page.locator(".wb-send:enabled").click();
     await page.getByText(done,{exact:true}).waitFor({timeout:22000});
-    await page.locator(".ki-profile-control select:enabled").waitFor();
+    await page.locator(".ki-profile-control > button:enabled").waitFor();
   }
   await send("Show the reading club materials","Materials ready");
   const doc=card("create_document");

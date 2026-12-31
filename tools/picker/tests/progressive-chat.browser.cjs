@@ -49,7 +49,7 @@ async function check(ctx){
   const send=question.getByRole("button",{name:"Send answer",exact:true});
   try{
     await p.goto(url+"/pages/sidepanel.html");
-    await p.locator(".ki-profile-control select:enabled").waitFor();
+    await p.locator(".ki-profile-control > button:enabled").waitFor();
     await p.locator(".wb-model-name").filter({hasText:"Fast reader"}).waitFor();
     assert.ok(pending.size,"provider has to be available while the first lookup is pending");
     await p.locator(".wb-editor").first().fill("Prepare the club notices and a seating table, and ask me when and where.");

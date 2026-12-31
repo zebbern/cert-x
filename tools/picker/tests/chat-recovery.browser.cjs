@@ -19,7 +19,7 @@ withProfile(async open=>{
     await send(page,question);
     await page.locator(".wb-stop-button").waitFor({state:"hidden"});
     await page.locator(".wb-assistant-body").first().waitFor();
-    await page.locator(".ki-profile-control select:enabled").waitFor();
+    await page.locator(".ki-profile-control > button:enabled").waitFor();
     assert.equal(requests.length,1,"visible partial text must never trigger a full automatic replay");
     await page.getByText(partial,{exact:true}).waitFor();
     await resume(page).waitFor();

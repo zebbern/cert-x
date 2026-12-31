@@ -56,7 +56,7 @@ async function openPanel(profile, restart, use, connection) {
 
     await page.goto(origin + "/pages/sidepanel.html");
     if (!catalog) await page.locator(".wb-model-name").filter({ hasText: "Text" }).waitFor();
-    await page.locator(".ki-profile-control select:enabled").waitFor();
+    await page.locator(".ki-profile-control > button:enabled").waitFor();
     await use(page, answer => { response = answer; }, requests, endpoints);
   } finally { await context.close(); }
 }

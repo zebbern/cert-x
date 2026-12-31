@@ -71,7 +71,7 @@ withProfile(async open=>{
       await page.locator(".wb-editor").first().fill(text);
       await page.locator(".wb-send:enabled").click();
       await page.getByText(answer,{exact:true}).waitFor();
-      await page.locator(".ki-profile-control select:enabled").waitFor();
+      await page.locator(".ki-profile-control > button:enabled").waitFor();
       return requests.at(-1);
     };
     // Reattaching a file with the same name is a new decision, even when

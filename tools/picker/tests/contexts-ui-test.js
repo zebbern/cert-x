@@ -152,12 +152,14 @@ async function main() {
   await panel.locator(".wb-settings-back").click();
   // Direct management should return to this chat without opening a tab or changing its settings.
   const pagesBefore = context.pages().length;
-  for (const [control, title] of [["Workspace", "Workspaces"], ["Profile", "Profiles"]]) {
-    await panel.getByLabel(control, { exact: true }).selectOption("manage");
+  for (const [control, section, title] of [["Workspace", "workspaces", "Workspaces"], ["Profile", "profiles", "Profiles"]]) {
+    await panel.getByLabel(control, { exact: true }).click();
+    await panel.getByRole("menuitem", { name: "Manage " + section, exact: true }).click();
     await panel.frameLocator(`iframe[title="${title}"]`).locator("main:not([inert])").waitFor();
     await panel.locator(".wb-settings-back").click();
     await panel.locator(".wb-settings-page").waitFor({ state: "hidden" });
-    assert.equal(await panel.getByLabel(control, { exact: true }).inputValue(), "");
+    assert.equal(await panel.locator(".ki-workspace-name").count(), 0);
+    assert.equal(await panel.getByLabel("Profile", { exact: true }).innerText(), "Default");
   }
   await panel.locator(".wb-composer-model .wb-mode-toggle").click();
   await panel.getByRole("menuitem", { name: "Manage models" }).click();
@@ -165,10 +167,15 @@ async function main() {
   await panel.locator(".wb-settings-back").click();
   await panel.locator(".wb-settings-page").waitFor({ state: "hidden" });
   assert.equal(context.pages().length, pagesBefore);
-  await panel.getByLabel("Workspace", { exact: true }).selectOption(workspace.id);
-  await panel.waitForFunction(id => document.querySelector('[aria-label="Workspace"]').value === id, workspace.id);
+  await panel.getByLabel("Workspace", { exact: true }).click();
+  await panel.getByRole("menuitemradio").filter({ hasText: workspace.name }).click();
+  await panel.locator(".ki-workspace-name").filter({ hasText: workspace.name }).waitFor();
   assert.equal(await panel.locator(".ki-workspace-name").innerText(), workspace.name);
-  await panel.getByRole("option", { name: "Research", exact: true }).waitFor({ state: "attached" });
+  // The workspace default is the inherited (checked) profile choice.
+  await panel.getByLabel("Profile", { exact: true }).click();
+  assert.match(await panel.getByRole("menuitemradio", { checked: true }).innerText(), /Research/);
+  await panel.keyboard.press("Escape");
+  await panel.locator(".ki-profile-control .ki-mm").waitFor({ state: "hidden" });
   async function send(text) {
     const before = requests.length; await panel.locator(".wb-editor").first().click(); await panel.keyboard.type(text); await panel.keyboard.press("Enter");
     try { await panel.getByText("CONTEXT-OK " + (before + 1), { exact: true }).waitFor(); }
@@ -192,7 +199,8 @@ async function main() {
   assert.ok(request.tools.some(tool => tool.function.description.includes("[Chosen]")));
   assert.ok(!request.tools.some(tool => tool.function.description.includes("[Unused]")));
   assert.deepEqual(discoveries, ["/mcp/chosen"]);
-  await panel.getByLabel("Profile", { exact: true }).selectOption("coding");
+  await panel.getByLabel("Profile", { exact: true }).click();
+  await panel.getByRole("menuitemradio", { name: "Coding", exact: true }).click();
   request = await send("Coding context proof"); assert.ok(request.tools.some(tool => tool.function.name === "local_run_command"));
   const command = request.tools.find(tool => tool.function.name === "local_run_command"); assert.ok(!command.function.parameters.required.includes("cwd"));
   assert.match(JSON.stringify(request.messages), /targeted, maintainable edits/);
@@ -226,15 +234,13 @@ async function main() {
   assert.equal(state.chats[nextSession].workspaceId, workspace.id);
   request = await send("Explicit model override proof"); assert.equal(request.model, "mock/coding"); assert.match(JSON.stringify(request.messages), /WORKSPACE-EVIDENCE/);
   assert.ok(!request.tools.some(tool => tool.function.name === "local_run_command"), "New workspace chat inherits Research, not the old chat's Coding override");
-  await panel.reload(); await panel.getByLabel("Workspace", { exact: true }).waitFor();
-  await panel.waitForFunction(id => document.querySelector('[aria-label="Workspace"]').value === id, workspace.id);
+  await panel.reload(); await panel.locator(".ki-workspace-name").filter({ hasText: workspace.name }).waitFor();
   await panel.getByRole("button", { name: /history/i }).click();
-  await panel.getByLabel("Filter chats by workspace").selectOption(workspace.id);
-  await panel.waitForFunction(() => document.querySelectorAll(".wb-history-row").length === 2);
-  await panel.getByLabel("Filter chats by workspace").selectOption("none");
-  await panel.waitForFunction(() => document.querySelectorAll(".wb-history-row").length === 0);
-  await panel.getByLabel("Filter chats by workspace").selectOption("all");
-  await panel.waitForFunction(() => document.querySelectorAll(".wb-history-row").length === 2);
+  for (const [name, count] of [[workspace.name, 2], ["No workspace", 0], ["All chats", 2]]) {
+    await panel.getByLabel("Filter chats by workspace").click();
+    await panel.getByRole("menuitemradio", { name, exact: true }).click();
+    await panel.waitForFunction(expected => document.querySelectorAll(".wb-history-row").length === expected, count);
+  }
   await panel.locator(".wb-history-page .wb-settings-back").click();
   await worker.evaluate(async owner => chrome.storage.local.set({ ki_task_outputs: [{ id: "shared-fixture", owner, at: Date.now(), name: "evidence.txt", data: btoa("SHARED-OUTPUT-EVIDENCE"), encoding: "base64", mime: "text/plain", kind: "file" }] }), session);
   await panel.locator(".ki-output-tray > summary").click();
@@ -251,7 +257,8 @@ async function main() {
   await panel.getByRole("button", { name: "Manage workspaces" }).waitFor();
   assert.equal(await panel.getByLabel("Workspace", { exact: true }).count(), 0);
   assert.equal((await api("state")).workspaces.length, 0);
-  await panel.getByLabel("Profile", { exact: true }).selectOption("bugbounty");
+  await panel.getByLabel("Profile", { exact: true }).click();
+  await panel.getByRole("menuitemradio", { name: "Bug bounty", exact: true }).click();
   await panel.locator(".ki-security-panel > summary").click();
   await panel.getByLabel("Security target page", { exact: true }).waitFor();
   await panel.waitForFunction(() => [...document.querySelectorAll('.ki-security-panel button')].some(button => button.textContent.trim() === 'Start scan' && !button.disabled), null, { timeout: 10000 });

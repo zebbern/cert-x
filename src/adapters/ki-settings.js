@@ -3,15 +3,20 @@ function kiSettingsTitle(section, lang) {
   return kiSettingsDirectory.title(section, lang);
 }
 
-function KiManageModels({ lang, onOpen }) {
+// The last row of a picker menu: it leaves the menu for a settings section.
+function KiManageRow({ label, onOpen }) {
   return (0, A.jsxs)("button", {
-    type: "button", className: "ki-mm-row ki-manage-models", role: "menuitem", onClick: () => onOpen("models"),
+    type: "button", className: "ki-mm-row ki-manage-row", role: "menuitem", onClick: onOpen,
     children: [
       (0, A.jsx)(ft, { className: "ki-manage-icon", "aria-hidden": true }),
-      (0, A.jsx)("span", { className: "ki-mm-name", children: lang === "zh-CN" ? "管理模型" : "Manage models" }),
+      (0, A.jsx)("span", { className: "ki-mm-name", children: label }),
       (0, A.jsx)(ht, { className: "ki-manage-icon", "aria-hidden": true }),
     ],
   });
+}
+
+function KiManageModels({ lang, onOpen }) {
+  return (0, A.jsx)(KiManageRow, { label: lang === "zh-CN" ? "管理模型" : "Manage models", onOpen: () => onOpen("models") });
 }
 
 // Remember which model shortcut opened the editor before React removes the composer.
@@ -49,7 +54,7 @@ function KiSettingsPage({ initialSection = "home", initialProvider, returnFocus,
     // The composer controls remount after closing a directly opened section.
     requestAnimationFrame(() => {
       if (document.activeElement !== document.body) return;
-      const target = { profiles: ".ki-profile-control select", workspaces: ".ki-workspace-control :is(select,button)", models: ".wb-composer-model .wb-mode-toggle" }[initialSection];
+      const target = { profiles: ".ki-profile-control > button", workspaces: ".ki-workspace-control > button", models: ".wb-composer-model .wb-mode-toggle" }[initialSection];
       const opener = returnFocus && document.querySelector(returnFocus);
       (opener || target && document.querySelector(target) || document.querySelector(".wb-topnav-settings > button"))?.focus();
     });

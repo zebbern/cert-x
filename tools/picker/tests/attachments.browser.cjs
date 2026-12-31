@@ -38,7 +38,7 @@ async function main() {
       });
     });
     await page.goto("chrome-extension://" + base + "/pages/sidepanel.html");
-    await page.locator(".ki-profile-control select:enabled").waitFor();
+    await page.locator(".ki-profile-control > button:enabled").waitFor();
     await page.locator(".wb-model-name").filter({ hasText: /sample/i }).waitFor();
     const input = page.locator(".wb-file-input"), tray = page.locator(".wb-att-tray");
     const rows = page.locator(".ki-attachment-failures li"), send = page.locator(".wb-send");

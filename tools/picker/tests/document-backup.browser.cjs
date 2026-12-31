@@ -42,7 +42,7 @@ async function panel(withCatalog,run) {
     const connections = withCatalog ? [{ id:"demo",label:"Sample",presetId:"local",apiKey:"",host:"http://127.0.0.1:"+server.address().port+"/v1" }] : [];
     await worker.evaluate(connections=>chrome.storage.local.set({ sidepanel_language:"en",sidepanel_connections:connections }),connections);
     await page.goto(base+"/pages/sidepanel.html");
-    await page.locator(".ki-profile-control select:enabled").waitFor();
+    await page.locator(".ki-profile-control > button:enabled").waitFor();
     return await run(page);
   } finally { await ctx.close(); }
 }

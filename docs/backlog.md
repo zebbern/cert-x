@@ -6,10 +6,9 @@
    not fixed): when observations are not what makes a graph big, the 2 MiB
    cap still drops all of them and saves above 2 MiB (the result reports the
    count); a failed `kiContextResolve` sends a write to `chat:<owner>`
-   instead of the shared `ws:<id>` graph; `graph_write` twice received
-   `nodes` as a JSON string in the 2026-12-31 BugStore run (parse it rather
-   than fail); nodes saved before 2026-10-28 with slash or space ids can be
-   read but not updated; there is no way to remove one node short of `reset`.
+   instead of the shared `ws:<id>` graph; nodes saved before 2026-10-28 with
+   slash or space ids can be read but not updated; there is no way to remove
+   one node short of `reset`.
 3. **Load-only test failures** (low value): three tests fail only under
    stalls far beyond realistic load — `tools/picker/tests/context.test.js`
    (20 s), `tools/ptk/authz-transport.test.mjs` (10 s) and the IAST taint-TTL
@@ -34,9 +33,8 @@
    by hand, and `stream-liveness.browser.cjs` stayed red on `main` from
    6551dd3 to 2026-12-31. Give them a place in CI (the Windows runner has
    Chromium; some need a `KI_TEST_HOOKS=1` build) or a scheduled run.
-8. **Friction from the 2026-12-31 BugStore run** (25.5 min, 12 finding
-   groups): the model set a `Cookie` header with fetch, which drops it, and
-   worked around with `document.cookie` instead of request replay;
-   `security_evidence_package` needs a candidate id and was not retried; the
-   DAST engine fuzzed the agent's own test accounts mid-chain, which it
-   worked around with fresh accounts and atomic scripts.
+8. **Evidence packages for findings proven by hand.** `security_evidence_package`
+   builds a package per scanner candidate. In the 2026-12-31 BugStore run
+   (25.5 min, 12 finding groups) every finding was proven with the agent's own
+   requests, so none had a candidate and the run ended without packages. Decide
+   whether captured or replayed evidence should package a hand-proven finding.

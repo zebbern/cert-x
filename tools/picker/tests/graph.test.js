@@ -318,7 +318,7 @@ test("graph_digest lists what is still untested, the chains, and playbooks for t
   assert.deepEqual(digest.untestedParams, ["callback"]);
   assert.deepEqual(digest.attackPaths, [{ steps: ["open redirect on next", "token in redirect URL"], endsAt: "none", unprovenLinks: 1, next: { from: "open redirect on next", to: "token in redirect URL" } }]);
   // The visited /search would match SQL injection; only the untested surface counts, routes and params alike.
-  assert.deepEqual(digest.suggestedPlaybooks, [{ playbook: "File upload attacks", matches: ["/Upload/Avatar"] }, { playbook: "SSRF and out-of-band", matches: ["callback"] }]);
+  assert.deepEqual(digest.suggestedPlaybooks, [{ playbook: "File upload attacks", proof: "Execution, or the uploaded file served from a place it should not reach; a 200 on upload alone is not a finding.", matches: ["/Upload/Avatar"] }, { playbook: "Open redirect", proof: "The application sends the browser to a host it does not own, from a URL a victim would plausibly click.", matches: ["callback"] }, { playbook: "SSRF and out-of-band", proof: "Attributed internal content in the response for in-band cases; a correlated callback to an owned listener for blind ones.", matches: ["callback"] }]);
   assert.deepEqual(digest.counts.byKind, { route: 3, param: 2, finding: 2, observation: 2 });
   assert.match(digest.hint, /graph_write/);
 });
@@ -348,11 +348,24 @@ test("playbook triggers match whole words: \"id\" does not match \"/guide\" and 
     { id: "d", kind: "route", label: "/summary" }, { id: "e", kind: "param", label: "userId" }] });
   const digest = await f.digest();
   assert.deepEqual(digest.suggestedPlaybooks, [
-    { playbook: "SQL injection", matches: ["/api/users/{id}/orders", "userId"] },
-    { playbook: "IDOR and access control", matches: ["/api/users/{id}/orders", "userId"] },
-    { playbook: "Business logic (purchase flows)", matches: ["/api/users/{id}/orders"] },
-    { playbook: "Agentic AI and LLM attacks", matches: ["/summary"] },
+    { playbook: "SQL injection", proof: "An output or differential tied to the injected condition, with a control payload that rules out ordinary error handling.", matches: ["/api/users/{id}/orders", "userId"] },
+    { playbook: "IDOR and access control", proof: "A second account's object read or changed with a content or state comparison; a status-code difference alone is ambiguous.", matches: ["/api/users/{id}/orders", "userId"] },
+    { playbook: "Business logic (purchase flows)", proof: "A durable state change the rules forbid, shown by a later read.", matches: ["/api/users/{id}/orders"] },
+    { playbook: "Agentic AI and LLM attacks", proof: "An action executed or an instruction leaked that the system forbade; a refusal or an invented answer is not execution.", matches: ["/summary"] },
   ]);
+});
+
+test("every class playbook names the proof that separates it from a look-alike answer, and the newer classes trigger on their surface", async () => {
+  for (const pb of require("../../../src/adapters/ki-graph.js").KI_GRAPH_PLAYBOOKS.filter(pb => pb.id !== "pb:recon-entry")) {
+    assert.ok(pb.data.proof?.endsWith("."), pb.label + " states its proof");
+    assert.ok(pb.data.chain.length <= 8 && pb.data.chain.every(step => step.length <= 200), pb.label + " stays a chain, not a manual: " + pb.data.chain.length);
+  }
+  const f = fixture();
+  await f.write({ nodes: [{ id: "a", kind: "route", label: "/api/coupon/redeem" }, { id: "b", kind: "route", label: "/admin/invite" }, { id: "c", kind: "param", label: "q" }] });
+  const suggested = (await f.digest()).suggestedPlaybooks.map(item => item.playbook);
+  assert.ok(suggested.includes("Race conditions") && suggested.includes("Cross-site scripting (XSS)") && suggested.includes("Function-level access control (BFLA)"), suggested.join(", "));
+  // An admin action with no object id is function-level access control, not IDOR.
+  assert.ok(!suggested.includes("IDOR and access control"), suggested.join(", "));
 });
 
 test("past 2 MiB the observations written longest ago go first, with their edges, and only as many as needed", async () => {

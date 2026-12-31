@@ -91,3 +91,11 @@ test('selected-page inventory lists scoped routes and form methods without copyi
  const run=f.agentResult('start',{}, {runId:'run-1',state:'running',engines:['DAST'],surfaceMap:result});
  assert.deepEqual(plain(run.surfaceMap),plain(result));
 });
+test('a precondition error reaches the model with the state it found, its exit and retryable',async()=>{
+ const f=await fixture();
+ const error=Object.assign(Error('The local security executor is not connected.'),{code:'precondition_not_met',retryable:true,recovery:'Ask the user to turn on local access, then call again.',state:{localExecutor:'disconnected'},userAction:true});
+ assert.deepEqual(plain(f.context.kiSecurityErrorResult(error)),{error:'The local security executor is not connected.',code:'precondition_not_met',retryable:true,recovery:'Ask the user to turn on local access, then call again.',state:{localExecutor:'disconnected'},userAction:true});
+ // Nothing is invented for an error that carries none of it, and a refusal keeps its shape.
+ assert.deepEqual(plain(f.context.kiSecurityErrorResult(Error('plain'))),{error:'plain'});
+ assert.deepEqual(plain(f.context.kiSecurityErrorResult(Object.assign(Error('x'),{code:'invalid_target_tab',retryable:false,recovery:'y'}))),{error:'x',code:'invalid_target_tab',retryable:false,recovery:'y'});
+});

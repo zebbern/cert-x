@@ -126,7 +126,9 @@ async function kiSecurityTargetTab(tabId) {
   return tab;
 }
 function kiSecurityErrorResult(error) {
-  return { error: error.message, ...(error.runId ? { runId: error.runId } : {}), ...(error.code ? { code: error.code } : {}), ...(error.retryable === false ? { retryable: false, recovery: error.recovery } : {}) };
+  // A precondition carries the state it found and the one action that changes it.
+  return { error: error.message, ...(error.runId ? { runId: error.runId } : {}), ...(error.code ? { code: error.code } : {}),
+    ...(error.retryable === false ? { retryable: false, recovery: error.recovery } : error.retryable === true ? { retryable: true, recovery: error.recovery, ...(error.state ? { state: error.state } : {}), ...(error.userAction ? { userAction: true } : {}) } : {}) };
 }
 function kiSecurityOwner(session) { if (typeof session !== 'string' || !/^[a-zA-Z0-9_-]{1,150}$/.test(session)) throw Error('Choose a chat before using security testing.'); return kiWorkspaceOwner(session); }
 function kiSecurityScopeAllows(value, scope) {

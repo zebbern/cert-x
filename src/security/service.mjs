@@ -1,6 +1,7 @@
 import { SETTINGS_KEY, cleanSettings, resolveConfig, validateOptions, validateLimits, validateScope, scopeAllows, scopeWithin, copy } from './config.mjs';
 import { OPERATION_SCHEMAS, validateOperationSelection } from './engine/operation-arguments.mjs';
 import { INVARIANT_FIELDS } from './engine/finding-package.mjs';
+import { precondition } from './engine/precondition.mjs';
 import { actionableCoverage } from './engine/coverage.mjs';
 
 export const RUNS_KEY = 'ki_security_runs';
@@ -179,6 +180,8 @@ export function createSecurityService(runtime, { storage = globalThis.chrome?.st
     });
   }
   function argumentsFor(run, args = {}) { return { ...copy(run.runtimeHandle || {}), ...args, tabId: run.tabId, sessionId: run.runtimeId, scanId: run.runtimeId, runId: run.runId, engines: run.engines }; }
+  // The scans this chat owns, newest first: what an error hands back when it needs a scan runId.
+  const scanChoices = (context, limit = 10) => [...runs.values()].filter(run => run.kind !== 'operation' && run.owner === context.owner).sort((a, b) => b.createdAt - a.createdAt).slice(0, limit).map(run => ({ runId: run.runId, state: run.state, engines: run.engines }));
   function contextFor(run, context = {}) { return { ...context, owner: run.owner, workspaceId: run.workspaceId, tabId: run.tabId, scope: run.scope, config: run.config, runId: run.runId }; }
   function bindBackends(runtimeContext, caller) {
     if (typeof caller.localExecute === 'function') runtimeContext.localExecute = (action, args) => caller.localExecute(action, args, runtimeContext);
@@ -231,7 +234,8 @@ export function createSecurityService(runtime, { storage = globalThis.chrome?.st
           // Creation may still be awaiting a local session/job handle while the
           // UI polls. Do not send a status request with an undefined identity.
           if (!run.runtimeHandle) return publicRun(run);
-          const execution = live.get(id); if (!execution) throw Error('The original local execution context is unavailable. Reopen explicitly.');
+          const execution = live.get(id); if (!execution) throw precondition('The original local execution context is unavailable.', { runId: id, operation: run.operation, state: run.state },
+            run.operation === 'browser' ? 'Call security_browser with action "reopen" and this runId, then repeat.' : 'This ' + run.operation + ' run lost its live context. Start it again with security_' + run.operation + '.');
           const result = checked(await runtime.invoke(run.operation, externalArguments(run, externalStatusAction(run.operation)), execution.context));
           const state = result.persistent === true || result.active === true ? 'running' : runState(result, run.state);
           evidence.set(id, { operation: run.operation, result: copy(result), capturedAt: now() });
@@ -637,7 +641,7 @@ export function createSecurityService(runtime, { storage = globalThis.chrome?.st
           return { ...copy(result), runId: prior.runId };
         }
         let sourceRun;
-        if (['candidate','evidencePackage'].includes(capability) || capability === 'utility' && input.tool === 'api_explorer' && input.runId) { sourceRun = owned(input.runId, context); if (!sourceRun.runtimeId) throw Error('This run has no native scan evidence.'); input.sessionId = sourceRun.runtimeId; if (!context.scope?.origins?.length) context.scope = copy(sourceRun.scope); }
+        if (['candidate','evidencePackage'].includes(capability) || capability === 'utility' && input.tool === 'api_explorer' && input.runId) { sourceRun = owned(input.runId, context); if (!sourceRun.runtimeId) { const scans = scanChoices(context); throw precondition('This run has no native scan evidence.', { runId: sourceRun.runId, kind: sourceRun.kind, operation: sourceRun.operation, engines: copy(sourceRun.engines || []), scans }, scans.length ? 'This operation takes a scan. Repeat with runId ' + scans[0].runId + ', the newest scan in state.scans.' : 'This operation takes a scan. Start one with security_start_scan and use its runId.'); } input.sessionId = sourceRun.runtimeId; if (!context.scope?.origins?.length) context.scope = copy(sourceRun.scope); }
         if (capability === 'evidencePackage' && input.action === 'create' && input.replayRunIds != null) input.proof = proofSteps(input.replayRunIds, input.invariant, context);
         if (['macro', 'capture'].includes(capability) && input.action === 'stop') {
           const existing = [...runs.values()].find(run => run.owner === context.owner && run.kind === 'operation' && run.operation === capability && ACTIVE.has(run.state) && (tabId == null || run.tabId === tabId));

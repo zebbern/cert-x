@@ -432,6 +432,18 @@ test('a finding proven by hand is packaged from owned replay runs and a complete
   assert.deepEqual(call.args.proof,[{runId:proof.runId,...replayed}]);assert.deepEqual(call.args.invariant,invariant);assert.equal(call.args.title,'Hand-proven');
   assert.equal(call.context.sourceRun.runId,scan.runId);assert.equal(call.args.sessionId,'native-1');
 });
+test('a runId without native scan evidence is refused with this chat’s scans, newest first, and the one to use',async()=>{
+  let clock=1000;const f=fixture({},{now:()=>clock++});f.runtime.describe=async()=>({operations:['startScan','replay','evidencePackage']});
+  f.runtime.invoke=async op=>op==='startScan'?{ok:true,sessionId:'native-'+clock,status:'running'}:{request:{url:'https://app.test/'},response:{statusCode:200,statusLine:'HTTP/1.1 200 OK'}};
+  const older=await f.start(),replay=await f.service.handle('execute',{capability:'replay',tabId:1,arguments:{request:{url:'https://app.test/'}}},f.context),newest=await f.service.handle('start',{tabId:2,engines:['DAST']},f.context);
+  assert.notEqual(newest.runId,older.runId,'two scans, so the order in the error can be checked');
+  await f.service.handle('start',{tabId:1,engines:['DAST']},{...f.context,owner:'chat-b'});
+  const use=()=>f.service.handle('execute',{capability:'evidencePackage',tabId:1,arguments:{action:'list',runId:replay.runId}},f.context);
+  await assert.rejects(use(),error=>error.code==='precondition_not_met'&&error.retryable===true&&error.state.runId===replay.runId&&error.state.operation==='replay'&&error.recovery==='This operation takes a scan. Repeat with runId '+newest.runId+', the newest scan in state.scans.'&&error.state.scans.map(scan=>scan.runId+' '+scan.state).join(',')===[newest,older].map(scan=>scan.runId+' running').join(','),'only this chat’s scans, newest first');
+  const g=fixture({},{now:()=>clock++});g.runtime.describe=async()=>({operations:['startScan','replay','evidencePackage']});g.runtime.invoke=async op=>op==='startScan'?{ok:true,sessionId:'native-1',status:'running'}:{request:{url:'https://app.test/'},response:{statusCode:200,statusLine:'HTTP/1.1 200 OK'}};
+  const lone=await g.service.handle('execute',{capability:'replay',tabId:1,arguments:{request:{url:'https://app.test/'}}},g.context);
+  await assert.rejects(g.service.handle('execute',{capability:'evidencePackage',tabId:1,arguments:{action:'list',runId:lone.runId}},g.context),error=>error.state.scans.length===0&&/Start one with security_start_scan/.test(error.recovery));
+});
 test('revocation stops passive observation even without another network request',async()=>{
  const f=fixture();let allowed=true;f.context.recheck=async()=>{if(!allowed)throw Error('Permission revoked');};
  const run=await f.service.handle('start',{tabId:1,engines:['IAST']},f.context);allowed=false;await f.service.handle('revalidate');

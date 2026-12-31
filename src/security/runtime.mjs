@@ -6,6 +6,7 @@ import { buildIastDocumentSource } from './engine/iast-bootstrap.mjs';
 import { createIastDocuments } from './engine/iast-documents.mjs';
 import { createCookiePolicies } from './engine/cookies.mjs';
 import { OPERATION_SCHEMAS } from './engine/operation-arguments.mjs';
+import { precondition } from './engine/precondition.mjs';
 import { readProgressResponse } from './engine/progress.mjs';
 import { parseSpec, specSummary, describeOperations, createApiOperations } from './engine/openapi.mjs';
 import { createCandidateWorkflows } from './engine/candidates.mjs';
@@ -263,7 +264,7 @@ export function createSecurityRuntime({resources}={}) {
     }
   });
   browser.tabs.onRemoved.addListener(tabId=>{captureOwners.delete(tabId);captureContexts.delete(tabId);helperScopes.release(tabId).catch(()=>{});});
-  function assertIdle() {if(globalThis.certXSecurityCompatibility?.isBusy?.())throw admissionError('A legacy comparison or targeted test is using the security runtime.');}
+  function assertIdle() {if(globalThis.certXSecurityCompatibility?.isBusy?.())throw precondition('A legacy comparison or targeted test is using the security runtime.',{busy:'targeted_test'},'A targeted test (security_targeted_*) or account verification is still running. Wait for it to finish, or stop it with security_targeted_stop and its batchId, then call again.');}
   function assertOwner(context, allowAborted = false) {if(typeof context?.owner!=='string'||!context.owner)throw Error('Security operations require a chat owner.');if(!allowAborted)context.signal?.throwIfAborted();}
   function sessionFor(args,context) {
     const id=args.sessionId||args.scanId||args.id;
@@ -408,7 +409,7 @@ export function createSecurityRuntime({resources}={}) {
       return candidateWorkflows.invoke(operation,args,context,primary?.scan,recording);
     }
     if(['browser','raw','oast','zap'].includes(operation)){
-      if(typeof context.localExecute!=='function')throw Error('The local security executor is not connected.');
+      if(typeof context.localExecute!=='function')throw precondition('The local security executor is not connected.',{localExecutor:'disconnected'},'The native host carries this operation. Ask the user to turn on local access in cert-x settings and connect the native host, then call again.',{userAction:true});
       const supported={browser:['create','list','status','navigate','inspect','interact','screenshot','login','capture','verify','reopen','close','import','export','readArtifact','runCandidate','getJob','cancelJob'],raw:['http1','http2','websocket','desync','evidence'],oast:['create','status','events','probe','wait','stop','cleanup','export'],zap:['status','start','progress','stop','findings','evidence']};
       if(!supported[operation].includes(args.action))throw Error('Unknown '+operation+' action.');
       const input=operation==='browser'&&args.action==='interact'?{...args,action:args.interaction}:args;

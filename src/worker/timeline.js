@@ -145,6 +145,8 @@ function eo(e, t, n, r = A(), child = false) {
   switch (t.type) {
     case "media.omitted":
       return [...e,{kind:"notice",id:t.uuid,level:"warn",mediaKey:t.mediaKey,text:k(r,"run.mediaOmitted",{files:t.files})}];
+    case "value.mistyped":
+      return [...e,{kind:"notice",id:t.uuid,level:"warn",text:k(r,"run.valueMistyped",{written:t.written,returned:t.returned})}];
     case `text.delta`: {
       let n = no(e, `assistant`);
       if (n >= 0) {

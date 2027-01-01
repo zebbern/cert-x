@@ -40,6 +40,7 @@ export default {
   "bg.failModelUnavailable": "当前模型已不可用，且目录中没有可替代的模型，请稍候重试",
   "bg.failAttachment": "无法使用 {files}。请编辑消息并替换或移除附件。",
   "run.mediaOmitted": "本次请求未附带之前的媒体（{files}）。已保留可用的提取文本。",
+  "run.valueMistyped": "答案中的一个值与工具返回的值相差一个字符。答案写的是：{written}。工具返回的是：{returned}。",
   "bg.failPartialReply": "回复中断，已保留收到的内容。",
   "bg.failNetwork": "网络连接失败—检查网络或代理后点这里重试",
   "bg.failProviderError": "模型服务暂时不可用（HTTP {status}）—稍后点这里重试",

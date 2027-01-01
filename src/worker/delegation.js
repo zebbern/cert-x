@@ -22,6 +22,22 @@ async function oP(e) {
     : e.parentSignal.addEventListener("abort", i, {
         once: !0,
       });
+  // A subagent runs on the chat's model unless its workspace or profile names one for
+  // subagents, the work with the most calls and the least judgment. A model that cannot
+  // be had is no reason to refuse the work: the subagent runs on the chat's model, and
+  // its result says so.
+  let subagentLlm = e.llm,
+    modelHint = "";
+  const context = kiContextFor(e.parentConversationId);
+  if (context.subagentModel)
+    try {
+      const { selection } = await kiModelForContext(context, r.signal, context.subagentModel);
+      if (!selection) throw Error("The subagent model is unavailable.");
+      subagentLlm = (await connectChatModel(selection, e.llm.systemPrompt)).llm;
+    } catch (error) {
+      if (r.signal.aborted) throw error;
+      modelHint = "The subagent model " + context.subagentModel.modelId + " could not be used, so the subagent ran on the chat's model. Choose another under Profiles or Workspaces.";
+    }
   let go = async (resume) => {
     const said = text => ({ role: "user", content: [{ type: "text", text }], toolCalls: [] });
     // A resume continues the interrupted transcript, so its tool results are
@@ -30,7 +46,7 @@ async function oP(e) {
       { result: i, messages: a } = await runConversation({
         initialMessages: o,
         conversationId: t,
-        llm: e.llm,
+        llm: subagentLlm,
         signal: r.signal,
         onEvent: n,
         profile: "subagent",
@@ -44,6 +60,7 @@ async function oP(e) {
     return {
       text: sP(a).trim() || "(subagent produced no text)",
       tabId: Tt(t)?.primaryTabId,
+      ...(modelHint ? { detailHint: modelHint } : {}),
     };
   };
   try {

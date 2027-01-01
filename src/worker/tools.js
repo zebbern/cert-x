@@ -278,26 +278,24 @@ function AP(e, t, n) {
             };
           let work;
           try {
-            return {
-              output: (
-                await oP({
-                  prompt: i.prompt,
-                  description: i.description,
-                  parentSignal: r.signal,
-                  parentConversationId: e,
-                  llm: t,
-                  parentToolCallId: r.toolCallId,
-                  onWork: (messages) => {
-                    work = messages;
-                  },
-                  ...(n === void 0
-                    ? {}
-                    : {
-                        onChildEvent: n,
-                      }),
-                })
-              ).text,
-            };
+            const ran = await oP({
+              prompt: i.prompt,
+              description: i.description,
+              parentSignal: r.signal,
+              parentConversationId: e,
+              llm: t,
+              parentToolCallId: r.toolCallId,
+              onWork: (messages) => {
+                work = messages;
+              },
+              ...(n === void 0
+                ? {}
+                : {
+                    onChildEvent: n,
+                  }),
+            });
+            // A subagent that could not get its own model ran on the chat's.
+            return { output: ran.text, ...(ran.detailHint ? { detailHint: ran.detailHint } : {}) };
           } catch (e) {
             if (r.signal.aborted) throw e;
             return {

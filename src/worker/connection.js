@@ -82,14 +82,21 @@ var ye = new Map();
 var be = new Map();
 var xe = new Set();
 var Se = null;
+// Tabs where an evaluate timed out. Its timeout does not cancel the script, which keeps the
+// page and the target busy, so nothing more is evaluated there until a reload stops it.
+var kiHungScripts = new Set();
 chrome.tabs.onRemoved.addListener((e) => {
   ve.delete(e);
   be.delete(e);
   xe.delete(e);
+  kiHungScripts.delete(e);
   ce(e);
   if (Se === e) {
     Se = null;
   }
+});
+chrome.webNavigation.onCommitted.addListener((e) => {
+  if (e.frameId === 0) kiHungScripts.delete(e.tabId);
 });
 kiBrowserChrome.debugger.onDetach.addListener((e) => {
   if (e.tabId) {
@@ -160,15 +167,16 @@ async function E(e, t, n) {
       r,
       false
     );
-  let i;
+  let i, kiTimedOut = false;
   const a = new Promise((e, n) => {
     i = setTimeout(() => {
+      kiTimedOut = true;
       // A timed-out evaluate is not cancelled: its script keeps running and keeps sending
       // its requests, so the page and the target stay busy with them.
       n(
         Error(
           t === `Runtime.evaluate`
-            ? `${t} timed out after ${we / 1e3}s — the tab may be closed, crashed or detached, or busy with a script from an earlier evaluate, which its own timeout does not stop. Re-check the tab (list_tabs); if it is there, reload it (navigate) to stop the script. Send bulk requests with security_replay_request or a scan, not a page loop.`
+            ? `${t} timed out after ${we / 1e3}s. Its script keeps running in the tab, so evaluate is refused there until the tab is reloaded (navigate to its URL), which stops the script. For many requests, run them in parallel or in batches, or send them with security_replay_request.`
             : `${t} timed out after ${we / 1e3}s — the tab may be closed, crashed, or the debugger detached. Re-check the tab (list_tabs / navigate) before retrying.`
         )
       );
@@ -202,6 +210,12 @@ async function E(e, t, n) {
       ...(s ? [s] : []),
     ]);
   } catch (e) {
+    // The command itself is still before Chrome. Later commands on the tab are queued behind
+    // it, a reload included, so the queue is let past it; an evaluate also marks the tab.
+    if (kiTimedOut) {
+      kiBrowserChrome.debugger.release?.({ tabId: kiDialogTab }, t);
+      if (t === `Runtime.evaluate`) kiHungScripts.add(kiDialogTab);
+    }
     throw _e(e);
   } finally {
     clearTimeout(i);

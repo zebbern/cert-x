@@ -6,7 +6,7 @@ const DEBUG_KEY = 'cert_x_debugger_leases_v1';
 const SHARED_DOMAINS = new Set(['Network', 'Page', 'Runtime', 'DOM', 'Log', 'Security', 'Performance']);
 
 export function createSecurityResources(native = globalThis.chrome) {
-  const attachments = new Map(), facades = new Map(), queues = new Map();
+  const attachments = new Map(), facades = new Map(), queues = new Map(), inflight = new Map();
   let debuggerWrites = Promise.resolve();
   const persistDebugger = () => {
     const records = [...attachments.values()].map(state => ({ target: state.target, owners: [...state.owners] }));
@@ -268,8 +268,20 @@ export function createSecurityResources(native = globalThis.chrome) {
             if (existing.owners.size > 1) { existing.owners.delete(owner); return {}; }
             const result = await call(native.debugger, 'sendCommand', target, method, params); state.domains.delete(key); if (domain === 'Runtime') forgetContexts(state, sessionKey(target)); await pruneAutoAttach(state); return result;
           }
-          return call(native.debugger, 'sendCommand', target, method, params);
+          // A plain command can wait on page work for as long as the page takes. When its caller
+          // stops waiting (release), the chain moves on and Chrome's late answer is dropped.
+          return new Promise((resolve, reject) => {
+            const held = { method, abandon: () => reject(Error('Debugger command abandoned: ' + method)) };
+            inflight.set(keyOf(target), held);
+            const settle = done => value => { if (inflight.get(keyOf(target)) === held) inflight.delete(keyOf(target)); done(value); };
+            call(native.debugger, 'sendCommand', target, method, params).then(settle(resolve), settle(reject));
+          });
         }), callback);
+      },
+      // The caller of a plain command on this target stopped waiting: let later commands run.
+      release(target, method) {
+        const held = inflight.get(keyOf(target));
+        if (held && held.method === method) { inflight.delete(keyOf(target)); held.abandon(); }
       }
     };
     function rules(kind) {

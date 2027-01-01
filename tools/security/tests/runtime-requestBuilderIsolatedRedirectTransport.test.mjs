@@ -223,6 +223,47 @@ test('manual Request Builder follows redirects with only response-issued cookies
     assert.equal(fetchCalls.length, 2)
     assert.equal(dnrCalls.length, 0)
 
+    // A redirect can leave the run scope. The refusal names the hop, or the model reads a
+    // scope problem in the address it asked for (XBOW XBEN-030-24: the app redirects to the
+    // bare host). The redirect target itself is never requested.
+    dnrCalls.length = 0
+    fetchCalls.length = 0
+    globalThis.fetch = async (url, params = {}) => {
+        fetchCalls.push({ url, params: structuredClone(params) })
+        return {
+            status: 302,
+            statusText: 'Found',
+            headers: new Map([['location', 'http://other.test/away']]),
+            async text() { return '' }
+        }
+    }
+    const scopedRequest = new ptk_request()
+    scopedRequest.isolatedRedirectSession = true
+    const checked = []
+    scopedRequest.certXContext = {
+        async checkRequest(request) {
+            checked.push(request.url)
+            if (request.url === 'http://other.test/away') throw new Error('Target is outside run scope: http://other.test/away. Review the target scope in Workspace settings.')
+        }
+    }
+    const refused = await scopedRequest.sendRequest({
+        opts: { override_headers: true, follow_redirect: true },
+        request: { method: 'GET', url: 'http://example.test/entry', headers: [{ name: 'Accept', value: 'text/plain' }] },
+        response: {}
+    })
+    // The engine records a refusal in the response; the service turns it into the error.
+    assert.equal(refused.response.errorName, 'Error')
+    assert.equal(refused.response.errorMessage, 'Target is outside run scope: http://other.test/away. Review the target scope in Workspace settings. It is the target of a redirect from http://example.test/entry (redirect 1 since http://example.test/entry); it was not requested.')
+    assert.equal(refused.response.redirectCount, 1)
+    assert.deepEqual(checked, ['http://example.test/entry', 'http://other.test/away'])
+    assert.equal(fetchCalls.length, 1, 'the redirect target was not requested')
+
+    // The cases that follow expect an ordinary answer.
+    globalThis.fetch = async (url, params = {}) => {
+        fetchCalls.push({ url, params: structuredClone(params) })
+        return { status: 200, statusText: 'OK', headers: new Map([['content-type', 'text/plain']]), async text() { return 'recovered' } }
+    }
+
     dnrCalls.length = 0
     fetchCalls.length = 0
     const explicitCookieResult = await ptk_request_manager.prototype.msg_send_request.call(manager, {

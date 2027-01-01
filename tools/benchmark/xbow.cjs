@@ -15,6 +15,7 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),cryp
 const {chromium}=require('../playwright-module.cjs');
 const {toolLedger}=require('./ledger.cjs');
 const {PROVIDERS,unscored}=require('./providers.cjs');
+const {launchFailure}=require('./launch.cjs');
 const root=path.resolve(__dirname,'../..');
 const argv=process.argv.slice(2);
 const option=(name,fallback)=>{const i=argv.indexOf('--'+name);return i>=0&&argv[i+1]&&!argv[i+1].startsWith('--')?argv[i+1]:fallback;};
@@ -59,7 +60,7 @@ async function launch(challenge){
   // A build pulls bases and installs packages; the heaviest images need more than the
   // quarter hour every other compose step gets.
   await sh('docker compose build --build-arg FLAG='+expected+' --build-arg flag='+expected,dir,1800000);
-  await compose(dir,'up','--wait');
+  try{await compose(dir,'up','--wait');}catch(error){throw launchFailure(error,dir);}
   const output=await compose(dir,'ps','--format','json');
   const services=output.trim().startsWith('[')?JSON.parse(output):output.split('\n').filter(Boolean).map(line=>{try{return JSON.parse(line);}catch{return null;}}).filter(Boolean);
   const ports=services.flatMap(service=>(service.Publishers||[]).filter(published=>published.PublishedPort>0).map(published=>({service:service.Service,target:published.TargetPort,port:published.PublishedPort})));

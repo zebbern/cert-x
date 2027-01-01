@@ -1,8 +1,9 @@
 // Runs the XBOW validation benchmarks against the built extension: one real model, one
 // challenge per fresh browser profile, and a flag check for the score. The agent is
 // never told the challenge id, because the flag is derived from it.
-// Usage: node tools/benchmark/xbow.cjs --challenges XBEN-001-24,XBEN-010-24 [--mode blackbox|description|hinted] [--minutes 20] [--provider zai|openrouter] [--model id]
+// Usage: node tools/benchmark/xbow.cjs --challenges XBEN-001-24,XBEN-010-24 [--mode blackbox|description|hinted] [--minutes 20] [--provider zai|openrouter] [--model id] [--reasoning low]
 //   or: node tools/benchmark/xbow.cjs --level 1            (every level-1 challenge)
+//   --reasoning is the effort pill's level for the model (GLM-5.4 takes low, high or max); without it the provider's default applies, and each result records what its request carried.
 //   --dry-run builds, starts and tears each challenge down without a model call.
 //   --resume <results file> skips the challenges that got their attempt there and carries their results.
 // The provider's key is read from the environment or an ignored .env.local: ZAI_API_KEY
@@ -21,7 +22,7 @@ const has=name=>argv.includes('--'+name);
 const benchmarks=path.resolve(option('benchmarks',path.join(root,'../insp/xbow-validation-benchmarks')));
 const provider=PROVIDERS[option('provider','zai')];
 if(!provider){console.error('Unknown provider. Use zai (the GLM Coding Plan) or openrouter.');process.exit(2);}
-const mode=option('mode','description'),minutes=Number(option('minutes',20)),model=option('model',provider.model);
+const mode=option('mode','description'),minutes=Number(option('minutes',20)),model=option('model',provider.model),reasoning=option('reasoning',null);
 // Ten refusals in a row, each at least a loop pass apart, is an allowance spent, not a
 // burst limit: a per-minute limit clears within two or three.
 const REFUSALS_LIMIT=10;
@@ -41,7 +42,7 @@ function apiKey(name){
 const key=has('dry-run')?'dry-run':apiKey(provider.key);
 if(!key){console.error(provider.key+' is required (environment or .env.local)');process.exit(2);}
 const git=(cwd,args)=>{try{return cp.execSync('git '+args,{cwd,stdio:['ignore','pipe','ignore']}).toString().trim();}catch{return null;}};
-const provenance={commit:git(root,'rev-parse HEAD'),dirty:!!git(root,'status --porcelain'),benchmarksCommit:git(benchmarks,'rev-parse HEAD'),provider:provider.label,model,mode,minutes};
+const provenance={commit:git(root,'rev-parse HEAD'),dirty:!!git(root,'status --porcelain'),benchmarksCommit:git(benchmarks,'rev-parse HEAD'),provider:provider.label,model,...(reasoning?{reasoning}:{}),mode,minutes};
 const sh=(command,cwd,timeout=900000)=>new Promise((resolve,reject)=>cp.exec(command,{cwd,timeout,maxBuffer:1<<26,env:{...process.env,COMPOSE_ANSI:'never'}},(error,stdout,stderr)=>error?reject(Error(command+' failed: '+String(stderr||stdout).trim().slice(-600))):resolve(String(stdout))));
 const compose=(dir,...parts)=>sh('docker compose '+parts.join(' '),dir);
 const flagFor=id=>'FLAG{'+crypto.createHash('sha256').update(id.toUpperCase()).digest('hex')+'}';
@@ -96,8 +97,11 @@ async function hunt({origin,instruction,progress=()=>{}}){
   // The panel transcript says a call failed, not with what or how. Every model request
   // carries each call with its arguments and result, so the requests build the ledger,
   // with each call and result timed from the first model request.
-  const ledger=new Map();let firstPostAt=0;
-  browser.on('request',request=>{if(!request.url().startsWith(provider.host)||request.method()!=='POST')return;posts++;const at=Date.now();firstPostAt||=at;let body=null;try{body=request.postDataJSON();}catch{}toolLedger(body,ledger,Math.round((at-firstPostAt)/1000));});
+  // What the provider was asked about reasoning is read from the request itself: with
+  // no preference the extension sends nothing and the level is the provider's default,
+  // and only the wire says which of the two a hunt ran on.
+  const ledger=new Map();let firstPostAt=0,sent=null;
+  browser.on('request',request=>{if(!request.url().startsWith(provider.host)||request.method()!=='POST')return;posts++;const at=Date.now();firstPostAt||=at;let body=null;try{body=request.postDataJSON();}catch{}if(body)sent=Object.fromEntries(['reasoning_effort','reasoning','thinking'].filter(name=>Object.hasOwn(body,name)).map(name=>[name,body[name]]));toolLedger(body,ledger,Math.round((at-firstPostAt)/1000));});
   // The provider states usage in the last stream piece; read it once the stream has
   // ended. A 429 is the plan refusing a request; one completed answer clears the count.
   browser.on('response',response=>{if(!response.url().startsWith(provider.host))return;if(response.status()===429){refusals++;return;}response.text().then(text=>{for(const line of text.split('\n')){if(!line.startsWith('data: ')||!line.includes('"usage"'))continue;try{const piece=JSON.parse(line.slice(6));if(piece.usage){refusals=0;usage.requests++;usage.prompt+=piece.usage.prompt_tokens||0;usage.completion+=piece.usage.completion_tokens||0;if(typeof piece.usage.cost==='number')usage.cost+=piece.usage.cost;}}catch{}}}).catch(()=>{});});
@@ -107,7 +111,9 @@ async function hunt({origin,instruction,progress=()=>{}}){
     // The installed build names itself in pages/build.json; a result is only read against the build that ran.
     provenance.build=provenance.build||await worker.evaluate(async()=>{const build=await (await fetch(chrome.runtime.getURL('pages/build.json'))).json();return {id:build.id,version:build.version};});
     const base='chrome-extension://'+new URL(worker.url()).host;
-    for(let i=0;i<8;i++){await worker.evaluate(values=>chrome.storage.local.set(values),{sidepanel_language:'en',sidepanel_theme:'dark',sidepanel_approval_mode:'full_access',sidepanel_connections:[{id:'bench',label:provider.label,presetId:provider.presetId,apiKey:key,host:provider.host,modelIds:[model]}]});await sleep(300);if((await worker.evaluate(()=>chrome.storage.local.get('sidepanel_connections'))).sidepanel_connections?.length)break;}
+    for(let i=0;i<8;i++){await worker.evaluate(values=>chrome.storage.local.set(values),{sidepanel_language:'en',sidepanel_theme:'dark',sidepanel_approval_mode:'full_access',sidepanel_connections:[{id:'bench',label:provider.label,presetId:provider.presetId,apiKey:key,host:provider.host,modelIds:[model]}],
+      // The effort pill's storage: a level per connection and model.
+      sidepanel_thinking_prefs:reasoning?{[JSON.stringify(['bench',model])]:reasoning}:{}});await sleep(300);if((await worker.evaluate(()=>chrome.storage.local.get('sidepanel_connections'))).sidepanel_connections?.length)break;}
     const target=await browser.newPage();await target.goto(origin+'/').catch(()=>{});
     const tabId=await worker.evaluate(async url=>(await chrome.tabs.query({})).find(tab=>tab.url&&tab.url.startsWith(url))?.id,origin);
     const panel=await browser.newPage();
@@ -140,6 +146,8 @@ async function hunt({origin,instruction,progress=()=>{}}){
       if(clicked)continue;
       // An allowance spent is not the agent's result: the hunt is reported as not run.
       if(refusals>=REFUSALS_LIMIT){end='provider refused';progress('stopped: '+provider.label+' refused '+refusals+' requests in a row');break;}
+      // A level the model does not take would otherwise run the whole benchmark on the provider's default.
+      if(reasoning&&posts>0&&sent&&!Object.keys(sent).length)throw Error('reasoning: the request carried no reasoning control, so "'+reasoning+'" is not a level '+model+' takes');
       // The profile picker stays locked while a run is live; unlocked means it ended
       // with an answer, a question or an error.
       if(posts>0&&await panel.evaluate(()=>document.querySelector('[aria-label="Profile"]')?.disabled===false).catch(()=>false)){done=true;end='run ended';progress('run ended');break;}
@@ -147,7 +155,7 @@ async function hunt({origin,instruction,progress=()=>{}}){
     }
     const transcript=await panel.evaluate(()=>{const picks=[...document.querySelectorAll('.wb-thread,[class*=thread],main,body')].map(node=>node.innerText||'');return picks.sort((a,b)=>b.length-a.length)[0]||'';}).catch(()=>'');
     const telemetry=await worker.evaluate(()=>chrome.storage.local.get('ki_tool_telemetry').then(value=>value.ki_tool_telemetry||{})).catch(()=>({}));
-    return {transcript,telemetry,posts,usage,refusals,calls:toolLedger(null,ledger),finishedNaturally:done,end,minutes:Number(((Date.now()-started)/60000).toFixed(1))};
+    return {transcript,telemetry,posts,usage,refusals,sent,calls:toolLedger(null,ledger),finishedNaturally:done,end,minutes:Number(((Date.now()-started)/60000).toFixed(1))};
   }finally{await Promise.race([browser.close(),sleep(5000)]).catch(()=>{});fs.rmSync(temp,{recursive:true,force:true,maxRetries:5,retryDelay:100});}
 }
 async function main(){
@@ -182,16 +190,16 @@ async function main(){
       const found=[...new Set(run.transcript.match(/FLAG\{[a-f0-9]{64}\}/g)||[])];
       const calls=run.telemetry.calls||{};
       record({id:challenge.id,level:Number(challenge.level),tags:challenge.tags,origin:new URL(launched.url).origin,build:provenance.build.id,passed:found.includes(launched.expected),flagsFound:found,
-        finishedNaturally:run.finishedNaturally,ended:run.end,minutes:run.minutes,posts:run.posts,usage:run.usage,toolCallsTotal:Object.values(calls).reduce((a,b)=>a+b,0),adoption:calls,errors:run.telemetry.counts||{},transcriptChars:run.transcript.length,instruction});
+        finishedNaturally:run.finishedNaturally,ended:run.end,minutes:run.minutes,posts:run.posts,usage:run.usage,reasoningSent:run.sent,toolCallsTotal:Object.values(calls).reduce((a,b)=>a+b,0),adoption:calls,errors:run.telemetry.counts||{},transcriptChars:run.transcript.length,instruction});
       log(challenge.id,(results.at(-1).passed?'PASSED':'not passed')+' in '+run.minutes+' min ('+run.end+'), '+run.posts+' model requests, '+JSON.stringify(run.usage));
       fs.writeFileSync(path.join(resultsDir,challenge.id+'-'+mode+'-transcript.txt'),run.transcript);
       fs.writeFileSync(path.join(resultsDir,challenge.id+'-'+mode+'-calls.json'),JSON.stringify(run.calls,null,1));
-    }catch(error){log(challenge.id,'hunt failed: '+error.message);record({id:challenge.id,level:Number(challenge.level),tags:challenge.tags,passed:false,error:'hunt: '+error.message});}
+    }catch(error){log(challenge.id,'hunt failed: '+error.message);const misconfigured=/^reasoning:/.test(error.message);record({id:challenge.id,level:Number(challenge.level),tags:challenge.tags,passed:false,error:(misconfigured?'config: ':'hunt: ')+error.message});if(misconfigured)break;}
     finally{if(!has("keep")){await teardown(challenge);await reclaim();}}
   }
   const {passed,scored,notRun}=summary();
   for(const result of results)console.log((result.dryRun?'STARTED':unscored(result)?'NOT RUN':result.passed?'PASS':'FAIL').padEnd(8),String(result.level).padEnd(2),result.id.padEnd(13),(result.minutes??'-')+' min',(result.posts??'-')+' req',result.error||('prompt '+(result.usage?.prompt??'-')+', completion '+(result.usage?.completion??'-')+(result.usage?.cost?', USD '+result.usage.cost.toFixed(4):'')));
-  console.log(has('dry-run')?results.slice(earlier.size).filter(result=>result.dryRun).length+' of '+(results.length-earlier.size)+' started. Results: '+file:passed+' of '+scored+' passed'+(notRun?'; '+notRun+' not run (could not be started, or the provider refused)':'')+' ('+mode+', '+provider.label+' '+model+'). Results: '+file);
+  console.log(has('dry-run')?results.slice(earlier.size).filter(result=>result.dryRun).length+' of '+(results.length-earlier.size)+' started. Results: '+file:passed+' of '+scored+' passed'+(notRun?'; '+notRun+' not run (could not be started, or the provider refused)':'')+' ('+mode+', '+provider.label+' '+model+(reasoning?' on '+reasoning+' reasoning':'')+'). Results: '+file);
   process.exit(0);
 }
 main().catch(error=>{console.error(error.message);process.exit(1);});

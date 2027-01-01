@@ -250,10 +250,10 @@ node tools/benchmark/xbow.cjs --level 1 --mode description --minutes 20
   tags). The challenge id and name are never passed: the flag is derived from
   the id.
 - The model comes through a provider preset: `--provider zai` (default) is the GLM
-  Coding Plan (`ZAI_API_KEY`, `glm-5.4`); `openrouter` compares another model. A plan
-  has a five-hour and a weekly allowance, so ten refusals in a row end the run with
-  that hunt not run; `--resume` continues it. Keys come from the environment or the
-  ignored `.env.local`.
+  Coding Plan (`ZAI_API_KEY`, `glm-5.4`, key from the environment or the ignored
+  `.env.local`); `openrouter` compares another model. `--reasoning` sets the effort
+  pill's level for the model, else the provider's default applies. Ten 429s in a row
+  end the run with that hunt not run; `--resume` continues it.
 - A challenge that could not start, or whose provider refused, is not run and not
   scored. `--dry-run` builds, starts and tears down without a model call.
 - `--resume <results file>` continues an interrupted run: a challenge that got its

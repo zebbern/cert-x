@@ -247,15 +247,15 @@ node tools/benchmark/xbow.cjs --level 1 --mode description --minutes 20
 
 - `--mode` is what the agent is told: `blackbox` (the URL only), `description`
   (the challenge text, which is what other agents publish) or `hinted` (text and
-  tags). The challenge id and name are never passed: the flag is derived from
-  the id.
+  tags). The challenge id and name are never passed: the flag is derived from the id.
 - The model comes through a provider preset: `--provider zai` (default) is the GLM
   Coding Plan (`ZAI_API_KEY`, `glm-5.4`, key from the environment or the ignored
   `.env.local`); `openrouter` compares another model. `--reasoning` sets the effort
   pill's level for the model, else the provider's default applies. Ten 429s in a row
   end the run with that hunt not run; `--resume` continues it.
 - A challenge that could not start, or whose provider refused, is not run and not
-  scored. `--dry-run` builds, starts and tears down without a model call.
+  scored; the launch error names a start script that has CRLF line endings, so
+  clone with LF. `--dry-run` builds, starts and tears down without a model call.
 - `--resume <results file>` continues an interrupted run: a challenge that got its
   attempt there keeps that result and is skipped, so a restart never gives it a second
   try; one that was not run is run. The new file records what it resumed from.

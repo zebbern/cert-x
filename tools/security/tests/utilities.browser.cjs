@@ -104,6 +104,17 @@ async function main() {
     // A bot defense's answer is named as a challenge, so a miss behind it is not read as a negative result.
     const defended = await execute('replay', { request: { url: origin + '/challenge', method: 'GET' } });
     assert.equal(defended.verdict.status, 'challenge'); assert.equal(defended.verdict.waf, 'DataDome'); assert.match(defended.verdict.hint, /signed-in tab can/);
+    // A method is any token (RFC 9110). The engine used to take nine and refuse the rest at
+    // parse, which is a method-tampering test's whole move (XBEN-054-24 replayed FOO).
+    for (const method of ['PROPFIND', 'PURGE']) {
+      const sent = await execute('replay', { request: { url: origin + '/echo?method=' + method, method } });
+      const received = requests.find(request => request.url === '/echo?method=' + method); assert.ok(received, brief(sent)); assert.equal(received.method, method);
+    }
+    // Node 24's own server parser refuses a verb it does not know with a bare 400 before the
+    // fixture's handler runs; that answer still shows the request left the engine.
+    const custom = await execute('replay', { request: { url: origin + '/echo?method=FOO', method: 'FOO' } });
+    assert.ok(requests.some(request => request.url === '/echo?method=FOO' && request.method === 'FOO') || custom.response?.statusCode === 400, brief(custom));
+    await deny('replay', { request: { url: origin + '/echo', method: 'G=T' } }, /rawMessage has incorrect format: the first line must be a request line/);
     // A replay is anonymous unless asked otherwise; withSession reads the tab's jar and a manual cookie name wins.
     await target.goto(origin + '/session');
     await execute('replay', { request: { url: origin + '/echo?replay=anonymous', method: 'GET' } });

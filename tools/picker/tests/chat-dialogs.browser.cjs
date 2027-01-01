@@ -68,7 +68,9 @@ const server=http.createServer(async(req,res)=>{
     res.writeHead(200,{"Content-Type":"text/event-stream"});
     return res.end(frame({role:"assistant",content:"Dialog noted."})+frame({},"stop")+"data: [DONE]\n\n");
   }
-  const delta={tool_calls:[{index:0,id:test.id,type:"function",function:{name:"click",
+  const delta=test.tool?{tool_calls:[{index:0,id:test.id,type:"function",function:{name:test.tool,
+    arguments:JSON.stringify({tab:tabId,...test.arguments})}}]}
+    :{tool_calls:[{index:0,id:test.id,type:"function",function:{name:"click",
     arguments:JSON.stringify({tab:tabId,selector:test.selector ?? "#"+test.key})}}]};
   if(result) {
     test.receipt.resolve(typeof result.content==="string"?result.content:result.content.map(p=>p.text).join(""));
@@ -114,6 +116,20 @@ async function check(ctx){
   assert.match(failure.recovery,/snapshot.*ref|ref.*snapshot/i);
   assert.equal(failure.retryable,false);
   assert.doesNotMatch(failure.error,/Uncaught/);
+  // A real provider asked cdp for a body by an id the tab never saw.
+  // The result must carry the way to a body, not Chrome's bare code.
+  step={key:"unknown request",id:"unknown_body",requests:0,tool:"cdp",
+    arguments:{method:"Network.getResponseBody",params:{requestId:"72848.10"}},
+    receipt:Promise.withResolvers(),closed:Promise.withResolvers()};
+  step.closed.resolve();
+  await p.locator(".wb-editor").first().fill("Read the body of request 72848.10.");
+  await p.locator(".wb-send:enabled").click();
+  await p.getByText("Recorded unknown request",{exact:true}).waitFor();
+  await p.locator(".ki-profile-control > button:enabled").waitFor();
+  const unknown=JSON.parse((await step.receipt.promise).replace(/^<system>[^<]*<\/system>\s*/,""));
+  assert.match(unknown.error,/cdp: Network\.getResponseBody knows no request "72848\.10" on this tab/);
+  assert.match(unknown.recovery,/^network with cmd "start" on this tab before the request is made, cmd "list" for its requestId, cmd "detail" for its body\.$/);
+  assert.equal(unknown.retryable,false);
   let count=0;
   for(const f of forms){
     const key=f.late?"later":f.type;

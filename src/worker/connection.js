@@ -163,9 +163,13 @@ async function E(e, t, n) {
   let i;
   const a = new Promise((e, n) => {
     i = setTimeout(() => {
+      // A timed-out evaluate is not cancelled: its script keeps running and keeps sending
+      // its requests, so the page and the target stay busy with them.
       n(
         Error(
-          `${t} timed out after ${we / 1e3}s — the tab may be closed, crashed, or the debugger detached. Re-check the tab (list_tabs / navigate) before retrying.`
+          t === `Runtime.evaluate`
+            ? `${t} timed out after ${we / 1e3}s — the tab may be closed, crashed or detached, or busy with a script from an earlier evaluate, which its own timeout does not stop. Re-check the tab (list_tabs); if it is there, reload it (navigate) to stop the script. Send bulk requests with security_replay_request or a scan, not a page loop.`
+            : `${t} timed out after ${we / 1e3}s — the tab may be closed, crashed, or the debugger detached. Re-check the tab (list_tabs / navigate) before retrying.`
         )
       );
     }, we);

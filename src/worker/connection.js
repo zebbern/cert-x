@@ -82,8 +82,9 @@ var ye = new Map();
 var be = new Map();
 var xe = new Set();
 var Se = null;
-// Tabs where an evaluate timed out. Its timeout does not cancel the script, which keeps the
-// page and the target busy, so nothing more is evaluated there until a reload stops it.
+// Tabs where an evaluate timed out. Its timeout does not cancel the script: a loop that
+// never yields holds the page's thread, so nothing more is evaluated there until a reload
+// stops it.
 var kiHungScripts = new Set();
 chrome.tabs.onRemoved.addListener((e) => {
   ve.delete(e);
@@ -171,8 +172,8 @@ async function E(e, t, n) {
   const a = new Promise((e, n) => {
     i = setTimeout(() => {
       kiTimedOut = true;
-      // A timed-out evaluate is not cancelled: its script keeps running and keeps sending
-      // its requests, so the page and the target stay busy with them.
+      // A timed-out evaluate is not cancelled: its script keeps running in the page and
+      // keeps sending its requests.
       n(
         Error(
           t === `Runtime.evaluate`

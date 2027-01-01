@@ -59,6 +59,9 @@ test('run reference lookup returns only this chat and recovers source scans with
  await assert.rejects(f.service.handle('status',{runId:b.runId},f.context),error=>error.code==='run_reference_unavailable'&&error.retryable===false&&error.recovery.includes('security_list_runs'));
  await assert.rejects(f.service.handle('runs',{},{}),/Choose a chat/);
  await f.service.handle('stop',{runId:a.runId},f.context);await f.service.handle('stop',{runId:b.runId},{...f.context,owner:'other'});
+ // A source run left out of a package is a choice to name, with the chat's runs attached, not a run that "does not belong".
+ f.runtime.describe=async()=>({operations:['evidencePackage']});
+ await assert.rejects(f.service.handle('execute',{capability:'evidencePackage',arguments:{action:'create',replayRunIds:['r1']}},f.context),error=>error.code==='precondition_not_met'&&/runId returned by security_start_scan, or "latest"/.test(error.message)&&error.state.runs.some(run=>run.runId===a.runId));
 });
 
 test('unsupported utility selection fails before dispatch or run creation', async () => {

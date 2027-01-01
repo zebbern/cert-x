@@ -3,6 +3,22 @@ function kiChatReaderCatalog(tools, session) {
     Object.hasOwn(pP, tool.name) ? kiChatReaderContract(tool) : tool
   );
 }
+// A failed tab reference carries the tabs this conversation can still use, the working tab
+// first and then the most recently used, so the model picks one instead of spending a turn on list_tabs.
+async function kiTabChoices(n, s) {
+  const owned = new Set(gP.get(n) ?? []), borrowed = new Set(_P.get(n) ?? []);
+  const ids = [...new Set([s.primaryTabId, ...(await groupedTabs(s.sessionName)), ...owned, ...borrowed])].filter((id) => id != null);
+  const tabs = [];
+  for (const id of ids)
+    try {
+      const tab = await chrome.tabs.get(id);
+      tabs.push({ tabId: tab.id, url: tab.url ?? "", title: tab.title ?? "", used: tab.lastAccessed ?? 0, working: tab.id === s.primaryTabId });
+    } catch {}
+  return tabs.sort((a, b) => b.working - a.working || b.used - a.used).slice(0, 10).map(({ used, working, ...tab }) => tab);
+}
+function kiTabFailure(recovery, tabs) {
+  return { output: JSON.stringify({ success: false, retryable: false, recovery, ...(tabs.length ? { tabs } : {}) }), isError: true };
+}
 function kP(e, t, n, kiChatReader, kiView) {
   let r = mP[e];
   if (!r) throw Error(`tool-registry: no daemon tool registered for "${e}"`);
@@ -75,18 +91,11 @@ function kP(e, t, n, kiChatReader, kiView) {
             s.primaryTabId != null && t.add(s.primaryTabId);
             for (let e of gP.get(n) ?? []) t.add(e);
             for (let e of _P.get(n) ?? []) t.add(e);
-            if (!t.has(c))
-              return {
-                output: `Tool ${e} failed: tab ${c} is not part of this session — use list_tabs to see the tabs this conversation owns.`,
-                isError: !0,
-              };
+            if (!t.has(c)) return kiTabFailure(`Tool ${e} failed: tab ${c} is not part of this session. Pass one of tabs as tab, or call list_tabs.`, await kiTabChoices(n, s));
           }
           let l = c == null ? await hP(n) : await chrome.tabs.get(c).catch(() => null);
           if (o && l == null)
-            return {
-              output: `Tool ${e} failed: tab ${c} is no longer available — use list_tabs to select an available tab.`,
-              isError: !0,
-            };
+            return kiTabFailure(`Tool ${e} failed: tab ${c} is no longer available. Pass one of tabs as tab, or call list_tabs.`, await kiTabChoices(n, s));
           let u = l?.id ?? null,
             d = wP(e === `navigate` || e === `find_tab` ? a.url : l?.url),
             f;
@@ -133,11 +142,10 @@ function kP(e, t, n, kiChatReader, kiView) {
               isError: !0,
             };
           if (t.attachesBeforeRun !== !1) {
-            if (u == null)
-              return {
-                output: `Tool ${e} failed: no active tab found.`,
-                isError: !0,
-              };
+            if (u == null) {
+              const tabs = await kiTabChoices(n, s);
+              return kiTabFailure(tabs.length ? `Tool ${e} failed: no active tab found. Call attach_tab with one of tabs as tabId to make it the working tab.` : `Tool ${e} failed: no active tab found. Call navigate with the target URL to open one.`, tabs);
+            }
             if (e !== `navigate` && e !== `find_tab` && HN(l?.url))
               return {
                 output: `Tool ${e} can't run on the current tab (${l?.url}): it is a browser page that cannot be inspected. Use the navigate tool to open the target web page first, then retry.`,

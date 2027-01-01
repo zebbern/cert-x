@@ -1,4 +1,4 @@
-import { isBatchModel, modelCapabilities } from "./model-capabilities.mjs";
+import { isBatchModel, knownModelFacts, modelCapabilities } from "./model-capabilities.mjs";
 import { modelReasoning } from "./model-reasoning.mjs";
 
 export const PRESETS = [
@@ -74,6 +74,27 @@ export const PRESETS = [
     route: "chat-completions",
     keyOptional: false,
     keyHint: "Google AI Studio API key.",
+  },
+  {
+    id: "zai",
+    label: "Z.ai",
+    defaultHost: "https://api.z.ai/api/coding/paas/v4",
+    discovery: "openai-models",
+    route: "chat-completions",
+    keyOptional: false,
+    keyHint: "GLM Coding Plan API key. The plan serves GLM-5.4, GLM-5.3 and GLM-5.3-Flash.",
+    // The plan answers every other model name with one of these three (checked
+    // 2026-12-31), so this preset names its models instead of listing /models.
+    modelIds: ["glm-5.4", "glm-5.3-flash", "glm-5.3"],
+  },
+  {
+    id: "zai-standard",
+    label: "Z.ai (standard API)",
+    defaultHost: "https://api.z.ai/api/paas/v4",
+    discovery: "openai-models",
+    route: "chat-completions",
+    keyOptional: false,
+    keyHint: "Standard Z.ai API key, billed pay-as-you-go or from a usage bundle.",
   },
   {
     id: "local",
@@ -173,8 +194,9 @@ export function normalizeDiscoveredModels(payload, preset, connectionLabel, pinn
   return Array.from(pinned.size ? pinned : found.keys(), modelId => {
     const row = found.get(modelId);
     const name = [row?.display_name, row?.name].find(value => typeof value === "string" && value);
-    const context = row?.context_length ?? row?.top_provider?.context_length ?? row?.max_input_tokens ?? row?.max_context_length;
-    const capabilities = modelCapabilities(row, preset.route);
+    const known = knownModelFacts(preset.id, modelId);
+    const context = row?.context_length ?? row?.top_provider?.context_length ?? row?.max_input_tokens ?? row?.max_context_length ?? known?.maxContextTokens;
+    const capabilities = modelCapabilities(row, preset.route) ?? known?.capabilities;
     return {
       modelId,
       label: `${connectionLabel} · ${name || modelId}`,

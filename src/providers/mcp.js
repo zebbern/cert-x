@@ -26,6 +26,7 @@ const copy = {
     signed: "Signed in",
     postmanUs: "Sign in with your Postman account. No API key.",
     postmanEu: "Paste an API key created in the EU Postman account.",
+    zaiSearch: "Paste a GLM Coding Plan key. The model searches the web from Z.ai's servers; each search uses plan credits.",
     addKey: "Add with key",
     save: "Save",
     cancel: "Cancel",
@@ -61,6 +62,7 @@ const copy = {
     signed: "已登录",
     postmanUs: "用 Postman 账号登录，不需要 API key。",
     postmanEu: "粘贴在欧盟 Postman 账号里创建的 API key。",
+    zaiSearch: "粘贴 GLM Coding Plan 的 API key。模型通过 Z.ai 的服务器联网搜索，每次搜索消耗套餐额度。",
     addKey: "用密钥添加",
     save: "保存",
     cancel: "取消",
@@ -79,6 +81,8 @@ const copy = {
 const KNOWN = [
   { label: "Postman (US)", url: "https://mcp.postman.com/minimal", auth: "oauth", blurb: "postmanUs" },
   { label: "Postman (EU)", url: "https://mcp.eu.postman.com/minimal", auth: "token", blurb: "postmanEu" },
+  // https://docs.z.ai/devpack/mcp/search-mcp-server: one tool, web_search_prime.
+  { label: "Z.ai Web Search", url: "https://api.z.ai/api/mcp/web_search_prime/mcp", auth: "token", blurb: "zaiSearch" },
 ];
 
 let lang = "en";

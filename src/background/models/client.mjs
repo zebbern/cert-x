@@ -1,6 +1,6 @@
 import {ChatCompletions} from "./chat-completions.mjs";
 import {Messages} from "./messages.mjs";
-import {APIStatusError, APIModelUnavailableError, isRetryableError} from "./errors.mjs";
+import {APIModelUnavailableError, isRetryableError} from "./errors.mjs";
 import {generateReply} from "./stream.mjs";
 import {completionBudget, modelCapability, withBudget} from "./budget.mjs";
 import {emptyUsage} from "./usage.mjs";
@@ -39,8 +39,9 @@ async function chat(provider, systemPrompt, request, streamIdleTimeoutMs) {
     });
   } catch (error) {
     if (request.signal?.aborted) throw new DOMException("The operation was aborted.", "AbortError");
-    if (firstToken === undefined && error instanceof APIStatusError && error.statusCode === 404) {
-      throw new APIModelUnavailableError(error.message, error.requestId, provider.modelName);
+    // A provider may answer an unusable model with 404, 400 or 429.
+    if (firstToken === undefined && error instanceof APIModelUnavailableError) {
+      throw new APIModelUnavailableError(error.message, error.requestId, provider.modelName, error.statusCode);
     }
     throw error;
   }

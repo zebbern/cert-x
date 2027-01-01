@@ -80,11 +80,39 @@ test("direct APIs without model capabilities only get known Chat Completions cho
     ["groq","openai/gpt-oss-120b",["low","medium","high"]],
     ["local","gpt-oss:20b",["low","medium","high"]],
     ["local","gpt-5.2",undefined],
+    ["zai","glm-5.4",["low","high","max"]],
+    ["zai","glm-5.2",["off","high","max"],"thinking"],
+    ["zai","glm-5",["off","on"],"thinking"],
+    ["zai","glm-4.6",undefined],
   ]) {
     const [model] = catalog([],preset,[id]);
     assert.deepEqual(levels(model),expected,id);
     assert.equal(model.reasoningFormat,format,id);
   }
+});
+
+// https://docs.z.ai/api-reference/llm/chat-completion, read 2026-12-31: 5.4, 5.3
+// and 5.3-Flash force thinking and take only low/high/max; 5.2 adds a switch and
+// maps other efforts onto those; 5.1, 5 and 4.7 only switch; effort starts at 5.2.
+test("Z.ai offers each GLM family only the thinking controls its API documents",()=>{
+  const glm=id=>catalog([],"zai",[id])[0];
+  for (const id of ["glm-5.4","glm-5.3","glm-5.3-flash"]) {
+    assert.deepEqual(levels(glm(id)),["low","high","max"],id);
+    assert.equal(glm(id).defaultThinkingLevel,"max",id);
+    assert.equal(glm(id).reasoningFormat,undefined,id);
+  }
+  for (const id of ["glm-5.1","glm-4.7"]) assert.deepEqual(levels(glm(id)),["off","on"],id);
+  for (const id of ["glm-5.3-flashx","glm-5.3-flashx-legal","glm-future"])
+    assert.equal(levels(glm(id)),undefined,"undocumented IDs send nothing: "+id);
+  // Both endpoints share the rules, and every listed model resolves through the
+  // picker's own rows: the plan's three, and the thirteen /models listed on
+  // 2026-12-31 in the provider's order.
+  const rows=(preset,ids)=>catalog(ids.map(id=>({id})),preset);
+  assert.deepEqual(rows("zai",presetById("zai").modelIds).map(levels),[["low","high","max"],["low","high","max"],["low","high","max"]]);
+  const listed=["glm-4.5","glm-4.5-air","glm-4.6","glm-4.7","glm-5","glm-5-turbo","glm-5.1","glm-5.2","glm-5.3",
+    "glm-5.3-flash","glm-5.3-flashx","glm-5.3-flashx-legal","glm-5.4"];
+  assert.deepEqual(rows("zai-standard",listed).filter(m=>levels(m)).map(m=>m.modelId),
+    ["glm-4.7","glm-5","glm-5.1","glm-5.2","glm-5.3","glm-5.3-flash","glm-5.4"]);
 });
 
 test("Messages uses the model's own adaptive thinking and effort support for aliases",()=>{

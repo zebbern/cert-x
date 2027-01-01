@@ -57,6 +57,8 @@ const copy = {
       groq: "Fast hosted models",
       mistral: "Mistral chat models",
       gemini: "Google AI Studio",
+      zai: "GLM Coding Plan models",
+      "zai-standard": "GLM models, pay-as-you-go",
       local: "Ollama or LM Studio",
       custom: "Any OpenAI-style server",
       "anthropic-custom": "Any Claude-style server",
@@ -111,6 +113,8 @@ const copy = {
       groq: "高速托管模型",
       mistral: "Mistral 对话模型",
       gemini: "Google AI Studio",
+      zai: "GLM Coding Plan 套餐模型",
+      "zai-standard": "GLM 模型，按量付费",
       local: "本机 Ollama 或 LM Studio",
       custom: "任意 OpenAI 兼容服务",
       "anthropic-custom": "任意 Claude 兼容服务",
@@ -542,11 +546,16 @@ async function onTest() {
     if (revision !== edits.revision) return;
     let payload = {};
     try { payload = JSON.parse(bodyText); } catch { payload = {}; }
-    if (!response.ok) {
+    // A preset that names its models lists those, whatever /models reports. A
+    // rejected key or an outage still fails; any other answer shows the key got through.
+    const rejected = response.status === 401 || response.status === 403 || response.status >= 500;
+    const named = Boolean(preset.modelIds) && !rejected;
+    if (!response.ok && !named) {
       const detail = String(payload?.error?.message || payload?.message || bodyText || response.status).replaceAll(key, "••••").slice(0, 240);
       setStatus(`${response.status}: ${detail}`, "bad");
       return;
     }
+    if (named) payload = { data: preset.modelIds.map((id) => ({ id })) };
     const models = normalizeDiscoveredModels(payload, preset, $("name").value.trim() || preset.label, []);
     setStatus(models.length ? t().testOk : t().noModels, models.length ? "ok" : "bad");
     if (!models.length) showField("models", true);

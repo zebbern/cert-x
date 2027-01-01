@@ -89,7 +89,8 @@ test("MCP settings save a locally authorized connection and list its tools", asy
   await page.goto("chrome-extension://"+new URL(worker.url()).host+"/providers/providers.html?section=mcp");
   await page.locator("main:not([inert]) #mcp-known-heading").waitFor();
   await page.getByRole("heading",{name:"Postman (US)"}).waitFor();
-  await page.getByRole("button",{name:"Add with key",exact:true}).click();
+  // Several quick-connect servers take a key; this one is the EU Postman row.
+  await page.locator("#mcp-known .row").filter({hasText:"Postman (EU)"}).getByRole("button",{name:"Add with key",exact:true}).click();
   assert.equal(await page.locator("#mcp-url").inputValue(),"https://mcp.eu.postman.com/minimal");
 
   const connection = {url:base+"/mcp",label:"Mock OAuth"};
@@ -116,5 +117,10 @@ test("MCP settings save a locally authorized connection and list its tools", asy
   const after = await call("test");
   assert.equal(after.ok,true,after.error);
   assert.deepEqual(after.tools,["echo"]);
+  // The quick-connect list is hidden from the accessibility tree while a form is open.
+  await page.locator("#mcp-cancel").click();
+  const zai = page.locator("#mcp-known .row").filter({hasText:"Z.ai Web Search"});
+  await zai.getByRole("button",{name:"Add with key",exact:true}).click();
+  assert.equal(await page.locator("#mcp-url").inputValue(),"https://api.z.ai/api/mcp/web_search_prime/mcp");
   assert.deepEqual(errors,[]);
 });

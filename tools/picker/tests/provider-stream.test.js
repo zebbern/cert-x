@@ -269,6 +269,42 @@ test("404 identifies the missing model and preserves the provider request ID",as
     kiModel:connection.model,requestId:"library-12"});
 });
 
+// Z.ai's answers of 2026-12-31 (tools/security/evidence/zai-api): an unknown
+// model is a 400, and a model the plan excludes and an empty balance are 429s
+// that no retry can change.
+test("an unusable model or an empty balance is named as that and is never retried",async t=>{
+  const {createModel}=await import("../../../background/models/client.mjs");
+  const {httpError,isRetryableError}=await import("../../../background/models/errors.mjs");
+  let calls=0,reply;
+  t.mock.method(globalThis,"fetch",async()=>{
+    calls++;
+    return Response.json({error:reply.error},{status:reply.status,headers:{"x-request-id":"zai-7"}});
+  });
+  for (const [model,status,error,expected] of [
+    ["glm-nope",400,{code:"1211",message:"Unknown Model, please check the model code."},
+      {name:"APIModelUnavailableError",statusCode:400,kiModel:"glm-nope"}],
+    ["glm-5.3-flashx",429,{code:"1311",message:"Your current subscription plan does not yet include access to GLM-5.3-FlashX"},
+      {name:"APIModelUnavailableError",statusCode:429,kiModel:"glm-5.3-flashx"}],
+    ["glm-5.3-flashx-legal",429,{code:"1113",message:"Insufficient balance or no resource package. Please recharge."},
+      {name:"APIQuotaExhaustedError",statusCode:429}],
+  ]) {
+    reply={status,error}; calls=0;
+    const {llm}=createModel({...connection,model});
+    await assert.rejects(llm.chat(ask()),{...expected,requestId:"zai-7"});
+    assert.equal(calls,1,model+" is not retried");
+  }
+  for (const [status,message,name,retryable] of [
+    [429,"Requests rate limit exceeded","APIProviderRateLimitError",true],
+    [429,"Insufficient balance or no resource package. Please recharge.","APIQuotaExhaustedError",false],
+    [429,"You exceeded your current quota, please check your plan and billing details.","APIQuotaExhaustedError",false],
+    [400,"messages.content.type is invalid, allowed values: ['text']","APIStatusError",false],
+  ]) {
+    const error=httpError(status,message);
+    assert.equal(error.name,name,message);
+    assert.equal(isRetryableError(error),retryable,message);
+  }
+});
+
 test("a finish-only event has no delta, and a following usage event still counts", async t=>{
   const {createModel}=await import("../../../background/models/client.mjs");
   t.mock.method(globalThis,"fetch",async()=>events(

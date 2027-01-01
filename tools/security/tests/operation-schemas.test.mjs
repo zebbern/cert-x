@@ -38,3 +38,8 @@ test('managed transports expose the actual explicit HTTP/1 input and opt-in flag
  assert.deepEqual(schema.properties.responseQueue.required,['frontFraming','outer','injected','followup']);
  assert.equal(schema.properties.endAfterWrite.type,'boolean');
 });
+test('a package title and a report title are asked for in the same form, where each is entered',()=>{
+ const convention=/\[Component\]: \[Class\] via \[Mechanism\]/;
+ assert.match(OPERATION_SCHEMAS.evidencePackage.schema.properties.title.description,convention);
+ assert.match(OPERATION_SCHEMAS.candidate.schema.properties.title.description,convention);
+});

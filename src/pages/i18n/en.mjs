@@ -40,6 +40,7 @@ export default {
   "bg.failModelUnavailable": "The model in use is unavailable and the catalog has no replacement — please try again later",
   "bg.failAttachment": "Couldn’t use {files}. Edit the message to replace or remove the attachment.",
   "run.mediaOmitted": "Earlier media omitted from this request ({files}). Extracted text was kept where available.",
+  "run.valueMistyped": "A value in the answer is one character off the value a tool returned. Written: {written}. Returned: {returned}.",
   "bg.failPartialReply": "The reply was interrupted. The text received so far is saved.",
   "bg.failNetwork": "Network connection failed — check your network or proxy, then retry here",
   "bg.failProviderError": "The model service is temporarily unavailable (HTTP {status}) — retry here in a moment",

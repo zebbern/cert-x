@@ -76,37 +76,39 @@ async function runConversationLoop(e) {
   const interrupted = () => { if (!e.onInterrupted) return; try { n.closePendingToolResults(); e.onInterrupted(n.messages); } catch {} };
   for (;;)
     try {
-      return {
-        result: await runTurn({
-          kiBefore: async () => {
-            kiDialogStep(kiView);
-            (await kiGate(e.conversationId, e.signal), kiDrainSteer(e.conversationId, n, e.onContextMessage));
-          },
-          turnId: m,
-          signal: e.signal,
-          llm: e.llm,
-          buildMessages: i,
-          buildMessagesStrict: () => r(n.strictMessages),
-          buildMessagesMediaDegraded: () => r(n.mediaDegradedMessages),
-          buildMessagesMediaStripped: () => r(n.mediaStrippedMessages),
-          dispatchEvent: s,
-          tools: d,
-          ...(p === null
-            ? {}
-            : {
-                hooks: {
-                  beforeStep: async ({ signal: e }) => {
-                    await p?.beforeStep(e);
-                  },
-                  afterStep: async () => {
-                    await p?.afterStep();
-                  },
-                  shouldContinueAfterStop: (stop) => kiLateDialog(kiView, e, n, stop),
+      const result = await runTurn({
+        kiBefore: async () => {
+          kiDialogStep(kiView);
+          (await kiGate(e.conversationId, e.signal), kiDrainSteer(e.conversationId, n, e.onContextMessage));
+        },
+        turnId: m,
+        signal: e.signal,
+        llm: e.llm,
+        buildMessages: i,
+        buildMessagesStrict: () => r(n.strictMessages),
+        buildMessagesMediaDegraded: () => r(n.mediaDegradedMessages),
+        buildMessagesMediaStripped: () => r(n.mediaStrippedMessages),
+        dispatchEvent: s,
+        tools: d,
+        ...(p === null
+          ? {}
+          : {
+              hooks: {
+                beforeStep: async ({ signal: e }) => {
+                  await p?.beforeStep(e);
                 },
-              }),
-        }),
-        messages: n.messages,
-      };
+                afterStep: async () => {
+                  await p?.afterStep();
+                },
+                shouldContinueAfterStop: (stop) => kiLateDialog(kiView, e, n, stop),
+              },
+            }),
+      });
+      // A long value the answer retypes one character off a tool result is the harness's to
+      // set right: the tool's value is stated under the answer, which is left as written.
+      if (result.stopReason === "end_turn")
+        for (const { written, returned } of mistypedValues(n.messages)) s({ type: "value.mistyped", uuid: uN(), written, returned });
+      return { result, messages: n.messages };
     } catch (t) {
       if (p === null) throw (interrupted(), c(t), t);
       let n = t instanceof APIContextOverflowError || (t instanceof ChatError && t.code === ErrorCode.CONTEXT_OVERFLOW),

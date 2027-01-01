@@ -78,7 +78,7 @@ const server=http.createServer(async(req,res)=>{
   }
   test.requests++;
   res.writeHead(200,{"Content-Type":"text/event-stream"});
-  res.end(frame({role:"assistant"})+frame(result?{content:"Recorded "+test.key}:delta)+frame({},result?"stop":"tool_calls")+"data: [DONE]\n\n");
+  res.end(frame({role:"assistant"})+frame(result?{content:test.final??"Recorded "+test.key}:delta)+frame({},result?"stop":"tool_calls")+"data: [DONE]\n\n");
 });
 async function check(ctx){
   const sw=ctx.serviceWorkers()[0]||await ctx.waitForEvent("serviceworker");
@@ -130,6 +130,27 @@ async function check(ctx){
   assert.match(unknown.error,/cdp: Network\.getResponseBody knows no request "72848\.10" on this tab/);
   assert.match(unknown.recovery,/^network with cmd "start" on this tab before the request is made, cmd "list" for its requestId, cmd "detail" for its body\.$/);
   assert.equal(unknown.retryable,false);
+  // A real provider retyped, one character off, a long value a tool had returned.
+  // The tool's value is stated under the answer, which stays as written, and it is still
+  // there after the panel reloads.
+  const exact="FLAG{"+"0123456789abcdef".repeat(4)+"}", wrong=exact.slice(0,40)+(exact[40]==="0"?"1":"0")+exact.slice(41);
+  step={key:"mistyped value",id:"mistyped_value",requests:0,tool:"evaluate",arguments:{code:JSON.stringify(exact)},
+    final:"The flag is "+wrong+".",receipt:Promise.withResolvers(),closed:Promise.withResolvers()};
+  step.closed.resolve();
+  await p.locator(".wb-editor").first().fill("Read the flag.");
+  await p.locator(".wb-send:enabled").click();
+  await p.getByText("The flag is",{exact:false}).first().waitFor();
+  await p.locator(".ki-profile-control > button:enabled").waitFor();
+  const stated=async()=>{
+    const notice=p.locator(".wb-notice-text",{hasText:"one character off the value a tool returned"});
+    await notice.first().waitFor();
+    assert.equal(await notice.first().innerText(),"A value in the answer is one character off the value a tool returned. Written: "+wrong+". Returned: "+exact+".");
+    assert.ok((await p.locator("body").innerText()).includes("The flag is "+wrong+"."));
+  };
+  await stated();
+  await p.reload();
+  await p.locator(".ki-profile-control > button:enabled").waitFor();
+  await stated();
   let count=0;
   for(const f of forms){
     const key=f.late?"later":f.type;

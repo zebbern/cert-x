@@ -47,6 +47,7 @@ import {
   APIContentFilterError,
   APIEmptyResponseError,
   APIModelUnavailableError,
+  APIQuotaExhaustedError,
   isMediaError,
   unsupportedMediaType,
   invalidTranscript,

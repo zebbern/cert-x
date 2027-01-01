@@ -146,6 +146,39 @@ test("an unavailable catalog falls back to explicit model IDs in saved order",as
   await assert.rejects(discoverModels({...conn,modelIds:[]},async()=>new Response(null,{status:403})),{kind:"auth",status:403});
 });
 
+test("Z.ai's Coding Plan names its three models; its standard endpoint lists its models newest first",async t=>{
+  const urls=[];
+  t.mock.method(globalThis,"fetch",async (url,init)=>{
+    urls.push(url+" "+init.headers.Authorization);
+    // Six rows of what https://api.z.ai/api/paas/v4/models answered on 2026-12-31, oldest first.
+    return Response.json({object:"list",data:[
+      {id:"glm-4.5",object:"model",created:1753632000,owned_by:"z-ai"},
+      {id:"glm-5",object:"model",created:1770739200,owned_by:"z-ai"},
+      {id:"glm-5.3",object:"model",created:1786636800,owned_by:"z-ai"},
+      {id:"glm-5.3-flash",object:"model",created:1786636800,owned_by:"z-ai"},
+      {id:"glm-5.3-flashx",object:"model",created:1786636800,owned_by:"z-ai"},
+      {id:"glm-5.4",object:"model",created:1795406400,owned_by:"z-ai"},
+    ]});
+  });
+  const stored=[];
+  const catalog=createModelDiscovery({store:async(c,rows)=>{stored.push(c.presetId+":"+rows.length);},cached:async()=>null});
+  // The plan answers other model names with one of its three, so its list is known, not fetched.
+  const plan=await catalog([{id:"plan",label:"Z.ai",presetId:"zai",apiKey:"fixture"}],{connectionId:"plan",firstOnly:true});
+  assert.deepEqual(plan.failures,[]);
+  assert.deepEqual(Array.from(plan.models,m=>m.modelId),["glm-5.4","glm-5.3-flash","glm-5.3"]);
+  assert.deepEqual(urls,[],"nothing is fetched for a preset that names its models");
+  const standard=await catalog([{id:"std",label:"Z.ai (standard API)",presetId:"zai-standard",apiKey:"fixture"}],{connectionId:"std",firstOnly:true});
+  assert.deepEqual(urls,["https://api.z.ai/api/paas/v4/models Bearer fixture"]);
+  assert.deepEqual(Array.from(standard.models,m=>m.modelId),["glm-5.4","glm-5.3","glm-5.3-flash","glm-5.3-flashx","glm-5","glm-4.5"],
+    "the newest leads, and models that share a date keep the provider's order");
+  assert.equal(standard.models[0].label,"Z.ai (standard API) · glm-5.4");
+  assert.deepEqual(stored.sort(),["zai-standard:6","zai:3"],"each list is cached like any other catalog");
+  // An ID the list lacks can still be typed, with the ordinary fallback.
+  const typed={id:"glm",label:"Z.ai",presetId:"zai",apiKey:"fixture",modelIds:["glm-5.2"]};
+  assert.deepEqual((await discoverModels(typed,async()=>new Response(null,{status:404}))).map(m=>m.modelId),["glm-5.2"]);
+  await assert.rejects(discoverModels(typed,async()=>new Response(null,{status:401})),{kind:"auth",status:401});
+});
+
 test("official OpenRouter discovers the signed-in catalog and never replaces denied results with public models",async()=>{
   const connection={id:"user",label:"Reader",presetId:"openrouter",apiKey:"example"};
   const urls=[];

@@ -69,10 +69,19 @@ var APIEmptyResponseError = class extends ChatProviderError {
   }
 };
 export class APIModelUnavailableError extends APIStatusError {
-  constructor(message, requestId, model) {
-    super(404, message, requestId);
+  constructor(message, requestId, model, status = 404) {
+    super(status, message, requestId);
     this.name = "APIModelUnavailableError";
     this.kiModel = model;
+  }
+}
+
+// The account has no credit for this request. Z.ai reports it as 429
+// "Insufficient balance or no resource package" and OpenAI as insufficient_quota.
+export class APIQuotaExhaustedError extends APIStatusError {
+  constructor(status, message, requestId, retryMs) {
+    super(status, message, requestId, retryMs);
+    this.name = "APIQuotaExhaustedError";
   }
 }
 
@@ -83,7 +92,8 @@ function isRetryableError(error, canRetry = () => false) {
     error instanceof APIEmptyResponseError
     ? true
     : error instanceof APIStatusError
-      ? [408, 409, 429, 500, 502, 503, 504, 529].includes(error.statusCode)
+      ? [408, 409, 429, 500, 502, 503, 504, 529].includes(error.statusCode) &&
+        !(error instanceof APIQuotaExhaustedError) && !(error instanceof APIModelUnavailableError)
       : error instanceof ChatProviderError && !isMediaError(error) && canRetry(error);
 }
 var mediaFailures = [/unsupported media type for base64 image/, /invalid data url for image/];
@@ -146,15 +156,30 @@ var sizeFailures = [
   /content too large/,
   /request (?:body )?too large/,
 ];
+// A 429 that another request cannot change: Z.ai's code 1113, read on
+// 2026-12-31, is OpenAI's insufficient_quota.
+var quotaFailures = [
+  /insufficient[ _-]?(?:quota|balance)/,
+  /exceeded your current quota/,
+  /credit balance is too low/,
+];
+// A model that does not exist (Z.ai answers 400) or that the key's plan
+// excludes (Z.ai answers 429).
+var missingModel = /does not (?:yet )?include access to|unknown model/;
 function httpError(status, detail, requestId, headers) {
   const retryMs = retryAfter(headers);
-  const error = status === 429
-    ? new APIRateLimitError(detail, requestId, retryMs)
-    : exceedsContext(status, detail)
-      ? new APIContextOverflowError(status, detail, requestId, retryMs)
-      : tooLarge(status, detail)
-        ? new APIRequestTooLargeError(status, detail, requestId, retryMs)
-        : new APIStatusError(status, detail, requestId, retryMs);
+  const text = detail.toLowerCase();
+  const error = status === 404 || ((status === 400 || status === 429) && missingModel.test(text))
+    ? new APIModelUnavailableError(detail, requestId, undefined, status)
+    : status === 429 && quotaFailures.some((e) => e.test(text))
+      ? new APIQuotaExhaustedError(status, detail, requestId, retryMs)
+      : status === 429
+        ? new APIRateLimitError(detail, requestId, retryMs)
+        : exceedsContext(status, detail)
+          ? new APIContextOverflowError(status, detail, requestId, retryMs)
+          : tooLarge(status, detail)
+            ? new APIRequestTooLargeError(status, detail, requestId, retryMs)
+            : new APIStatusError(status, detail, requestId, retryMs);
   if (headers?.get?.("x-should-retry")?.toLowerCase() === "false") error.retryDenied = true;
   return error;
 }

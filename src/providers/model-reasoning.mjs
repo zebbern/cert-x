@@ -82,6 +82,15 @@ function knownModel(provider, id) {
       if (/^gemini-4-(neon|hydrogen)$/.test(name)) return options(extended);
       return;
     }
+    // https://docs.z.ai/api-reference/llm/chat-completion (reasoning_effort, thinking).
+    // 5.4, 5.3 and 5.3-Flash cannot turn thinking off; effort starts at 5.2.
+    // The per-turn switch dates from 4.7, and the flashx IDs are undocumented.
+    case "zai":
+    case "zai-standard":
+      if (/^glm-5\.(4|3|3-flash)$/.test(id)) return options(["low","high","max"], undefined, "max");
+      if (id === "glm-5.2") return options(["off","high","max"], "thinking", "max");
+      if (/^glm-(5\.1|5|4\.7)$/.test(id)) return options(["off","on"], "thinking", "on");
+      return;
     case "groq":
       if (/^openai\/gpt-oss-(20|120)b$/.test(id)) return options(standard);
       if (id === "qwen/qwen3.8-27b") return options(["off", ...standard]);

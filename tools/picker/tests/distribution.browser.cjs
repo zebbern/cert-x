@@ -51,6 +51,16 @@ async function check() {
     await models.locator("main:not([inert]) #editor").waitFor();
     await models.locator("#preset-button").click();
     await models.locator("#preset-menu [role=option]").first().waitFor();
+    // Z.ai has no model-list endpoint; its presets still come up ready to use.
+    const zai = models.locator("#preset-opt-zai");
+    assert.equal(await zai.locator(".picker-sub").textContent(), "GLM Coding Plan models");
+    await zai.click();
+    assert.equal(await models.locator("#host").inputValue(), "https://api.z.ai/api/coding/paas/v4");
+    await models.locator("#preset-button").click();
+    const standard = models.locator("#preset-opt-zai-standard");
+    assert.equal(await standard.locator(".picker-sub").textContent(), "GLM models, pay-as-you-go");
+    await standard.click();
+    assert.equal(await models.locator("#host").inputValue(), "https://api.z.ai/api/paas/v4");
     const list = await panel.evaluate(() => chrome.runtime.sendMessage({type:"HISTORY_LIST"}));
     assert.deepEqual(list.entries,[]);
     const missing = await panel.evaluate(() => chrome.runtime.sendMessage({type:"HISTORY_TITLE",chatId:"missing"}));

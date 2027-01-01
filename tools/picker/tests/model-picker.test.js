@@ -69,3 +69,18 @@ test("OpenRouter's own routes share the provider name and keep custom connection
   assert.equal(list.rows[1].vendor, "OpenRouter");
   assert.equal(list.rows[1].conn, "Library");
 });
+
+// The picker derives a logo key from the provider label alone, so a preset label
+// needs a matching key in src/panel/provider-icons.json.
+test("both Z.ai presets keep the Z.ai logo in the picker", () => {
+  const { presetById } = require("../../../src/providers/providers-catalog.mjs");
+  const names = Object.keys(require("../../../src/panel/provider-icons.json"));
+  const { kiSplit, kiVendorIcon } = vm.runInNewContext(source + "\n;({kiSplit,kiVendorIcon})",
+    { kiVendorIcons: Object.fromEntries(names.map(name => [name, { f: name }])) });
+  for (const id of ["zai", "zai-standard"]) {
+    const { label } = presetById(id);
+    const { vendor } = kiSplit({ modelId: "glm-5.4" }, label + " · glm-5.4");
+    assert.equal(vendor, label, id);
+    assert.ok(kiVendorIcon(vendor), label + " has no logo");
+  }
+});

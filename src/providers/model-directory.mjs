@@ -65,6 +65,10 @@ async function fetchCatalog(connection, request = fetch, signal) {
   const {apiKey,label,modelIds=[]} = connection;
   if (modelIds.length && modelIds.every(id => isBatchModel(preset.id,id)))
     throw failure("http",undefined,"Batch models cannot run live chat. Choose a model without :batch.");
+  // Z.ai's Coding Plan answers other model names with one of its three, so
+  // that preset names its models instead of listing what /models reports.
+  if (preset.modelIds && !modelIds.length)
+    return normalizeDiscoveredModels({data:preset.modelIds.map(id=>({id}))},preset,label,[]);
   const url = modelsUrl(preset,connectionHost(connection));
   const headers = {};
   if (preset.route === "messages") {
@@ -83,6 +87,8 @@ async function fetchCatalog(connection, request = fetch, signal) {
       throw failure(kind,status,label + " model discovery failed (HTTP " + status + ").");
     }
     payload = await response.json();
+    // Z.ai lists its oldest model first; lead the picker with the newest.
+    if (preset.id === "zai-standard" && Array.isArray(payload.data)) payload.data.sort((a,b)=>(b.created??0)-(a.created??0));
   } catch(error) {
     signal?.throwIfAborted();
     const problem = classify(error);

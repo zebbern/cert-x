@@ -25,12 +25,17 @@ function classifyFailure(error) {
         cls: "request-too-large",
         status: cause.statusCode,
       };
+    if (cause instanceof APIQuotaExhaustedError)
+      return {
+        cls: "quota-exhausted",
+        status: cause.statusCode,
+      };
     if (cause instanceof APIModelUnavailableError)
       return {
         cls: "model-unavailable",
         status: cause.statusCode,
         model: cause.kiModel,
-        detail: providerMessage(cause.message).replace(/^404 /, ""),
+        detail: providerMessage(cause.message).replace(/^\d{3} /, ""),
       };
     if (cause instanceof APIContentFilterError) {
       return {
@@ -123,6 +128,7 @@ var failureLabels = {
   auth: null,
   "connection-gone": "bg.failConnectionGone",
   "rate-limited": "bg.failRateLimited",
+  "quota-exhausted": "bg.failQuotaExhausted",
   "model-unavailable": "bg.failModelUnavailable",
   "context-overflow": "bg.failContextOverflow",
   "request-too-large": "bg.failRequestTooLarge",
@@ -163,6 +169,7 @@ var failureReasons = {
   auth: "bg.reasonAuth",
   "connection-gone": "bg.reasonConnectionGone",
   "rate-limited": "bg.reasonRateLimited",
+  "quota-exhausted": "bg.reasonQuotaExhausted",
   "model-unavailable": "bg.reasonModelUnavailable",
   "context-overflow": "bg.reasonContextOverflow",
   "request-too-large": "bg.reasonRequestTooLarge",

@@ -45,6 +45,26 @@ export function supportsInput(capabilities, type) {
   return capabilities?.inputs?.includes(type);
 }
 
+// What a model list leaves out. The inputs of GLM-5.4 and GLM-5.3-Flash and the
+// text-only GLM-5.3 were checked against the live API on 2026-12-31
+// (tools/security/evidence/zai-api); GLM-5.3-FlashX's follow Z.ai's API
+// reference example, and the windows follow its model overview. Video is left
+// out on purpose: Z.ai accepts an inline video without reading it. Models
+// absent here stay unknown.
+const zaiContext = {
+  "glm-5.4":1000000, "glm-5.3":1000000, "glm-5.3-flash":1000000, "glm-5.3-flashx":1000000,
+  "glm-5.3-flashx-legal":1000000, "glm-5.2":1000000, "glm-5.1":200000, "glm-5":200000,
+  "glm-4.7":200000, "glm-4.6":200000,
+};
+const zaiMultimodal = new Set(["glm-5.4", "glm-5.3-flash", "glm-5.3-flashx"]);
+export function knownModelFacts(presetId, modelId) {
+  if ((presetId !== "zai" && presetId !== "zai-standard") || !Object.hasOwn(zaiContext, modelId)) return;
+  return {
+    maxContextTokens: zaiContext[modelId],
+    capabilities: {inputs:zaiMultimodal.has(modelId) ? ["text", "image", "file"] : ["text"], maxOutputTokens:131072},
+  };
+}
+
 // OpenRouter publishes batch prices in the model index. These are not
 // live Chat Completions endpoints, even when they share a base model.
 export function isBatchModel(presetId, id) {

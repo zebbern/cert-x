@@ -1,9 +1,55 @@
 const {test} = require("node:test");
 const assert = require("node:assert/strict");
 const {normalizeDiscoveredModels, presetById} = require("../../../providers/providers-catalog.mjs");
+const {compatibleAttachment} = require("../../../providers/model-capabilities.mjs");
 const {createModelSettings} = require("../../../providers/model-settings.mjs");
 const {discoverModels} = require("../../../providers/model-directory.mjs");
 const router = {id:"library",presetId:"openrouter",label:"OpenRouter",apiKey:"fixture"};
+
+// Checked against https://api.z.ai on 2026-12-31 (tools/security/evidence/zai-api):
+// /models gives ids and dates only; GLM-5.4 and GLM-5.3-Flash read an inline
+// image and PDF, GLM-5.3 refused an image ("allowed values: ['text']"), and an
+// inline video was accepted without being read.
+test("Z.ai models carry the inputs and window that were checked live, and the parts cert-x sends are the ones Z.ai read", async t => {
+  const {createModel} = await import("../../../background/models/client.mjs");
+  const data = ["glm-5.4","glm-5.3-flash","glm-5.3","glm-4.5"].map((id,i)=>({id,object:"model",created:1795406400-i*100,owned_by:"z-ai"}));
+  const rows = await discoverModels({...router,presetId:"zai-standard"}, async()=>Response.json({object:"list",data}));
+  const byId = Object.fromEntries(rows.map(row=>[row.modelId,row]));
+  for (const id of ["glm-5.4","glm-5.3-flash"]) {
+    assert.deepEqual(byId[id].capabilities,{inputs:["text","image","file"],maxOutputTokens:131072},id);
+    assert.equal(byId[id].maxContextTokens,1000000,id);
+  }
+  assert.deepEqual(byId["glm-5.3"].capabilities,{inputs:["text"],maxOutputTokens:131072});
+  assert.equal(byId["glm-5.3"].maxContextTokens,1000000);
+  assert.equal(byId["glm-4.5"].capabilities,undefined,"a model nobody checked stays unknown");
+  assert.equal(byId["glm-4.5"].maxContextTokens,undefined);
+  const model = id => ({route:"chat-completions",capabilities:byId[id].capabilities});
+  const pdf = {kind:"file",fileName:"book.pdf",mimeType:"application/pdf",nativePdf:true,status:"done"};
+  const image = {kind:"image",fileName:"shot.png",mimeType:"image/png",status:"done"};
+  const clip = {kind:"file",fileName:"clip.mp4",mimeType:"video/mp4",status:"done"};
+  assert.deepEqual([pdf,image,clip].map(file=>compatibleAttachment(model("glm-5.4"),file)),[true,true,false]);
+  assert.deepEqual([pdf,image].map(file=>compatibleAttachment(model("glm-5.3"),file)),[false,false]);
+  assert.equal(compatibleAttachment(model("glm-4.5"),pdf),false,"an unchecked model receives no native file, as for every provider");
+  assert.equal(compatibleAttachment(model("glm-4.5"),image),true,"but an image is not held back from an unchecked model");
+  const sent = [];
+  t.mock.method(globalThis,"fetch",async (_,init)=>{
+    sent.push(JSON.parse(init.body));
+    return new Response('data: {"choices":[{"index":0,"delta":{"content":"Read."},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n',
+      {headers:{"content-type":"text/event-stream"}});
+  });
+  const {llm} = createModel({...byId["glm-5.4"],model:"glm-5.4",apiKey:"fixture",baseUrl:"https://api.z.ai/api/paas/v4",omitOutputCap:true});
+  await llm.chat({tools:[],messages:[{role:"user",toolCalls:[],content:[
+    {type:"image_url",imageUrl:{url:"data:image/png;base64,iVBORw0K"}},
+    {type:"file",file:{filename:"tiny.pdf",file_data:"data:application/pdf;base64,JVBERg"}},
+    {type:"text",text:"What are these?"},
+  ]}]});
+  assert.deepEqual(sent[0].messages[0].content,[
+    {type:"image_url",image_url:{url:"data:image/png;base64,iVBORw0K"}},
+    {type:"file",file:{filename:"tiny.pdf",file_data:"data:application/pdf;base64,JVBERg"}},
+    {type:"text",text:"What are these?"},
+  ]);
+  assert.equal(llm.capability.max_context_tokens,1000000,"the window reaches compaction and the context meter");
+});
 
 test("batch variants never enter live chat, even as manual IDs, and no replacement is silently selected", async () => {
   const data = ["novel/reader:batch","novel/reader","novel/reader:free","novel/batchwork"];

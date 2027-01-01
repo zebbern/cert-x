@@ -230,8 +230,8 @@ export class ChatCompactor {
       result = await this.summarize(earlier, instruction, signal);
     } catch (error) {
       if (isAbort(error)) throw error;
-      if (error instanceof APIStatusError && error.statusCode === 404) {
-        throw new APIModelUnavailableError(error.message, error.requestId, this.options.model ?? this.options.provider.modelName);
+      if (error instanceof APIModelUnavailableError) {
+        throw new APIModelUnavailableError(error.message, error.requestId, this.options.model ?? this.options.provider.modelName, error.statusCode);
       }
       const details = chatError(error);
       throw new ChatError(ErrorCode.COMPACTION_FAILED, String(error), {cause: error, details});

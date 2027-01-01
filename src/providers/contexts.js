@@ -129,29 +129,35 @@ export async function initContexts(section) {
     }
     if (!items.length) list.append(node("p", "No workspaces yet. Chats can stay outside a workspace.", "empty"));
   }
-  function modelEditor(value, change) {
+  // A profile's or workspace's model fields share one editor. A subagent model, the
+  // one subagents run on instead of the chat's model, is the second field of each.
+  function modelEditor(value, change, subagent = false) {
+    const label = subagent ? "Subagent model" : "Preferred model";
+    const unset = workspaceMode ? "Use profile preference" : subagent ? "Same as the chat's model" : "Use app default";
     const known = models.map(model => [modelKey(model), model.label || model.modelId]);
     const savedKey = modelKey(value), missing = !!savedKey && !known.some(([key]) => key === savedKey);
     if (missing) known.unshift([savedKey, value.modelId + " · unavailable"]);
-    const picker = select([["", workspaceMode ? "Use profile preference" : "Use app default"], ...known], savedKey, "Preferred model");
-    const wrapper = field("Preferred model", picker), notice = node("span", "", "hint"); wrapper.append(notice);
+    const picker = select([["", unset], ...known], savedKey, label);
+    const wrapper = field(label, picker), notice = node("span", "", "hint"); wrapper.append(notice);
     const update = () => {
-      notice.textContent = modelError || (picker.value === savedKey && missing ? "This model is unavailable. Choose another before sending a message." : "");
+      notice.textContent = modelError || (picker.value === savedKey && missing ? subagent ? "This model is unavailable. Subagents run on the chat's model until you choose another." : "This model is unavailable. Choose another before sending a message." : "");
       notice.hidden = !notice.textContent;
       notice.classList.toggle("error", !!notice.textContent);
     };
     picker.onchange = () => { const selected = picker.value ? JSON.parse(picker.value) : null; change(selected ? { connectionId: selected[0], modelId: selected[1] } : null); update(); };
     update(); return wrapper;
   }
-  function preferredModelField() {
+  function modelField(kind) {
+    const subagent = kind === "subagentModel";
     if (loadingModels) {
       const pending = node("span", zh ? "正在加载模型…" : "Loading model choices…", "hint");
       pending.setAttribute("role", "status");
-      pending.dataset.modelPending = "";
+      pending.dataset.modelPending = subagent ? "subagent" : "preferred";
       return pending;
     }
-    if (!models.length && !draft.model) return modelError ? node("p", modelError, "error") : document.createDocumentFragment();
-    return modelEditor(draft.model, value => { draft.model = value; });
+    // One "models could not load" notice is enough: the preferred model's.
+    if (!models.length && !draft[kind]) return !subagent && modelError ? node("p", modelError, "error") : document.createDocumentFragment();
+    return modelEditor(draft[kind], value => { draft[kind] = value; }, subagent);
   }
   function preferenceGroup(property, title, customize, render) {
     if (!workspaceMode) {
@@ -365,7 +371,7 @@ export async function initContexts(section) {
   function open(item, duplicate) {
     openedFrom = document.activeElement;
     const profile = duplicate || state.profiles.find(item => item.id === "default");
-    draft = clone(item || (workspaceMode ? { name: "", profileId: "default", folder: "", notes: "", pins: [], model: null, tools: null, mcp: null, permissions: null } : { ...profile, id: undefined, name: "", builtin: false }));
+    draft = clone(item || (workspaceMode ? { name: "", profileId: "default", folder: "", notes: "", pins: [], model: null, subagentModel: null, tools: null, mcp: null, permissions: null } : { ...profile, id: undefined, name: "", builtin: false }));
     editor.replaceChildren(); editor.hidden = false; list.hidden = true; header.hidden = true; message("");
     const name = input(draft.name); name.required = true; name.maxLength = 80; name.setAttribute("aria-label", "Name"); name.oninput = () => { draft.name = name.value; };
     if (duplicate) {
@@ -378,7 +384,7 @@ export async function initContexts(section) {
       profileSelect.onchange = () => { draft.profileId = profileSelect.value; };
       editor.append(field("Default profile", profileSelect));
     }
-    editor.append(preferredModelField());
+    editor.append(modelField("model"), modelField("subagentModel"));
     mcpSettings(editor);
     if (workspaceMode) {
       const folder = input(draft.folder, "Optional absolute folder path"); folder.maxLength = 4096;
@@ -451,14 +457,14 @@ export async function initContexts(section) {
     header.hidden = false;
     (openedFrom?.isConnected ? openedFrom : header.querySelector("button")).focus();
   }
-  // Model discovery can involve remote providers. Populate just that field
+  // Model discovery can involve remote providers. Populate just those fields
   // if an editor is still open, preserving its draft and keyboard focus.
   void api("models").then(
     rows => { models = rows || []; },
     () => { modelError = "Models could not load. Existing preferences are preserved."; }
   ).then(() => {
     loadingModels = false;
-    if (draft) editor.querySelector("[data-model-pending]")?.replaceWith(preferredModelField());
+    for (const pending of draft ? editor.querySelectorAll("[data-model-pending]") : []) pending.replaceWith(modelField(pending.dataset.modelPending === "subagent" ? "subagentModel" : "model"));
   });
   const loaded = await Promise.allSettled([api("state"), chrome.runtime.sendMessage({ type: "KI_PERMISSIONS", op: "inventory" })]);
   if (loaded[0].status === "rejected") throw loaded[0].reason;

@@ -46,14 +46,14 @@ function kiContextProfile(value, id) {
   const tools = kiContextBuckets(value?.tools);
   if (!Object.hasOwn(tools.groups, "ptk")) tools.groups.ptk = id === "bugbounty";
   return { id, name: kiContextText(value?.name, 80, "Profile name", true), builtin: Object.hasOwn(kiContextBuiltins(), id),
-    instructions: kiContextText(value?.instructions, 12000, "Instructions"), model: kiContextModel(value?.model),
+    instructions: kiContextText(value?.instructions, 12000, "Instructions"), model: kiContextModel(value?.model), subagentModel: kiContextModel(value?.subagentModel),
     tools, mcp: kiContextMcp(value?.mcp), permissions: kiContextBuckets(value?.permissions, true) };
 }
 function kiContextWorkspace(value, id) {
   if (!kiContextId(id)) throw Error("Invalid workspace identifier.");
   const pins = value?.pins || []; if (!Array.isArray(pins) || pins.length > 50) throw Error("A workspace supports up to 50 pinned references.");
   return { id, name: kiContextText(value?.name, 80, "Workspace name", true), profileId: value?.profileId || "default",
-    folder: kiContextAbsolute(value?.folder, "Working folder"), notes: kiContextText(value?.notes, 20000, "Workspace notes"), model: kiContextModel(value?.model), dastScope: kiContextDastScope(value?.dastScope),
+    folder: kiContextAbsolute(value?.folder, "Working folder"), notes: kiContextText(value?.notes, 20000, "Workspace notes"), model: kiContextModel(value?.model), subagentModel: kiContextModel(value?.subagentModel), dastScope: kiContextDastScope(value?.dastScope),
     tools: value?.tools == null ? null : kiContextBuckets(value.tools), mcp: value?.mcp === "all" ? "all" : kiContextMcp(value?.mcp),
     permissions: value?.permissions == null ? null : kiContextBuckets(value.permissions, true),
     pins: pins.map(pin => {
@@ -104,6 +104,8 @@ function kiContextResolveState(state, session) {
   let explicit = chat.modelExplicit; if (!Object.hasOwn(chat, "modelExplicit")) { try { explicit = kiContextModel(state.legacyModels?.[owner]); } catch {} }
   return { session: owner, profile, workspace, folder: workspace?.folder || "", instructions: profile.instructions, notes: workspace?.notes || "", pins: workspace?.pins || [],
     model: explicit || workspace?.model || profile.model || null, modelSource: explicit ? "chat" : workspace?.model ? "workspace" : profile.model ? "profile" : "default",
+    // The model a subagent runs on: the workspace's choice, else its profile's, else the chat's own.
+    subagentModel: workspace?.subagentModel || profile.subagentModel || null,
     tools: kiContextMergeBuckets(profile.tools, workspace?.tools), mcp: workspace?.mcp === "all" ? null : workspace?.mcp ?? profile.mcp,
     permissions: kiContextMergeBuckets(profile.permissions, workspace?.permissions) };
 }

@@ -119,6 +119,21 @@ test("model precedence preserves legacy choices and supports explicit inheritanc
   const catalog = await f.request({ type: "KI_CONTEXT", op: "models" }); assert.equal(catalog.ok, true); assert.equal(JSON.stringify(catalog).includes("DO-NOT-EXPOSE"), false);
 });
 
+test("a subagent model is kept on a profile and a workspace, resolves workspace first, and leaves the chat's model alone", async () => {
+  const f = fixture(); assert.equal((await f.context.kiContextResolve("chat")).subagentModel, null);
+  await f.saveProfile("coding", { subagentModel: { connectionId: "p", modelId: "cheap" } });
+  await f.saveWorkspace("repo", { profileId: "coding" }); await f.assign("chat", { workspaceId: "repo" });
+  let resolved = await f.context.kiContextResolve("chat");
+  assert.deepEqual(plain(resolved.subagentModel), { connectionId: "p", modelId: "cheap" }); assert.equal(resolved.model, null);
+  await f.saveWorkspace("repo", { profileId: "coding", subagentModel: { connectionId: "p", modelId: "fast" } });
+  assert.equal((await f.context.kiContextResolve("chat")).subagentModel.modelId, "fast");
+  await f.assign("solo", { workspaceId: null, profileId: "coding" });
+  assert.equal((await f.context.kiContextResolve("solo")).subagentModel.modelId, "cheap");
+  const state = await f.context.kiContextLoad();
+  assert.deepEqual(plain(state.profiles.coding.subagentModel), { connectionId: "p", modelId: "cheap" }); assert.deepEqual(plain(state.workspaces.repo.subagentModel), { connectionId: "p", modelId: "fast" });
+  await assert.rejects(f.mutate({ op: "save_workspace", workspace: { id: "bad", name: "bad", subagentModel: { modelId: "no-connection" } } }), /connection/i);
+});
+
 test("workspace deletion keeps its conversations through a second settings write and reload", async () => {
   const f = fixture();
   await f.saveWorkspace("club");

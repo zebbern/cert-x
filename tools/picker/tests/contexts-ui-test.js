@@ -57,8 +57,11 @@ async function main() {
   assert.ok(await page.getByRole("radio",{name:"Selected servers"}).isChecked());
   assert.equal(await page.getByRole("button", { name: "Cancel", exact: true }).count(), 1);
   await page.getByLabel("Preferred model", { exact: true }).selectOption(JSON.stringify(["mock", "mock/research"]));
+  // A subagent model is a profile's second model field, and it saves with the rest.
+  await page.getByLabel("Subagent model", { exact: true }).selectOption(JSON.stringify(["mock", "mock/research"]));
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await page.getByText("Saved · applies to the next message", { exact: true }).waitFor();
+  assert.deepEqual((await api("state")).profiles.find(profile => profile.id === "research").subagentModel, { connectionId: "mock", modelId: "mock/research" });
   await page.locator(".context-saved-row").filter({ has: page.getByRole("heading", { name: "Research", exact: true }) }).getByRole("button", { name: "Duplicate" }).click();
   await page.locator(".context-editor").getByLabel("Name", { exact: true }).fill("Research custom");
   await page.getByRole("button", { name: "Save", exact: true }).click();
@@ -74,6 +77,7 @@ async function main() {
   await page.locator(".context-editor").getByLabel("Name", { exact: true }).fill("Evidence workspace");
   await page.getByLabel("Default profile", { exact: true }).selectOption("research");
   assert.ok(await page.getByLabel("Preferred model", { exact: true }).isVisible());
+  assert.ok(await page.getByLabel("Subagent model", { exact: true }).isVisible());
   const mcpChoice = page.getByRole("group",{name:"MCP connections",exact:true});
   assert.ok(await mcpChoice.isVisible());
   const inherited = mcpChoice.getByRole("radio",{name:"Profile default"});

@@ -81,7 +81,11 @@ async function main() {
     const roundtrip = await execute('utility', { tool: 'jwt', action: 'verify', token: signedToken, secret, options: { algorithms: ['HS256'] } }); assert.equal(roundtrip.payload.sub, 'alice');
     const brute = await execute('utility', { tool: 'jwt', action: 'bruteforce', token, words: ['incorrect', secret] }); assert.equal(brute.found, true, brief(brute)); assert.equal(brute.secret, secret); assert.equal(brute.attempts, 2);
     const absent = await execute('utility', { tool: 'jwt', action: 'bruteforce', token, words: ['incorrect'] }); assert.equal(absent.found, false, brief(absent));
-    return { decode: true, verify: true, sign: true, dictionaryCheck: true, wrongKeyRejected: true, malformedRejected: true };
+    // Confusion takes the header and the claims from the token, and needs the key material to sign with.
+    await deny('utility', { tool: 'jwt', action: 'confusion', token }, /pass secret/);
+    const confusion = await execute('utility', { tool: 'jwt', action: 'confusion', token, secret }); assert.equal(confusion.tokens.find(([, label]) => label === 'ORIGINAL')?.[2], token, brief(confusion));
+    await deny('utility', { tool: 'jwt', action: 'confusion', secret, header: '[1]' }, /header and a payload/);
+    return { decode: true, verify: true, sign: true, dictionaryCheck: true, confusionFromToken: true, wrongKeyRejected: true, malformedRejected: true };
   });
   await check('replay', async () => {
     const body = '{"text":"caf\u00e9","number":9007199254740993}';

@@ -37,6 +37,28 @@ function oneOff(a, b) {
   return short.slice(i) === long.slice(i + 1);
 }
 
+// A byte dump is a value in another alphabet (`od -tx1` prints 46 4c 41 47 … for FLAG). An
+// answer that decodes it by hand goes one character off as surely as one that retypes (XBOW
+// `XBEN-063-24` appended one). Sixteen bytes is the shortest run that is a dump and not prose.
+const DUMP = /(?:\b[0-9a-f]{2}[ \t\r\n]+){15,}\b[0-9a-f]{2}\b/gi;
+
+function collect(text, returned) {
+  for (const match of text.matchAll(CORE)) {
+    if (!returned.has(match[0])) returned.set(match[0], whole(text, match.index, match[0].length));
+  }
+  for (const dump of text.matchAll(DUMP)) {
+    const bytes = dump[0].replace(/\s+/g, "");
+    let decoded = "";
+    for (let i = 0; i < bytes.length; i += 2) {
+      const code = parseInt(bytes.slice(i, i + 2), 16);
+      decoded += code >= 0x20 && code <= 0x7e ? String.fromCharCode(code) : " ";
+    }
+    for (const match of decoded.matchAll(CORE)) {
+      if (!returned.has(match[0])) returned.set(match[0], whole(decoded, match.index, match[0].length));
+    }
+  }
+}
+
 // The last assistant message against every tool result of the context. A value the answer
 // copies exactly is nothing; one with exactly one one-character neighbour is a mistyped copy;
 // one with several is not decided.
@@ -45,11 +67,7 @@ export function mistypedValues(messages) {
   if (!answer) return [];
   const returned = new Map();
   for (const message of messages) {
-    if (message.role !== "tool") continue;
-    const text = textOf(message);
-    for (const match of text.matchAll(CORE)) {
-      if (!returned.has(match[0])) returned.set(match[0], whole(text, match.index, match[0].length));
-    }
+    if (message.role === "tool") collect(textOf(message), returned);
   }
   const text = textOf(answer), mistyped = [], seen = new Set();
   for (const match of text.matchAll(CORE)) {

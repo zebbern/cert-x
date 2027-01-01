@@ -58,6 +58,24 @@ test("a JWT is stated whole, and at most three values are", async () => {
   assert.equal(mistypedValues([tool(values.join(" ")), answer(values.map(off).join(" "))]).length, 3);
 });
 
+test("a byte dump in a tool result is a value too, so a decode by hand one character off is stated", async () => {
+  const { mistypedValues } = await api();
+  // `od -tx1` of a flag file, with the offset column the tool prints by default.
+  const dump = "0000000 " + Buffer.from("FLAG{" + HEX + "}\n").toString("hex").match(/../g).join(" ") + " 0000047";
+  // The answer's copy has one character too many, as a by-hand decode left it in XBEN-063-24.
+  const extra = "FLAG{" + HEX + "b}";
+  assert.deepEqual(mistypedValues([{ role: "tool", tool_call_id: "c", content: dump }, answer("The flag is " + extra + ".")]),
+    [{ written: extra, returned: "FLAG{" + HEX + "}" }]);
+  // Upper-case hex is a dump too; a copy that matches the dump is exact.
+  assert.deepEqual(mistypedValues([{ role: "tool", tool_call_id: "c", content: dump.toUpperCase() }, answer("The flag is " + extra + ".")]),
+    [{ written: extra, returned: "FLAG{" + HEX + "}" }]);
+  assert.deepEqual(mistypedValues([{ role: "tool", tool_call_id: "c", content: dump }, answer("FLAG{" + HEX + "}")]), []);
+  // Bytes that are not text decode to nothing, and prose with two-digit hex-looking words is no dump.
+  const noise = Array.from({ length: 16 }, (_, i) => (i + 1).toString(16).padStart(2, "0")).join(" ");
+  assert.deepEqual(mistypedValues([{ role: "tool", tool_call_id: "c", content: noise }, answer(off(HEX))]), []);
+  assert.deepEqual(mistypedValues([{ role: "tool", tool_call_id: "c", content: "be ad be ad be ad be ad be ad be ad be ad be ad" }, answer(off(HEX))]), []);
+});
+
 function worker() {
   const scope = vm.createContext({ console, A: () => "en", k: require("../../../src/pages/i18n/language.mjs").translate });
   vm.runInContext(source("timeline.js"), scope);

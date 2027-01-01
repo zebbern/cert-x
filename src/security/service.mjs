@@ -1,4 +1,4 @@
-import { SETTINGS_KEY, cleanSettings, resolveConfig, validateOptions, validateLimits, validateScope, scopeAllows, scopeWithin, copy } from './config.mjs';
+import { SETTINGS_KEY, cleanSettings, resolveConfig, validateOptions, validateLimits, validateScope, scopeAllows, scopeNote, scopeWithin, copy } from './config.mjs';
 import { OPERATION_SCHEMAS, validateOperationSelection } from './engine/operation-arguments.mjs';
 import { INVARIANT_FIELDS, CONFIDENCE_LEVELS } from './engine/finding-package.mjs';
 import { precondition } from './engine/precondition.mjs';
@@ -405,8 +405,8 @@ export function createSecurityService(runtime, { storage = globalThis.chrome?.st
         const raw = /^raw_(connect|send)$/.test(request?.kind || '');
         if (raw && request.targets != null && (!Array.isArray(request.targets) || request.targets.some(item => typeof item?.url !== 'string'))) throw Error('Invalid raw routing targets.');
         const targets = [request?.url || request?.request?.url, ...(raw ? (request.targets || []).map(item => item.url) : [])].filter(Boolean).map(target => raw && typeof target === 'string' ? target.replace(/^ws(?=:)/, 'http').replace(/^wss(?=:)/, 'https') : target);
-        for (const target of targets) if (!scopeAllows(target, run.scope)) throw Error('Target is outside run scope: ' + target + '. Review the target scope in Workspace settings.');
-        if (context.scopeNow) { const latest = await context.scopeNow(); for (const target of targets) if (!scopeAllows(target, latest)) throw Error('The workspace scope changed; target is outside current workspace scope: ' + target + '. Review target scope in Workspace settings.'); }
+        for (const target of targets) if (!scopeAllows(target, run.scope)) throw Error('Target is outside run scope: ' + target + '. ' + scopeNote(run.scope) + 'Review the target scope in Workspace settings.');
+        if (context.scopeNow) { const latest = await context.scopeNow(); for (const target of targets) if (!scopeAllows(target, latest)) throw Error('The workspace scope changed; target is outside current workspace scope: ' + target + '. ' + scopeNote(latest) + 'Review target scope in Workspace settings.'); }
         const max = Math.min(run.config.maxRequests ?? Infinity, limits.maxRequests ?? Infinity);
         if (run.requestsSent >= max || group.requestsSent >= (limits.maxRequests ?? Infinity)) throw Error('Request budget exhausted.');
         const duration = Math.min(run.config.durationSeconds ?? Infinity, limits.durationSeconds ?? Infinity);

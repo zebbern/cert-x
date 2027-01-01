@@ -93,6 +93,13 @@ export function resolveConfig(settings = {}, workspaceId, options = {}) {
   }
   return { ...config, limits };
 }
+// A refusal says what is in scope. The model cannot open Workspace settings, and the address
+// it got wrong is often an alias of a scoped origin (localhost for 127.0.0.1, XBEN-054-24).
+// Ten is the bound of every embedded set.
+export function scopeNote(scope) {
+  const origins = (scope?.origins || []).slice(0, 10);
+  return (origins.length ? 'The run scope is ' + origins.join(', ') + '. ' : 'The run scope has no origins. ');
+}
 export function scopeAllows(url, scope = {}) {
   let parsed; try { parsed = new URL(url); } catch { return false; }
   if (!['http:', 'https:'].includes(parsed.protocol) || parsed.username || parsed.password) return false;

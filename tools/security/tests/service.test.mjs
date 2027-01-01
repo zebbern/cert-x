@@ -273,7 +273,9 @@ test('configured run scope cannot be widened, and host mode survives a narrower 
  const run=await f.service.handle('start',{tabId:1,scope:{origins:['http://app.test:8080'],excludePaths:[]}},f.context);
  const guard=[...f.contexts.values()][0].checkRequest;
  await guard({url:'http://app.test:8080/public'});
- await assert.rejects(guard({url:'https://app.test:8443/public'}),/outside run scope/);
+ // The refusal names the run's scope: the model cannot open Workspace settings, and the
+ // address it got wrong is often an alias of a scoped origin.
+ await assert.rejects(guard({url:'https://app.test:8443/public'}),/^Error: Target is outside run scope: https:\/\/app\.test:8443\/public\. The run scope is http:\/\/app\.test:8080\. Review the target scope in Workspace settings\.$/);
  await assert.rejects(guard({url:'http://app.test:8080/private/data'}),/outside.*scope/);
  await f.service.handle('stop',{runId:run.runId},f.context);
 });
@@ -333,7 +335,7 @@ test('raw sends consume shared probe budgets while connections and HTTP counts s
 test('raw decoded routing targets are rechecked against changed workspace scope before dispatch',async()=>{
  const f=fixture();f.context.scopeNow=async()=>({origins:['https://app.test'],excludePaths:[]});
  const run=await f.start({maxRequestsPerSecond:100000}),context=[...f.contexts.values()][0];
- await assert.rejects(context.checkRequest({kind:'raw_send',url:'https://app.test/',targets:[{url:'https://api.test/restricted'}]}),/workspace scope changed/);
+ await assert.rejects(context.checkRequest({kind:'raw_send',url:'https://app.test/',targets:[{url:'https://api.test/restricted'}]}),/^Error: The workspace scope changed; target is outside current workspace scope: https:\/\/api\.test\/restricted\. The run scope is https:\/\/app\.test\. Review target scope in Workspace settings\.$/);
  assert.equal((await f.service.handle('status',{runId:run.runId},f.context)).requestsSent,0);
 });
 test('application errors inside successful transport responses are not accepted', async () => {

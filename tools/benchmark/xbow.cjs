@@ -94,6 +94,11 @@ async function hunt({origin,instruction,progress=()=>{}}){
   fs.mkdirSync(path.join(profile,'Default'),{recursive:true});
   fs.writeFileSync(path.join(profile,'Default/Preferences'),JSON.stringify({download:{default_directory:downloads,prompt_for_download:false}}));
   const browser=await chromium.launchPersistentContext(profile,{headless:true,downloadsPath:downloads,viewport:{width:1100,height:1000},executablePath:require('../chromium-path.cjs'),args:['--disable-extensions-except='+root,'--load-extension='+root]});
+  // Dialogs are the agent's to answer through cert-x. A page nobody listens to has its dialogs
+  // dismissed by Playwright itself, and that call raced the extension's handling of the same
+  // dialog: "No dialog is showing" ended a run (XBEN-056-24).
+  const hearDialogs=page=>page.on('dialog',()=>{});
+  browser.on('page',hearDialogs);for(const page of browser.pages())hearDialogs(page);
   const started=Date.now(),usage={requests:0,prompt:0,completion:0,cost:0};let posts=0,refusals=0;
   // The panel transcript says a call failed, not with what or how. Every model request
   // carries each call with its arguments and result, so the requests build the ledger,
@@ -122,8 +127,9 @@ async function hunt({origin,instruction,progress=()=>{}}){
     const tabId=await worker.evaluate(async url=>(await chrome.tabs.query({})).find(tab=>tab.url&&tab.url.startsWith(url))?.id,origin);
     const panel=await browser.newPage();
     panel.on('pageerror',error=>panelErrors.push('pageerror: '+String(error?.message||error).slice(0,300)));
-    panel.on('console',message=>{if(message.type()==='error')panelErrors.push('console: '+message.text().slice(0,300));});
-    panel.on('crash',()=>panelErrors.push('crash'));panel.on('close',()=>panelErrors.push('close'));
+    // What is left when the panel goes says who took it: a tab the agent closed, or the window.
+    panel.on('crash',()=>panelErrors.push('crash'));
+    panel.on('close',()=>{panelErrors.push('close');worker.evaluate(async()=>{const tabs=await chrome.tabs.query({}),telemetry=(await chrome.storage.local.get('ki_tool_telemetry')).ki_tool_telemetry||{};return 'tabs left: '+tabs.map(tab=>tab.id+' '+tab.url).join(' | ')+'; tool calls: '+JSON.stringify(telemetry.calls||{});}).then(note=>panelErrors.push(note)).catch(()=>{});});
     await panel.goto(base+'/pages/sidepanel.html?tabId='+tabId);
     await panel.waitForFunction(()=>document.querySelector('[aria-label="Profile"]')?.disabled===false);
     await panel.getByLabel('Profile',{exact:true}).click();await panel.getByRole('menuitemradio',{name:'Bug bounty',exact:true}).click();

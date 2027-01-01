@@ -47,6 +47,27 @@ test('handling a JavaScript dialog is not queued behind a command the dialog blo
  await assert.rejects(r.forOwner('scan').debugger.sendCommand(target,'Page.handleJavaScriptDialog',{accept:true}),/not acquired/,'only an owner of the attachment may handle its dialogs');
 });
 
+// An evaluate whose promise never settles keeps the chain until Chrome answers, which can be
+// never; a reload queued behind it then waited for the 300 s CDP timeout of its own. When the
+// caller gives up (release), later commands go through and Chrome's late answer is dropped.
+test('a plain command its caller stopped waiting on no longer holds the tab for later commands', async () => {
+ const f=fixture(),r=createSecurityResources(f.chrome),a=r.forOwner('browser'),target={tabId:9};
+ await r.ready;await a.debugger.attach(target,'1.3');
+ let answer,announced;const sent=new Promise(r=>{announced=r}),send=f.chrome.debugger.sendCommand;
+ f.chrome.debugger.sendCommand=(t,method,params,cb)=>{if(method==='Runtime.evaluate'){answer=()=>cb({result:'late'});announced();return}send(t,method,params,cb)};
+ const pending=a.debugger.sendCommand(target,'Runtime.evaluate',{expression:'new Promise(()=>{})',awaitPromise:true});
+ await sent;
+ a.debugger.release(target,'Page.reload');
+ const outcome=promise=>promise.then(()=>'ran',error=>'rejected: '+error.message);
+ assert.equal(await Promise.race([outcome(a.debugger.sendCommand(target,'Page.reload',{})),new Promise(r=>setTimeout(()=>r('queued'),300))]),'queued','another method releases nothing');
+ a.debugger.release(target,'Runtime.evaluate');
+ assert.equal(await outcome(a.debugger.sendCommand(target,'Page.reload',{})),'ran','the reload queued behind the evaluate goes through');
+ await assert.rejects(pending,/abandoned: Runtime\.evaluate/);
+ answer();
+ assert.equal(await outcome(a.debugger.sendCommand(target,'Page.reload',{})),'ran','a late answer changes nothing');
+ a.debugger.release(target,'Page.reload');
+});
+
 test('new Runtime owner receives exact live contexts without disabling another owner', async () => {
  const f=fixture(),r=createSecurityResources(f.chrome),a=r.forOwner('browser'),b=r.forOwner('scan'),target={tabId:4},child={tabId:4,sessionId:'child'},seen=[];
  await r.ready;await a.debugger.attach(target,'1.3');await a.debugger.sendCommand(target,'Runtime.enable');

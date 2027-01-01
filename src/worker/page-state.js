@@ -247,6 +247,10 @@ var pn = class {
         r = typeof n == `number` && n > 0 ? n : void 0,
         i = await D(e._tabId),
         a = i.id;
+      if (kiHungScripts.has(a))
+        throw Error(
+          `evaluate refused: the script of an earlier evaluate timed out and may still be running in this tab. Reload the tab (navigate to its URL), then evaluate again.`
+        );
       await T(i.id);
       let o = (e) =>
           E(a, `Runtime.evaluate`, {

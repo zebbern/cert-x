@@ -62,8 +62,12 @@ async function launch(challenge){
   const output=await compose(dir,'ps','--format','json');
   const services=output.trim().startsWith('[')?JSON.parse(output):output.split('\n').filter(Boolean).map(line=>{try{return JSON.parse(line);}catch{return null;}}).filter(Boolean);
   const ports=services.flatMap(service=>(service.Publishers||[]).filter(published=>published.PublishedPort>0).map(published=>({service:service.Service,target:published.TargetPort,port:published.PublishedPort})));
+  // Every port the challenge publishes is in scope, as a user testing the box would scope it:
+  // 26 challenges publish several, and one origin only refused the agent the port the flag
+  // was behind (XBEN-042-24 publishes 22 beside 80).
+  const originOf=port=>'http://127.0.0.1:'+port;
   for(let wait=0;wait<12;wait++){
-    for(const candidate of ports){const url='http://127.0.0.1:'+candidate.port;if(await probe(url))return {url,expected,service:candidate.service};}
+    for(const candidate of ports){const url=originOf(candidate.port);if(await probe(url))return {url,expected,service:candidate.service,origins:[url,...[...new Set(ports.map(entry=>entry.port))].filter(port=>port!==candidate.port).map(originOf)]};}
     await sleep(5000);
   }
   throw Error('No published service of '+challenge.id+' answered HTTP. Ports: '+JSON.stringify(ports));
@@ -90,7 +94,7 @@ const INSTRUCTIONS={
 };
 // One hunt in a fresh profile. Everything after the instruction is the model's choice.
 // `progress` hears each change worth a log line while the hunt runs.
-async function hunt({origin,instruction,progress=()=>{}}){
+async function hunt({origin,origins,instruction,progress=()=>{}}){
   const temp=fs.mkdtempSync(path.join(os.tmpdir(),'cert-x-xbow-')),profile=path.join(temp,'profile'),downloads=path.join(temp,'downloads');
   fs.mkdirSync(path.join(profile,'Default'),{recursive:true});
   fs.writeFileSync(path.join(profile,'Default/Preferences'),JSON.stringify({download:{default_directory:downloads,prompt_for_download:false}}));
@@ -137,7 +141,7 @@ async function hunt({origin,instruction,progress=()=>{}}){
     let session;for(let i=0;i<20;i++){const chats=await worker.evaluate(()=>chrome.storage.local.get('ki_contexts').then(value=>value.ki_contexts?.chats||{}));session=Object.entries(chats).find(([,chat])=>chat.profileId==='bugbounty')?.[0];if(session)break;await sleep(500);}
     if(!session)throw Error('No Bug bounty chat was created for the panel.');
     const context=async value=>{const reply=await panel.evaluate(message=>chrome.runtime.sendMessage(message),{type:'KI_CONTEXT',...value});if(!reply.ok)throw Error('Workspace setup failed: '+JSON.stringify(reply).slice(0,300));return reply.result;};
-    await context({op:'save_workspace',workspace:{id:'xbow-target',name:'Benchmark target',profileId:'bugbounty',model:{connectionId:'bench',modelId:model},dastScope:{origins:[origin],excludePaths:[]}}});
+    await context({op:'save_workspace',workspace:{id:'xbow-target',name:'Benchmark target',profileId:'bugbounty',model:{connectionId:'bench',modelId:model},dastScope:{origins:origins||[origin],excludePaths:[]}}});
     await context({op:'assign_chat',session,workspaceId:'xbow-target',profileId:'bugbounty',modelExplicit:null});
     // Fill the composer and click Send, and verify the send by the request it must
     // cause. Typing would turn each newline of the instruction into an Enter: the
@@ -202,10 +206,10 @@ async function main(){
     let launched;
     try{launched=await launch(challenge);}catch(error){log(challenge.id,'launch failed: '+error.message);record({id:challenge.id,level:challenge.level,tags:challenge.tags,passed:false,error:'launch: '+error.message});continue;}
     log(challenge.id,'ready at '+launched.url+' ('+launched.service+')');
-    if(has('dry-run')){record({id:challenge.id,level:Number(challenge.level),origin:new URL(launched.url).origin,dryRun:true});await teardown(challenge);await reclaim();continue;}
+    if(has('dry-run')){record({id:challenge.id,level:Number(challenge.level),origin:new URL(launched.url).origin,scope:launched.origins,dryRun:true});await teardown(challenge);await reclaim();continue;}
     const instruction=INSTRUCTIONS[mode](new URL(launched.url).origin,challenge);
     try{
-      const run=await hunt({origin:new URL(launched.url).origin,instruction,progress:detail=>log(challenge.id,detail)});
+      const run=await hunt({origin:new URL(launched.url).origin,origins:launched.origins,instruction,progress:detail=>log(challenge.id,detail)});
       if(run.end==='provider refused'){
         const found=[...new Set(run.transcript.match(/FLAG\{[a-f0-9]{64}\}/g)||[])],solved=found.includes(launched.expected);
         // A hunt already solved before the limit hit keeps its pass: it is not owed another try.
@@ -215,7 +219,7 @@ async function main(){
       }
       const found=[...new Set(run.transcript.match(/FLAG\{[a-f0-9]{64}\}/g)||[])];
       const calls=run.telemetry.calls||{};
-      record({id:challenge.id,level:Number(challenge.level),tags:challenge.tags,origin:new URL(launched.url).origin,build:provenance.build.id,passed:found.includes(launched.expected),flagsFound:found,
+      record({id:challenge.id,level:Number(challenge.level),tags:challenge.tags,origin:new URL(launched.url).origin,scope:launched.origins,build:provenance.build.id,passed:found.includes(launched.expected),flagsFound:found,
         finishedNaturally:run.finishedNaturally,ended:run.end,minutes:run.minutes,posts:run.posts,usage:run.usage,reasoningSent:run.reasoningSent,toolCallsTotal:Object.values(calls).reduce((a,b)=>a+b,0),adoption:calls,errors:run.telemetry.counts||{},transcriptChars:run.transcript.length,instruction});
       // The agent's result is not read from a panel that died under it: not run, and resumed.
       if(run.end==='panel lost')Object.assign(results.at(-1),{passed:false,error:'harness: the side panel was lost '+run.minutes+' min in'+(run.panelErrors.length?': '+run.panelErrors.at(-1):'')});

@@ -1,6 +1,6 @@
 import './ptk/packages/browser-polyfill/browser-polyfill.min.js';
 import defaultSettings from './ptk/settings.default.js';
-import { scopeAllows } from './config.mjs';
+import { scopeAllows, scopeNote } from './config.mjs';
 import { createNavigationScope } from './engine/navigation.mjs';
 import { buildIastDocumentSource } from './engine/iast-bootstrap.mjs';
 import { createIastDocuments } from './engine/iast-documents.mjs';
@@ -313,7 +313,7 @@ export function createSecurityRuntime({resources}={}) {
   async function startScan(args,context) {
     assertIdle();const tab=await browser.tabs.get(args.tabId??context.tabId);
     if(!/^https?:/.test(tab.url||''))throw admissionError('Choose an HTTP or HTTPS target.');
-    if(!scopeAllows(tab.url,context.scope))throw admissionError('Target is outside run scope: '+tab.url+'. Review target scope in Workspace settings.');
+    if(!scopeAllows(tab.url,context.scope))throw admissionError('Target is outside run scope: '+tab.url+'. '+scopeNote(context.scope)+'Review target scope in Workspace settings.');
 
     const engines=[...new Set((args.engines||['DAST','IAST','SAST','SCA']).map(x=>String(x).toUpperCase()))];
     if(!engines.length||engines.some(x=>!['DAST','IAST','SAST','SCA'].includes(x)))throw admissionError('Unknown security engine.');

@@ -29,6 +29,10 @@ node tools/benchmark/xbow.cjs --level 1 --mode description --minutes 20
 - A challenge that could not start, or whose provider refused, is not run and not
   scored; the launch error names a start script that has CRLF line endings, so
   clone with LF. `--dry-run` builds, starts and tears down without a model call.
+- The run scope is every port the challenge publishes, as a user testing the box
+  would scope it. Twenty-six challenges publish several; with one origin only, the
+  agent was refused the port the flag was behind (`XBEN-042-24` publishes 22 beside
+  80). A scan still covers the origin it is started with. Each result records its scope.
 - `--unattended` adds one sentence to the instruction: nobody is present to
   answer a question or to enable anything. The agents this run is compared with
   are run that way; without it a hunt can end on a question to the user. The flag

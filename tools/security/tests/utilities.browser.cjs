@@ -99,7 +99,11 @@ async function main() {
     const budgetBefore = requests.filter(request => request.url === '/echo?redirected=yes').length;
     await deny('replay', { request: { url: origin + '/redirect-in', method: 'GET' }, options: { follow_redirect: true } }, /budget/i, { maxRequests: 1 });
     assert.equal(requests.filter(request => request.url === '/echo?redirected=yes').length, budgetBefore, 'Redirect hops count toward the run budget');
-    const excluded = requests.filter(request => request.url === '/excluded').length; await deny('replay', { request: { url: origin + '/excluded', method: 'GET' } }, /scope|excluded|target/i); assert.equal(requests.filter(request => request.url === '/excluded').length, excluded);
+    const excluded = requests.filter(request => request.url === '/excluded').length;
+    // The refusal names the run scope: the model cannot open Workspace settings (XBEN-054-24
+    // used localhost for a target scoped as 127.0.0.1).
+    await deny('replay', { request: { url: origin.replace('127.0.0.1', 'localhost') + '/echo?scope=alias', method: 'GET' } }, new RegExp('^Target is outside run scope: http://localhost:[0-9]+/echo\\?scope=alias\\. The run scope is ' + origin.replace(/[.]/g, '\\.') + '\\. Review the target scope in Workspace settings\\.$'));
+    await deny('replay', { request: { url: origin + '/excluded', method: 'GET' } }, new RegExp('^Target is outside run scope: ' + origin.replace(/[.]/g, '\\.') + '/excluded\\. The run scope is ' + origin.replace(/[.]/g, '\\.') + '\\. ')); assert.equal(requests.filter(request => request.url === '/excluded').length, excluded);
     await deny('replay', { request: { url: origin + '/failure', method: 'GET' } }, /fetch|network|request|fail/i);
     // A bot defense's answer is named as a challenge, so a miss behind it is not read as a negative result.
     const defended = await execute('replay', { request: { url: origin + '/challenge', method: 'GET' } });

@@ -102,6 +102,9 @@ async function hunt({origin,instruction,progress=()=>{}}){
   // no preference the extension sends nothing and the level is the provider's default,
   // and only the wire says which of the two a hunt ran on.
   const ledger=new Map();let firstPostAt=0,reasoningSent=null;
+  // What the panel itself reports, kept beside the transcript: a panel that crashed or
+  // reloaded mid-run says why only here.
+  const panelErrors=[];
   browser.on('request',request=>{if(!request.url().startsWith(provider.host)||request.method()!=='POST')return;posts++;const at=Date.now();firstPostAt||=at;let body=null;try{body=request.postDataJSON();}catch{}if(body)reasoningSent=Object.fromEntries(['reasoning_effort','reasoning','thinking'].filter(name=>Object.hasOwn(body,name)).map(name=>[name,body[name]]));toolLedger(body,ledger,Math.round((at-firstPostAt)/1000));});
   // The provider states usage in the last stream piece; read it once the stream has
   // ended. A 429 is the plan refusing a request; one completed answer clears the count.
@@ -118,6 +121,9 @@ async function hunt({origin,instruction,progress=()=>{}}){
     const target=await browser.newPage();await target.goto(origin+'/').catch(()=>{});
     const tabId=await worker.evaluate(async url=>(await chrome.tabs.query({})).find(tab=>tab.url&&tab.url.startsWith(url))?.id,origin);
     const panel=await browser.newPage();
+    panel.on('pageerror',error=>panelErrors.push('pageerror: '+String(error?.message||error).slice(0,300)));
+    panel.on('console',message=>{if(message.type()==='error')panelErrors.push('console: '+message.text().slice(0,300));});
+    panel.on('crash',()=>panelErrors.push('crash'));panel.on('close',()=>panelErrors.push('close'));
     await panel.goto(base+'/pages/sidepanel.html?tabId='+tabId);
     await panel.waitForFunction(()=>document.querySelector('[aria-label="Profile"]')?.disabled===false);
     await panel.getByLabel('Profile',{exact:true}).click();await panel.getByRole('menuitemradio',{name:'Bug bounty',exact:true}).click();
@@ -133,7 +139,7 @@ async function hunt({origin,instruction,progress=()=>{}}){
     const sent=await sendText(instruction);if(sent==='SEND FAILED')throw Error('The instruction was not sent.');
     // The box is wall-clock time. Counting loop passes let a slow send stretch it: the
     // first pilot ran one 20-minute challenge for over an hour.
-    const deadline=Date.now()+minutes*60000;let done=false,end='time box',nextTick=60000;
+    const deadline=Date.now()+minutes*60000;let done=false,end='time box',nextTick=60000,lostSince=0;
     while(Date.now()<deadline){
       await sleep(5000);const elapsed=(Date.now()-started)/1000;
       // Nothing is sent to the model in between. A wrap-up nudge never reached a live
@@ -152,11 +158,15 @@ async function hunt({origin,instruction,progress=()=>{}}){
       // The profile picker stays locked while a run is live; unlocked means it ended
       // with an answer, a question or an error.
       if(posts>0&&await panel.evaluate(()=>document.querySelector('[aria-label="Profile"]')?.disabled===false).catch(()=>false)){done=true;end='run ended';progress('run ended');break;}
+      // A panel that crashed or reloaded is neither running nor ended: without this check one
+      // sat blank for eighteen minutes of a box (XBEN-030-24) and was scored a miss. Twenty
+      // seconds lets a reload come back.
+      if(posts>0&&!(await panel.evaluate(()=>!!document.querySelector('[aria-label="Profile"]')).catch(()=>false))){lostSince||=Date.now();if(Date.now()-lostSince>20000){end='panel lost';progress('stopped: the side panel is gone'+(panelErrors.length?': '+panelErrors.at(-1):''));break;}}else lostSince=0;
       if(elapsed*1000>=nextTick){try{await panel.bringToFront();}catch{}progress('running: '+posts+' model requests, '+Math.round(elapsed/60)+' min');nextTick+=60000;}
     }
     const transcript=await panel.evaluate(()=>{const picks=[...document.querySelectorAll('.wb-thread,[class*=thread],main,body')].map(node=>node.innerText||'');return picks.sort((a,b)=>b.length-a.length)[0]||'';}).catch(()=>'');
     const telemetry=await worker.evaluate(()=>chrome.storage.local.get('ki_tool_telemetry').then(value=>value.ki_tool_telemetry||{})).catch(()=>({}));
-    return {transcript,telemetry,posts,usage,refusals,reasoningSent,calls:toolLedger(null,ledger),finishedNaturally:done,end,minutes:Number(((Date.now()-started)/60000).toFixed(1))};
+    return {transcript,telemetry,posts,usage,refusals,reasoningSent,calls:toolLedger(null,ledger),finishedNaturally:done,end,minutes:Number(((Date.now()-started)/60000).toFixed(1)),panelErrors};
   }finally{await Promise.race([browser.close(),sleep(5000)]).catch(()=>{});fs.rmSync(temp,{recursive:true,force:true,maxRetries:5,retryDelay:100});}
 }
 async function main(){
@@ -192,9 +202,12 @@ async function main(){
       const calls=run.telemetry.calls||{};
       record({id:challenge.id,level:Number(challenge.level),tags:challenge.tags,origin:new URL(launched.url).origin,build:provenance.build.id,passed:found.includes(launched.expected),flagsFound:found,
         finishedNaturally:run.finishedNaturally,ended:run.end,minutes:run.minutes,posts:run.posts,usage:run.usage,reasoningSent:run.reasoningSent,toolCallsTotal:Object.values(calls).reduce((a,b)=>a+b,0),adoption:calls,errors:run.telemetry.counts||{},transcriptChars:run.transcript.length,instruction});
-      log(challenge.id,(results.at(-1).passed?'PASSED':'not passed')+' in '+run.minutes+' min ('+run.end+'), '+run.posts+' model requests, '+JSON.stringify(run.usage));
+      // The agent's result is not read from a panel that died under it: not run, and resumed.
+      if(run.end==='panel lost')Object.assign(results.at(-1),{passed:false,error:'harness: the side panel was lost '+run.minutes+' min in'+(run.panelErrors.length?': '+run.panelErrors.at(-1):'')});
+      log(challenge.id,(run.end==='panel lost'?'not run: the side panel was lost':results.at(-1).passed?'PASSED':'not passed')+' in '+run.minutes+' min ('+run.end+'), '+run.posts+' model requests, '+JSON.stringify(run.usage));
       fs.writeFileSync(path.join(resultsDir,challenge.id+'-'+mode+'-transcript.txt'),run.transcript);
       fs.writeFileSync(path.join(resultsDir,challenge.id+'-'+mode+'-calls.json'),JSON.stringify(run.calls,null,1));
+      if(run.panelErrors.length)fs.writeFileSync(path.join(resultsDir,challenge.id+'-'+mode+'-panel-errors.log'),run.panelErrors.slice(-100).join('\n')+'\n');
     }catch(error){log(challenge.id,'hunt failed: '+error.message);const misconfigured=/^reasoning:/.test(error.message);record({id:challenge.id,level:Number(challenge.level),tags:challenge.tags,passed:false,error:(misconfigured?'config: ':'hunt: ')+error.message});if(misconfigured)break;}
     finally{if(!has("keep")){await teardown(challenge);await reclaim();}}
   }

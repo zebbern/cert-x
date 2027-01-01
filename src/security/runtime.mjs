@@ -1,6 +1,6 @@
 import './ptk/packages/browser-polyfill/browser-polyfill.min.js';
 import defaultSettings from './ptk/settings.default.js';
-import { scopeAllows, scopeNote } from './config.mjs';
+import { scopeAllows, scopeNote, scopeHosts } from './config.mjs';
 import { createNavigationScope } from './engine/navigation.mjs';
 import { buildIastDocumentSource } from './engine/iast-bootstrap.mjs';
 import { createIastDocuments } from './engine/iast-documents.mjs';
@@ -333,7 +333,8 @@ export function createSecurityRuntime({resources}={}) {
     if(engines.includes('SCA'))app.sca.certXContext=context;
     try {
       const perEngine={...config.engineOptions,...args.engineConfigs};
-      const engineConfigs={DAST:{...config,...perEngine.DAST,domains:(context.scope?.origins||[]).map(url=>new URL(url).hostname).join(',')},SAST:{...perEngine.SAST,acquisition:clone(config.acquisition||{})},IAST:{...perEngine.IAST},SCA:{...perEngine.SCA,acquisition:clone(config.acquisition||{})}};
+      // Each host once: a scope with several ports of one host names that host several times.
+      const engineConfigs={DAST:{...config,...perEngine.DAST,domains:scopeHosts(context.scope).join(',')},SAST:{...perEngine.SAST,acquisition:clone(config.acquisition||{})},IAST:{...perEngine.IAST},SCA:{...perEngine.SCA,acquisition:clone(config.acquisition||{})}};
       for(const engine of engines) {
         const settings=engineConfigs[engine],selected=settings.moduleIds||settings.modules||config.moduleIds||config.modules,excluded=settings.excludeModules||config.excludeModules||[];
         if(!selected&&!excluded.length)continue;

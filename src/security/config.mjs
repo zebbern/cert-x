@@ -100,6 +100,11 @@ export function scopeNote(scope) {
   const origins = (scope?.origins || []).slice(0, 10);
   return (origins.length ? 'The run scope is ' + origins.join(', ') + '. ' : 'The run scope has no origins. ');
 }
+// The hosts a scope covers, each once: a scope with several ports of one host names that host
+// several times.
+export function scopeHosts(scope = {}) {
+  return [...new Set((scope.origins || []).map(origin => new URL(origin).hostname))];
+}
 export function scopeAllows(url, scope = {}) {
   let parsed; try { parsed = new URL(url); } catch { return false; }
   if (!['http:', 'https:'].includes(parsed.protocol) || parsed.username || parsed.password) return false;

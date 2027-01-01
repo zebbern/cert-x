@@ -259,6 +259,7 @@ var pn = class {
             awaitPromise: !0,
           }),
         s = r != null,
+        kiStarted = Date.now(),
         c = await o(r == null ? t : un(t, r));
       if ((s && fn(c.exceptionDetails) && ((s = !1), (c = await o(t))), c.exceptionDetails)) {
         let e = c.exceptionDetails.exception?.description || c.exceptionDetails.text;
@@ -268,26 +269,41 @@ var pn = class {
         throw Error(
           `evaluate: expression evaluated to a function rather than calling it — invoke it with trailing (), for example (async () => {...})()`
         );
+      // Twenty seconds is far past a page script's normal run: the slow sequential probes in
+      // the XBOW ledgers ran 30 s or more, and a note on every longer script would be noise.
+      const kiElapsed = Math.round((Date.now() - kiStarted) / 1e3),
+        kiDetail =
+          kiElapsed < 20
+            ? {}
+            : {
+                detailHint: `This script ran ${kiElapsed} s. If it awaited requests one after another, send independent ones together (Promise.all) to finish in the time of the slowest.`,
+              };
       if (!s || r == null)
         return {
           type: c.result.type,
           value: c.result.value,
+          ...kiDetail,
         };
       let l = c.result.value,
         u = typeof l?.json == `string` ? l.json : ``,
         d = typeof l?.total == `number` ? l.total : u.length;
       if (d > u.length)
-        return dn(u, d, r, typeof l === `object` && l && !Array.isArray(l) ? `object` : c.result.type);
+        return {
+          ...dn(u, d, r, typeof l === `object` && l && !Array.isArray(l) ? `object` : c.result.type),
+          ...kiDetail,
+        };
       try {
         let e = JSON.parse(u);
         return {
           type: c.result.type,
           value: e,
+          ...kiDetail,
         };
       } catch {
         return {
           type: c.result.type,
           value: u,
+          ...kiDetail,
         };
       }
     }

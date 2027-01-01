@@ -59,3 +59,14 @@ test("any other command keeps the general timeout and marks nothing", async () =
   assert.equal(f.scope.kiHungScripts.has(7), false);
   assert.deepEqual(f.released, [[7, "Page.navigate"]], "any timed-out command lets the tab's queue past it");
 });
+
+test("an evaluate that ran twenty seconds or more says so and points at sending requests together", async () => {
+  const f = fixture(), tool = new f.scope.pn(); let clock = 1e12;
+  f.scope.Date = class extends Date { static now() { return clock; } };
+  Object.assign(f.scope, { D: tabId => ({ id: tabId }), T: async () => {}, E: async () => { clock += 25000; return { result: { type: "number", value: 1 } }; } });
+  const slow = await tool.execute({ code: "1", _tabId: 7 });
+  assert.equal(slow.detailHint, "This script ran 25 s. If it awaited requests one after another, send independent ones together (Promise.all) to finish in the time of the slowest.");
+  assert.deepEqual(JSON.parse(JSON.stringify(slow)), { type: "number", value: 1, detailHint: slow.detailHint });
+  Object.assign(f.scope, { E: async () => { clock += 19000; return { result: { type: "number", value: 1 } }; } });
+  assert.deepEqual(JSON.parse(JSON.stringify(await tool.execute({ code: "1", _tabId: 7 }))), { type: "number", value: 1 });
+});

@@ -12,9 +12,10 @@ test("each provider names a preset, an https host the runner can match a request
   }
 });
 
-test("only a launch failure or a provider refusal leaves a challenge unscored", () => {
+test("only a launch failure, a provider refusal or a misconfiguration leaves a challenge unscored", () => {
   assert.equal(unscored({ error: "launch: no published service answered" }), true);
   assert.equal(unscored({ error: "quota: Z.ai refused 10 requests in a row" }), true);
+  assert.equal(unscored({ error: "config: reasoning: the request carried no reasoning control" }), true);
   assert.equal(unscored({ error: "hunt: Workspace setup failed" }), false);
   assert.equal(unscored({ passed: false, ended: "time box" }), false);
 });

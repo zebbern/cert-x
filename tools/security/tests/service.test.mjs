@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createSecurityService, RUNS_KEY, PRIVATE_EVIDENCE_KEY } from '../../../security/service.mjs';
-import { resolveConfig, validateOptions, scopeAllows, SETTINGS_KEY } from '../../../security/config.mjs';
+import { resolveConfig, validateOptions, scopeAllows, scopeHosts, SETTINGS_KEY } from '../../../security/config.mjs';
 import { OPERATION_SCHEMAS } from '../../../security/engine/operation-arguments.mjs';
 
 test('browser reads never inherit navigation or login effects from creation or response state',async()=>{
@@ -265,6 +265,10 @@ test('scope exclusions apply after repeated path decoding while query payloads r
  const scope={origins:['https://app.test'],excludePaths:['/admin']};
  for(const path of ['/admin/x','/%61dmin','/%2561dmin','/safe/../admin','/admin;matrix/x'])assert.equal(scopeAllows('https://app.test'+path,scope),false,path);
  assert.equal(scopeAllows('https://app.test/search?q=%2561dmin',scope),true);assert.equal(scopeAllows('https://app.test/administrator',scope),true);
+});
+test('the hosts of a scope are each named once, whatever ports it lists',()=>{
+ assert.deepEqual(scopeHosts({origins:['http://127.0.0.1:8080','http://127.0.0.1:8081','https://app.test']}),['127.0.0.1','app.test']);
+ assert.deepEqual(scopeHosts({}),[]);
 });
 test('configured run scope cannot be widened, and host mode survives a narrower exact-origin run',async()=>{
  const f=fixture();f.context.scope={origins:['https://app.test:8443'],excludePaths:['/private'],matchMode:'host'};

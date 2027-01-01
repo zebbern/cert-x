@@ -42,6 +42,17 @@ async function main() {
   const deny = async (capability, args, pattern, options) => { const result = await raw('execute', { capability, tabId, arguments: args, ...(options ? { options } : {}) }); assert.equal(result.ok, false, brief(result)); if (pattern) assert.match(result.error, pattern); return result; };
   const capabilities = await call('capabilities'); assert.ok(capabilities.operations.includes('security_utility')); assert.ok(capabilities.operations.includes('security_macro')); assert.ok(capabilities.operations.includes('security_replay_request'));
 
+  await check('capture preconditions', async () => {
+    // Before any capture, listing requests and recon each name the one action that changes that.
+    for (const [capability, args, message] of [['listRequests', {}, /Start capture for this tab first/], ['utility', { tool: 'recon' }, /Start capture before reconnaissance/]]) {
+      const result = await raw('execute', { capability, tabId, arguments: args });
+      assert.equal(result.ok, false, brief(result)); assert.match(result.error, message);
+      assert.equal(result.code, 'precondition_not_met', brief(result)); assert.equal(result.retryable, true, brief(result));
+      assert.match(result.recovery, /security_capture with action "start"/, brief(result)); assert.deepEqual(result.state, { capture: 'stopped', tabId }, brief(result));
+    }
+    return { listRequests: true, recon: true };
+  });
+
   await check('codecs', async () => {
     const encoded = await execute('utility', { tool: 'encode', method: 'base64', text: 'cert-x – café' }); assert.equal(encoded.result, Buffer.from('cert-x – café').toString('base64'));
     const decoded = await execute('utility', { tool: 'decode', method: 'base64', text: encoded.result }); assert.equal(decoded.result, 'cert-x – café');

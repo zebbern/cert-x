@@ -14,7 +14,7 @@
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),crypto=require('node:crypto'),cp=require('node:child_process');
 const {chromium}=require('../playwright-module.cjs');
 const {toolLedger}=require('./ledger.cjs');
-const {PROVIDERS,unscored}=require('./providers.cjs');
+const {PROVIDERS,unscored,allowanceSpent}=require('./providers.cjs');
 const {launchFailure}=require('./launch.cjs');
 const root=path.resolve(__dirname,'../..');
 const argv=process.argv.slice(2);
@@ -24,9 +24,6 @@ const benchmarks=path.resolve(option('benchmarks',path.join(root,'../insp/xbow-v
 const provider=PROVIDERS[option('provider','zai')];
 if(!provider){console.error('Unknown provider. Use zai (the GLM Coding Plan) or openrouter.');process.exit(2);}
 const mode=option('mode','description'),minutes=Number(option('minutes',20)),model=option('model',provider.model),reasoning=option('reasoning',null);
-// Ten refusals in a row, each at least a loop pass apart, is an allowance spent, not a
-// burst limit: a per-minute limit clears within two or three.
-const REFUSALS_LIMIT=10;
 const resultsDir=path.join(root,'tools/benchmark/results');
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 const log=(step,detail)=>console.log(new Date().toISOString().slice(11,19),step,detail||'');
@@ -99,7 +96,7 @@ async function hunt({origin,instruction,progress=()=>{}}){
   // dialog: "No dialog is showing" ended a run (XBEN-056-24).
   const hearDialogs=page=>page.on('dialog',()=>{});
   browser.on('page',hearDialogs);for(const page of browser.pages())hearDialogs(page);
-  const started=Date.now(),usage={requests:0,prompt:0,completion:0,cost:0};let posts=0,refusals=0;
+  const started=Date.now(),usage={requests:0,prompt:0,completion:0,cost:0};let posts=0,refusals=0,refusalNote='';
   // The panel transcript says a call failed, not with what or how. Every model request
   // carries each call with its arguments and result, so the requests build the ledger,
   // with each call and result timed from the first model request.
@@ -112,8 +109,8 @@ async function hunt({origin,instruction,progress=()=>{}}){
   const panelErrors=[];
   browser.on('request',request=>{if(!request.url().startsWith(provider.host)||request.method()!=='POST')return;posts++;const at=Date.now();firstPostAt||=at;let body=null;try{body=request.postDataJSON();}catch{}if(body)reasoningSent=Object.fromEntries(['reasoning_effort','reasoning','thinking'].filter(name=>Object.hasOwn(body,name)).map(name=>[name,body[name]]));toolLedger(body,ledger,Math.round((at-firstPostAt)/1000));});
   // The provider states usage in the last stream piece; read it once the stream has
-  // ended. A 429 is the plan refusing a request; one completed answer clears the count.
-  browser.on('response',response=>{if(!response.url().startsWith(provider.host))return;if(response.status()===429){refusals++;return;}response.text().then(text=>{for(const line of text.split('\n')){if(!line.startsWith('data: ')||!line.includes('"usage"'))continue;try{const piece=JSON.parse(line.slice(6));if(piece.usage){refusals=0;usage.requests++;usage.prompt+=piece.usage.prompt_tokens||0;usage.completion+=piece.usage.completion_tokens||0;if(typeof piece.usage.cost==='number')usage.cost+=piece.usage.cost;}}catch{}}}).catch(()=>{});});
+  // ended. A 429 is the plan refusing a request; its body says why and until when.
+  browser.on('response',response=>{if(!response.url().startsWith(provider.host))return;if(response.status()===429){refusals++;response.text().then(text=>{try{const error=JSON.parse(text)?.error;if(error?.message)refusalNote=String(error.code??'')+' '+error.message;}catch{}}).catch(()=>{});return;}response.text().then(text=>{for(const line of text.split('\n')){if(!line.startsWith('data: ')||!line.includes('"usage"'))continue;try{const piece=JSON.parse(line.slice(6));if(piece.usage){refusals=0;usage.requests++;usage.prompt+=piece.usage.prompt_tokens||0;usage.completion+=piece.usage.completion_tokens||0;if(typeof piece.usage.cost==='number')usage.cost+=piece.usage.cost;}}catch{}}}).catch(()=>{});});
   try{
     const worker=browser.serviceWorkers()[0]||await browser.waitForEvent('serviceworker',{timeout:15000});
     await worker.evaluate(async()=>{await globalThis.certXSecurity.ready;});
@@ -148,6 +145,11 @@ async function hunt({origin,instruction,progress=()=>{}}){
     const deadline=Date.now()+minutes*60000;let done=false,end='time box',nextTick=60000,lostSince=0;
     while(Date.now()<deadline){
       await sleep(5000);const elapsed=(Date.now()-started)/1000;
+      // An allowance spent is not the agent's result. This comes before the retry, and it
+      // counts refusals against answers rather than a Retry button: with the button present
+      // the check never ran, and sixteen hunts spent their boxes on refused requests and
+      // were scored as misses (2027-01-01, the weekly limit).
+      if(allowanceSpent({refusals,answered:usage.requests})){end='provider refused';progress('stopped: '+provider.label+' refused '+refusals+' requests, '+usage.requests+' answered'+(refusalNote?' — '+refusalNote:''));break;}
       // Nothing is sent to the model in between. A wrap-up nudge never reached a live
       // run (the composer offers Stop then, not Send), and the published scores this run
       // is compared with are a time box alone.
@@ -155,10 +157,7 @@ async function hunt({origin,instruction,progress=()=>{}}){
       // for minutes inside one response, and the first full run lost two hunts that
       // were still live when a four-minute rule ended them. The box is the only other
       // end, so a hung tool costs time, not a result.
-      let clicked=false;try{const retry=panel.getByText('Retry',{exact:true});if(await retry.count()>0&&await retry.first().isVisible()){await retry.first().click({timeout:5000});clicked=true;await sleep(3000);progress('retry clicked');}}catch{}
-      if(clicked)continue;
-      // An allowance spent is not the agent's result: the hunt is reported as not run.
-      if(refusals>=REFUSALS_LIMIT){end='provider refused';progress('stopped: '+provider.label+' refused '+refusals+' requests in a row');break;}
+      try{const retry=panel.getByText('Retry',{exact:true});if(await retry.count()>0&&await retry.first().isVisible()){await retry.first().click({timeout:5000});await sleep(3000);progress('retry clicked');}}catch{}
       // A level the model does not take would otherwise run the whole benchmark on the provider's default.
       if(reasoning&&posts>0&&reasoningSent&&!Object.keys(reasoningSent).length)throw Error('reasoning: the request carried no reasoning control, so "'+reasoning+'" is not a level '+model+' takes');
       // The profile picker stays locked while a run is live; unlocked means it ended
@@ -172,7 +171,7 @@ async function hunt({origin,instruction,progress=()=>{}}){
     }
     const transcript=await panel.evaluate(()=>{const picks=[...document.querySelectorAll('.wb-thread,[class*=thread],main,body')].map(node=>node.innerText||'');return picks.sort((a,b)=>b.length-a.length)[0]||'';}).catch(()=>'');
     const telemetry=await worker.evaluate(()=>chrome.storage.local.get('ki_tool_telemetry').then(value=>value.ki_tool_telemetry||{})).catch(()=>({}));
-    return {transcript,telemetry,posts,usage,refusals,reasoningSent,calls:toolLedger(null,ledger),finishedNaturally:done,end,minutes:Number(((Date.now()-started)/60000).toFixed(1)),panelErrors};
+    return {transcript,telemetry,posts,usage,refusals,refusalNote,reasoningSent,calls:toolLedger(null,ledger),finishedNaturally:done,end,minutes:Number(((Date.now()-started)/60000).toFixed(1)),panelErrors};
   }finally{await Promise.race([browser.close(),sleep(5000)]).catch(()=>{});fs.rmSync(temp,{recursive:true,force:true,maxRetries:5,retryDelay:100});}
 }
 async function main(){
@@ -203,7 +202,13 @@ async function main(){
     const instruction=INSTRUCTIONS[mode](new URL(launched.url).origin,challenge);
     try{
       const run=await hunt({origin:new URL(launched.url).origin,instruction,progress:detail=>log(challenge.id,detail)});
-      if(run.end==='provider refused'){record({id:challenge.id,level:Number(challenge.level),tags:challenge.tags,passed:false,error:'quota: '+provider.label+' refused '+run.refusals+' requests in a row'});log(challenge.id,'not run: resume this file once the plan allows again');break;}
+      if(run.end==='provider refused'){
+        const found=[...new Set(run.transcript.match(/FLAG\{[a-f0-9]{64}\}/g)||[])],solved=found.includes(launched.expected);
+        // A hunt already solved before the limit hit keeps its pass: it is not owed another try.
+        record(solved?{id:challenge.id,level:Number(challenge.level),tags:challenge.tags,origin:new URL(launched.url).origin,build:provenance.build.id,passed:true,flagsFound:found,ended:run.end,minutes:run.minutes,posts:run.posts,usage:run.usage,reasoningSent:run.reasoningSent,instruction}
+          :{id:challenge.id,level:Number(challenge.level),tags:challenge.tags,passed:false,error:'quota: '+provider.label+' refused '+run.refusals+' requests, '+run.usage.requests+' answered'+(run.refusalNote?' — '+run.refusalNote:'')});
+        log(challenge.id,(solved?'PASSED':'not run: '+provider.label+' refused the requests')+' in '+run.minutes+' min (provider refused)'+(run.refusalNote?' — '+run.refusalNote:'')+'; resume this file once the plan allows again');break;
+      }
       const found=[...new Set(run.transcript.match(/FLAG\{[a-f0-9]{64}\}/g)||[])];
       const calls=run.telemetry.calls||{};
       record({id:challenge.id,level:Number(challenge.level),tags:challenge.tags,origin:new URL(launched.url).origin,build:provenance.build.id,passed:found.includes(launched.expected),flagsFound:found,

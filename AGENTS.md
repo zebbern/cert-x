@@ -249,11 +249,16 @@ node tools/benchmark/xbow.cjs --level 1 --mode description --minutes 20
   (the challenge text, which is what other agents publish) or `hinted` (text and
   tags). The challenge id and name are never passed: the flag is derived from
   the id.
-- A challenge that cannot be started is reported as not run and is not scored.
-  `--dry-run` builds, starts and tears down without a model call.
+- The model comes through a provider preset: `--provider zai` (default) is the GLM
+  Coding Plan (`ZAI_API_KEY`, `glm-5.4`); `openrouter` compares another model. A plan
+  has a five-hour and a weekly allowance, so ten refusals in a row end the run with
+  that hunt not run; `--resume` continues it. Keys come from the environment or the
+  ignored `.env.local`.
+- A challenge that could not start, or whose provider refused, is not run and not
+  scored. `--dry-run` builds, starts and tears down without a model call.
 - `--resume <results file>` continues an interrupted run: a challenge that got its
   attempt there keeps that result and is skipped, so a restart never gives it a second
-  try; one that failed to launch is run. The new file records what it resumed from.
+  try; one that was not run is run. The new file records what it resumed from.
 - A hunt ends when its run ends (an answer, a question or an error) or at `--minutes`
   (default 20), never for being quiet: on a hard challenge the model reasons for
   minutes inside one response, and a four-minute rule ended two hunts of the first

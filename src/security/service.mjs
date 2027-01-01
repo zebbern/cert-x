@@ -172,15 +172,19 @@ export function createSecurityService(runtime, { storage = globalThis.chrome?.st
   // replays made without the attack input; each replay keeps its own run.
   function proofSteps({ replayRunIds, invariant, expect, control = {}, counterevidence, confidence, confidenceRationale }, context) {
     const refused = message => Error(message + ' No package was created.');
+    // Every gap in one answer. One field at a time costs a turn each: in the GLM run's
+    // seventh hunt a package took three tries for two missing fields.
+    const problems = [];
     const missing = INVARIANT_FIELDS.filter(field => typeof invariant?.[field] !== 'string' || !invariant[field].trim());
-    if (missing.length) throw refused('A finding package states the invariant and ' + missing.join(', ') + ' ' + (missing.length > 1 ? 'are' : 'is') + ' missing. Shape: {given:"attacker prerequisites", demonstrated:"unauthorized action", boundary:"security boundary crossed", effect:"observable effect"}.');
-    if (!counterevidence?.trim()) throw refused('A finding package states its counterevidence: the strongest case against the finding being real, or being as severe as claimed.');
-    if (!CONFIDENCE_LEVELS.includes(confidence)) throw refused('Name the confidence: high, medium or low. High means the effect was demonstrated on the target and no mitigating control was found.');
-    if (confidence !== 'high' && !confidenceRationale?.trim()) throw refused('Confidence ' + confidence + ' needs confidenceRationale: why it is not high.');
-    if (!Array.isArray(replayRunIds) || !replayRunIds.length) throw refused('Pass replayRunIds: the runIds returned by security_replay_request, in the order that proves the finding.');
-    if (expect?.contains == null && expect?.status == null) throw refused('Name the effect a proving replay shows: expect:{contains:<text of its response>, status:<code>, step:<index in replayRunIds, the last by default>}. The control replays are checked against it.');
-    if (expect.step != null && (!Number.isInteger(expect.step) || expect.step < 0 || expect.step >= replayRunIds.length)) throw refused('expect.step must be the index of an entry in replayRunIds.');
-    if (control.replayRunIds != null && !Array.isArray(control.replayRunIds)) throw refused('control.replayRunIds takes an array of runIds returned by security_replay_request.');
+    if (missing.length) problems.push('invariant: ' + missing.join(', ') + ' ' + (missing.length > 1 ? 'are' : 'is') + ' missing. Shape: {given:"attacker prerequisites", demonstrated:"unauthorized action", boundary:"security boundary crossed", effect:"observable effect"}.');
+    if (!counterevidence?.trim()) problems.push('counterevidence: the strongest case against the finding being real, or being as severe as claimed.');
+    if (!CONFIDENCE_LEVELS.includes(confidence)) problems.push('confidence: high, medium or low. High means the effect was demonstrated on the target and no mitigating control was found.');
+    else if (confidence !== 'high' && !confidenceRationale?.trim()) problems.push('confidenceRationale: confidence ' + confidence + ' is not high, and needs the reason why.');
+    if (!Array.isArray(replayRunIds) || !replayRunIds.length) problems.push('replayRunIds: the runIds returned by security_replay_request, in the order that proves the finding.');
+    if (expect?.contains == null && expect?.status == null) problems.push('expect: the effect a proving replay shows, as {contains:<text of its response>, status:<code>, step:<index in replayRunIds, the last by default>}. The control replays are checked against it.');
+    else if (Array.isArray(replayRunIds) && expect?.step != null && (!Number.isInteger(expect.step) || expect.step < 0 || expect.step >= replayRunIds.length)) problems.push('expect.step: the index of an entry in replayRunIds.');
+    if (control.replayRunIds != null && !Array.isArray(control.replayRunIds)) problems.push('control.replayRunIds: an array of runIds returned by security_replay_request.');
+    if (problems.length) throw Error('A finding package needs ' + (problems.length > 1 ? 'these fields' : 'this field') + ' before it can be created:\n- ' + problems.join('\n- ') + '\nNo package was created.');
     const step = id => {
       const run = owned(id, context);
       if (run.kind !== 'operation' || run.operation !== 'replay') throw refused('Run ' + id + ' is not a request replay. replayRunIds takes the runIds returned by security_replay_request.');

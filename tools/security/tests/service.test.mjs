@@ -428,14 +428,16 @@ test('a finding proven by hand is packaged from owned replay runs, a complete in
   const before=(await f.service.handle('state',{},f.context)).runs.length;
   await assert.rejects(create({replayRunIds:[scan.runId]}),/Run run-\d+ is not a request replay\. replayRunIds takes the runIds returned by security_replay_request\. No package was created\./);
   await assert.rejects(create({replayRunIds:[foreign.runId]}),/does not belong to this chat/);
-  await assert.rejects(create({invariant:{given:'a',demonstrated:'b'}}),/invariant and boundary, effect are missing\. Shape: \{given:/);
-  await assert.rejects(create({replayRunIds:[]}),/Pass replayRunIds: the runIds returned by security_replay_request, in the order that proves the finding\. No package was created\./);
-  await assert.rejects(create({expect:{}}),/Name the effect a proving replay shows: expect:\{contains:<text of its response>, status:<code>, step:<index in replayRunIds, the last by default>\}\. The control replays are checked against it\. No package was created\./);
-  await assert.rejects(create({expect:{step:3,status:201}}),/expect\.step must be the index of an entry in replayRunIds\. No package was created\./);
-  await assert.rejects(create({counterevidence:'  '}),/A finding package states its counterevidence: the strongest case against the finding being real, or being as severe as claimed\. No package was created\./);
-  await assert.rejects(create({confidence:'certain'}),/Name the confidence: high, medium or low\./);
-  await assert.rejects(create({confidence:'medium'}),/Confidence medium needs confidenceRationale: why it is not high\. No package was created\./);
-  await assert.rejects(create({control:{replayRunIds:'r1'}}),/control\.replayRunIds takes an array of runIds returned by security_replay_request\. No package was created\./);
+  await assert.rejects(create({invariant:{given:'a',demonstrated:'b'}}),/^- invariant: boundary, effect are missing\. Shape: \{given:/m);
+  await assert.rejects(create({replayRunIds:[]}),/^- replayRunIds: the runIds returned by security_replay_request, in the order that proves the finding\.\nNo package was created\./m);
+  await assert.rejects(create({expect:{}}),/^- expect: the effect a proving replay shows, as \{contains:<text of its response>, status:<code>, step:<index in replayRunIds, the last by default>\}\. The control replays are checked against it\./m);
+  await assert.rejects(create({expect:{step:3,status:201}}),/^- expect\.step: the index of an entry in replayRunIds\./m);
+  await assert.rejects(create({counterevidence:'  '}),/^- counterevidence: the strongest case against the finding being real, or being as severe as claimed\./m);
+  await assert.rejects(create({confidence:'certain'}),/^- confidence: high, medium or low\./m);
+  await assert.rejects(create({confidence:'medium'}),/^- confidenceRationale: confidence medium is not high, and needs the reason why\./m);
+  await assert.rejects(create({control:{replayRunIds:'r1'}}),/^- control\.replayRunIds: an array of runIds returned by security_replay_request\./m);
+  // Two gaps are named in one answer, so a package costs one turn to correct, not one per field.
+  await assert.rejects(create({expect:{},counterevidence:''}),error=>/needs these fields before it can be created/.test(error.message)&&/^- counterevidence: /m.test(error.message)&&/^- expect: /m.test(error.message));
   await assert.rejects(create({control:{replayRunIds:[scan.runId]}}),/is not a request replay/);
   assert.equal((await f.service.handle('state',{},f.context)).runs.length,before);
   assert.equal((await create({control:{replayRunIds:[control.runId]}})).success,true);

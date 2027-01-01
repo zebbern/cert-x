@@ -62,3 +62,11 @@ test('a run-reference error carries this chat’s runs as the service knows them
  assert.equal(result.isError,true);
  assert.deepEqual(JSON.parse(result.output).runs.map(run=>run.runId),['run-2','run-1']);
 });
+
+test('an error that only mentions replayRunIds is no run reference and carries no list of runs',async()=>{
+ const f=await fixture(runs,null,Error('A finding package needs this field before it can be created:\n- replayRunIds: the runIds returned by security_replay_request, in the order that proves the finding.\nNo package was created.'));
+ const tool=f.context.kiSecurityToolDefs('chat').find(tool=>tool.name==='security_evidence_package');
+ const result=await tool.resolveExecution({arguments:{action:'create',runId:'run-1'}}).execute({signal:new AbortController().signal,toolCallId:'call'});
+ assert.equal(result.isError,true);assert.equal(Object.hasOwn(JSON.parse(result.output),'runs'),false);
+ assert.equal(f.calls.some(c=>c.op==='runs'),false);
+});

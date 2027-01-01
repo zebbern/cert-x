@@ -408,7 +408,8 @@ async function kiSecurityOperate(op, args, session, signal, recheck, userAction 
   // The engine refuses a second scan on a busy engine with "stop it or wait". Subagents of one chat run at once and share its runs, so the refusal names the run and points at waiting.
   const result = await (op === 'start' ? service.handle(op, args, context).catch(error => { if (!/already running/.test(error?.message || '')) throw error; return kiSecurityBusy(service, context); }) : service.handle(op, args, context)).catch(async error => {
     // The candidates for the next call travel with a run-reference error: this chat's runs as the service knows them.
-    if (/runId|run reference/i.test(error?.message || '') && context.owner) error.runs = (await service.handle('runs', { limit: 10 }, context).catch(() => null))?.runs || null;
+    // The whole word: replayRunIds in a message about a package's fields is no run reference.
+    if (/\brunId\b|run reference/i.test(error?.message || '') && context.owner) error.runs = (await service.handle('runs', { limit: 10 }, context).catch(() => null))?.runs || null;
     throw error;
   });
   if (op === 'start') return { ...result, surfaceMap };
@@ -530,7 +531,7 @@ function kiSecurityToolDefs(session, { fullSchemas = false } = {}) {
         // discovery call should be required to retry correctly.
         try {
           if (['invalid_target_tab', 'target_tab_unavailable', 'target_tab_unsupported', 'target_origin_changed'].includes(error.code)) result.tabs = (await kiOpenTabs()).slice(0, 10);
-          else if (/runId|run reference/i.test(error.message)) {
+          else if (/\brunId\b|run reference/i.test(error.message)) {
             const owner = kiWorkspaceOwner(session), stored = await chrome.storage.local.get(['ki_ptk_scans', 'ki_dast_batches', 'ki_authz_batches']);
             // The service's runs first, then the legacy registries; a run is listed once.
             const runs = [...(error.runs || []).map(({ runId, state, createdAt }) => ({ runId, state, createdAt })), ...[['ki_ptk_scans', record => record.scanId], ['ki_dast_batches', record => record.batchId], ['ki_authz_batches', record => record.batchId]]

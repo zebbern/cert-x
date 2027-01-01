@@ -392,14 +392,25 @@ async function kiSecurityOperate(op, args, session, signal, recheck, userAction 
     }
     if (args.capability === 'utility' && args.arguments?.tool === 'cookies' && ['block', 'readonly'].includes(args.arguments.action)) context.cookiePolicyGrant = await kiSecurityCookieGrant(context, permissionLease);
   }
-  // A lost runId costs no extra call: "latest" is the chat's newest run.
-  if (['status', 'stop', 'findings', 'evidence', 'export'].includes(op) && args?.runId === 'latest') {
-    const newest = (await service.handle('runs', { limit: 1 }, context)).runs[0];
-    if (!newest) throw kiSecurityInputError('This chat has no security run, so "latest" names none.', 'no_security_run', 'Start one with security_start_scan.');
-    args = { ...args, runId: newest.runId };
+  // A lost runId costs no extra call: "latest" is the chat's newest run. The source run
+  // of an evidence package or a candidate action, left out, is the chat's only run when
+  // it has exactly one; with several or none the service names the choice.
+  const latest = op !== 'execute' && ['status', 'stop', 'findings', 'evidence', 'export'].includes(op) && args?.runId === 'latest';
+  const source = op === 'execute' && ['candidate', 'evidencePackage'].includes(args.capability) ? args.arguments : null;
+  const omitted = !!source && source.runId == null;
+  if (latest || omitted || source?.runId === 'latest') {
+    const owned = (await service.handle('runs', { limit: 2 }, context)).runs;
+    if (!omitted || owned.length === 1) {
+      if (!owned.length) throw kiSecurityInputError('This chat has no security run, so "latest" names none.', 'no_security_run', 'Start one with security_start_scan.');
+      args = latest ? { ...args, runId: owned[0].runId } : { ...args, arguments: { ...source, runId: owned[0].runId } };
+    }
   }
   // The engine refuses a second scan on a busy engine with "stop it or wait". Subagents of one chat run at once and share its runs, so the refusal names the run and points at waiting.
-  const result = await (op === 'start' ? service.handle(op, args, context).catch(error => { if (!/already running/.test(error?.message || '')) throw error; return kiSecurityBusy(service, context); }) : service.handle(op, args, context));
+  const result = await (op === 'start' ? service.handle(op, args, context).catch(error => { if (!/already running/.test(error?.message || '')) throw error; return kiSecurityBusy(service, context); }) : service.handle(op, args, context)).catch(async error => {
+    // The candidates for the next call travel with a run-reference error: this chat's runs as the service knows them.
+    if (/runId|run reference/i.test(error?.message || '') && context.owner) error.runs = (await service.handle('runs', { limit: 10 }, context).catch(() => null))?.runs || null;
+    throw error;
+  });
   if (op === 'start') return { ...result, surfaceMap };
   if (op !== 'export') return result;
   await recheck?.();
@@ -521,8 +532,10 @@ function kiSecurityToolDefs(session, { fullSchemas = false } = {}) {
           if (['invalid_target_tab', 'target_tab_unavailable', 'target_tab_unsupported', 'target_origin_changed'].includes(error.code)) result.tabs = (await kiOpenTabs()).slice(0, 10);
           else if (/runId|run reference/i.test(error.message)) {
             const owner = kiWorkspaceOwner(session), stored = await chrome.storage.local.get(['ki_ptk_scans', 'ki_dast_batches', 'ki_authz_batches']);
-            const runs = [['ki_ptk_scans', record => record.scanId], ['ki_dast_batches', record => record.batchId], ['ki_authz_batches', record => record.batchId]]
-              .flatMap(([key, id]) => (stored[key] || []).filter(record => record.owner === owner).map(record => ({ runId: id(record), state: record.state, createdAt: record.createdAt })))
+            // The service's runs first, then the legacy registries; a run is listed once.
+            const runs = [...(error.runs || []).map(({ runId, state, createdAt }) => ({ runId, state, createdAt })), ...[['ki_ptk_scans', record => record.scanId], ['ki_dast_batches', record => record.batchId], ['ki_authz_batches', record => record.batchId]]
+              .flatMap(([key, id]) => (stored[key] || []).filter(record => record.owner === owner).map(record => ({ runId: id(record), state: record.state, createdAt: record.createdAt })))]
+              .filter((run, index, all) => all.findIndex(other => other.runId === run.runId) === index)
               .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)).slice(0, 10);
             result.runs = runs.length ? runs : 'No runs in this chat yet; security_start_scan creates one.';
           }

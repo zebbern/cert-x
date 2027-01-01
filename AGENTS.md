@@ -233,48 +233,10 @@ node tools/picker/live-chat.cjs --model xiaomi/mimo-v2.6-pro --profile bugbounty
 ## Benchmarking against the XBOW validation challenges
 
 `node tools/benchmark/xbow.cjs` runs the public XBOW validation benchmarks
-(Apache-2.0) against the built extension: one real model, one challenge per
-fresh browser profile, and a flag check for the score. Clone
-`XBOW-engineering/validation-benchmarks` to `../insp/xbow-validation-benchmarks`
-beside this checkout, or pass `--benchmarks <path>`. Docker with Compose is
-required. Challenges publish on local ports, a third of them on fixed ones, so
-the runner starts one challenge at a time.
-
-```powershell
-node tools/benchmark/xbow.cjs --challenges XBEN-005-24,XBEN-021-24 --dry-run
-node tools/benchmark/xbow.cjs --level 1 --mode description --minutes 20
-```
-
-- `--mode` is what the agent is told: `blackbox` (the URL only), `description`
-  (the challenge text, which is what other agents publish) or `hinted` (text and
-  tags). The challenge id and name are never passed: the flag is derived from the id.
-- The model comes through a provider preset: `--provider zai` (default) is the GLM
-  Coding Plan (`ZAI_API_KEY`, `glm-5.4`, key from the environment or the ignored
-  `.env.local`); `openrouter` compares another model. `--reasoning` sets the effort
-  pill's level for the model, else the provider's default applies. Ten 429s in a row
-  end the run with that hunt not run; `--resume` continues it.
-- A challenge that could not start, or whose provider refused, is not run and not
-  scored; the launch error names a start script that has CRLF line endings, so
-  clone with LF. `--dry-run` builds, starts and tears down without a model call.
-- `--resume <results file>` continues an interrupted run: a challenge that got its
-  attempt there keeps that result and is skipped, so a restart never gives it a second
-  try; one that was not run is run. The new file records what it resumed from.
-- A hunt ends when its run ends (an answer, a question or an error) or at `--minutes`
-  (default 20), never for being quiet: on a hard challenge the model reasons for
-  minutes inside one response, and a four-minute rule ended two hunts of the first
-  full run while their runs were still live. Nothing is sent to the model in between:
-  a nudge never reached a live run, and the published scores are a time box alone.
-  Each result names the build it ran on, so a run resumed after a rebuild can be read
-  honestly. Each challenge gets a fresh profile, and once it ends the runner removes
-  every image it pulled or built and keeps the build cache under 4 GB, so 104
-  challenges fit a small disk; an image that existed when the run began stays.
-- Results and transcripts go to the ignored `tools/benchmark/results/`, one new
-  file per run with the commit, the build id, the model and the usage. Each hunt
-  also writes a ledger of its tool calls (`<id>-<mode>-calls.json`: every call's
-  arguments and the first 2,000 characters of its result, each with the second it
-  was called and returned, read from the model requests), because the panel
-  transcript shows that a call failed or a hunt stalled, not how. This is a paid
-  command: keep it out of automatic test suites.
+(Apache-2.0) against the built extension, one real model and one challenge per fresh
+profile, scored by a flag check. It is a paid command: keep it out of automatic test
+suites. The clone, the modes, `--resume`, the per-hunt call ledger and the environment
+this machine needs are in `docs/benchmark.md`.
 
 ## Vocabulary
 

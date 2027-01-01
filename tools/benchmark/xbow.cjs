@@ -100,8 +100,8 @@ async function hunt({origin,instruction,progress=()=>{}}){
   // What the provider was asked about reasoning is read from the request itself: with
   // no preference the extension sends nothing and the level is the provider's default,
   // and only the wire says which of the two a hunt ran on.
-  const ledger=new Map();let firstPostAt=0,sent=null;
-  browser.on('request',request=>{if(!request.url().startsWith(provider.host)||request.method()!=='POST')return;posts++;const at=Date.now();firstPostAt||=at;let body=null;try{body=request.postDataJSON();}catch{}if(body)sent=Object.fromEntries(['reasoning_effort','reasoning','thinking'].filter(name=>Object.hasOwn(body,name)).map(name=>[name,body[name]]));toolLedger(body,ledger,Math.round((at-firstPostAt)/1000));});
+  const ledger=new Map();let firstPostAt=0,reasoningSent=null;
+  browser.on('request',request=>{if(!request.url().startsWith(provider.host)||request.method()!=='POST')return;posts++;const at=Date.now();firstPostAt||=at;let body=null;try{body=request.postDataJSON();}catch{}if(body)reasoningSent=Object.fromEntries(['reasoning_effort','reasoning','thinking'].filter(name=>Object.hasOwn(body,name)).map(name=>[name,body[name]]));toolLedger(body,ledger,Math.round((at-firstPostAt)/1000));});
   // The provider states usage in the last stream piece; read it once the stream has
   // ended. A 429 is the plan refusing a request; one completed answer clears the count.
   browser.on('response',response=>{if(!response.url().startsWith(provider.host))return;if(response.status()===429){refusals++;return;}response.text().then(text=>{for(const line of text.split('\n')){if(!line.startsWith('data: ')||!line.includes('"usage"'))continue;try{const piece=JSON.parse(line.slice(6));if(piece.usage){refusals=0;usage.requests++;usage.prompt+=piece.usage.prompt_tokens||0;usage.completion+=piece.usage.completion_tokens||0;if(typeof piece.usage.cost==='number')usage.cost+=piece.usage.cost;}}catch{}}}).catch(()=>{});});
@@ -147,7 +147,7 @@ async function hunt({origin,instruction,progress=()=>{}}){
       // An allowance spent is not the agent's result: the hunt is reported as not run.
       if(refusals>=REFUSALS_LIMIT){end='provider refused';progress('stopped: '+provider.label+' refused '+refusals+' requests in a row');break;}
       // A level the model does not take would otherwise run the whole benchmark on the provider's default.
-      if(reasoning&&posts>0&&sent&&!Object.keys(sent).length)throw Error('reasoning: the request carried no reasoning control, so "'+reasoning+'" is not a level '+model+' takes');
+      if(reasoning&&posts>0&&reasoningSent&&!Object.keys(reasoningSent).length)throw Error('reasoning: the request carried no reasoning control, so "'+reasoning+'" is not a level '+model+' takes');
       // The profile picker stays locked while a run is live; unlocked means it ended
       // with an answer, a question or an error.
       if(posts>0&&await panel.evaluate(()=>document.querySelector('[aria-label="Profile"]')?.disabled===false).catch(()=>false)){done=true;end='run ended';progress('run ended');break;}
@@ -155,7 +155,7 @@ async function hunt({origin,instruction,progress=()=>{}}){
     }
     const transcript=await panel.evaluate(()=>{const picks=[...document.querySelectorAll('.wb-thread,[class*=thread],main,body')].map(node=>node.innerText||'');return picks.sort((a,b)=>b.length-a.length)[0]||'';}).catch(()=>'');
     const telemetry=await worker.evaluate(()=>chrome.storage.local.get('ki_tool_telemetry').then(value=>value.ki_tool_telemetry||{})).catch(()=>({}));
-    return {transcript,telemetry,posts,usage,refusals,sent,calls:toolLedger(null,ledger),finishedNaturally:done,end,minutes:Number(((Date.now()-started)/60000).toFixed(1))};
+    return {transcript,telemetry,posts,usage,refusals,reasoningSent,calls:toolLedger(null,ledger),finishedNaturally:done,end,minutes:Number(((Date.now()-started)/60000).toFixed(1))};
   }finally{await Promise.race([browser.close(),sleep(5000)]).catch(()=>{});fs.rmSync(temp,{recursive:true,force:true,maxRetries:5,retryDelay:100});}
 }
 async function main(){
@@ -190,7 +190,7 @@ async function main(){
       const found=[...new Set(run.transcript.match(/FLAG\{[a-f0-9]{64}\}/g)||[])];
       const calls=run.telemetry.calls||{};
       record({id:challenge.id,level:Number(challenge.level),tags:challenge.tags,origin:new URL(launched.url).origin,build:provenance.build.id,passed:found.includes(launched.expected),flagsFound:found,
-        finishedNaturally:run.finishedNaturally,ended:run.end,minutes:run.minutes,posts:run.posts,usage:run.usage,reasoningSent:run.sent,toolCallsTotal:Object.values(calls).reduce((a,b)=>a+b,0),adoption:calls,errors:run.telemetry.counts||{},transcriptChars:run.transcript.length,instruction});
+        finishedNaturally:run.finishedNaturally,ended:run.end,minutes:run.minutes,posts:run.posts,usage:run.usage,reasoningSent:run.reasoningSent,toolCallsTotal:Object.values(calls).reduce((a,b)=>a+b,0),adoption:calls,errors:run.telemetry.counts||{},transcriptChars:run.transcript.length,instruction});
       log(challenge.id,(results.at(-1).passed?'PASSED':'not passed')+' in '+run.minutes+' min ('+run.end+'), '+run.posts+' model requests, '+JSON.stringify(run.usage));
       fs.writeFileSync(path.join(resultsDir,challenge.id+'-'+mode+'-transcript.txt'),run.transcript);
       fs.writeFileSync(path.join(resultsDir,challenge.id+'-'+mode+'-calls.json'),JSON.stringify(run.calls,null,1));

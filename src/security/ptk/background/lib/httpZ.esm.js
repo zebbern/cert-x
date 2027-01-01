@@ -4,7 +4,9 @@ const EOL = '\r\n';
 const EOL2X = EOL + EOL;
 const BASIC_LATIN = '[\\u0009\\u0020-\\u007E]';
 const PARAM_NAME = '[A-Za-z0-9_.\\[\\]-]'; // TODO: extend
-const HTTP_METHODS = '(CONNECT|OPTIONS|TRACE|GET|HEAD|POST|PUT|PATCH|DELETE)';
+// A method is any token (RFC 9110). Frameworks serve PROPFIND, PURGE, MERGE and their own
+// verbs, and a test sends them on purpose; a list of nine refused every other one.
+const HTTP_METHODS = '([!#$%&\'*+\\-.^_`|~0-9A-Za-z]{1,32})';
 const HTTP_PROTOCOL_VERSIONS = '(HTTP)\\/(1\\.0|1\\.1|2(\\.0){0,1})';
 
 const regexps = {};
@@ -795,7 +797,7 @@ var parsers = (rawMessage, opts = {}) => {
   if (consts$3.regexps.responseStartRow.test(firstRow)) {
     return ResponseParser.parse(rawMessage)
   }
-  throw HttpZError$2.get('rawMessage has incorrect format')
+  throw HttpZError$2.get('rawMessage has incorrect format: the first line must be a request line (METHOD URL HTTP/1.1) or a status line (HTTP/1.1 200 OK)')
 };
 
 const _$2 = require$$0;

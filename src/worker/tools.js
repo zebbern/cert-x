@@ -241,7 +241,7 @@ function kP(e, t, n, kiChatReader, kiView) {
               )
             );
           } catch (t) {
-            if (t?.name === "InvalidSelectorError") return kiReadFailure(t.message, t.recovery);
+            if (t?.recovery) return kiReadFailure(t.message, t.recovery);
             if (t?.kiNativeDialog) {
               kiRecordInterruption(kiDialogTabState(kiView, t.kiNativeDialog.tabId), e, a, t.kiNativeDialog);
               if (kiChatReader) return kiDialogResult(t);

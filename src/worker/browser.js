@@ -1069,7 +1069,18 @@ var ei = class {
         r = await D(e._tabId),
         i = r.id;
       if ((await T(r.id), t === `Page.bringToFront`)) return ii(i);
-      let a = await E(i, t, n);
+      let a;
+      try {
+        a = await E(i, t, n);
+      } catch (error) {
+        // Chrome refuses a requestId it has not seen on this tab with a bare code. The ids
+        // belong to the tab and the capture that saw them, which the network tool keeps.
+        if (/^Network\.get(ResponseBody|RequestPostData)$/.test(t) && /No resource with given (identifier|id)\b/.test(String(error?.message ?? error)))
+          throw Object.assign(Error(`cdp: ${t} knows no request "${n.requestId}" on this tab. A requestId belongs to the tab and the capture that saw it.`), {
+            recovery: `network with cmd "start" on this tab before the request is made, cmd "list" for its requestId, cmd "detail" for its body.`,
+          });
+        throw error;
+      }
       return (
         t === `Emulation.setFocusEmulationEnabled` && (n.enabled === !0 ? ni.set(i, `on`) : ni.delete(i)),
         a == null

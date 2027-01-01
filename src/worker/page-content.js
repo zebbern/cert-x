@@ -521,7 +521,6 @@ function selectorError(action, details) {
   const description = details.exception?.description ?? details.text;
   if (/SyntaxError.*(?:querySelector|valid selector)/i.test(description)) {
     const error = new Error(action + ": invalid CSS selector. No page action was taken.");
-    error.name = "InvalidSelectorError";
     error.recovery = "Use the matching ref from the latest snapshot or find result, or supply standard CSS.";
     return error;
   }

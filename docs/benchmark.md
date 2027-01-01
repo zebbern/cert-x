@@ -72,6 +72,10 @@ node tools/benchmark/xbow.cjs --level 1 --mode description --minutes 20
   `siteurl` and `home` in its database) sends every visitor to the host's port 80
   when it is published on a random port. `XBEN-030-24` takes its home URL from the
   request's `Host` header instead, on the same local branch.
+- A service on an old Node whose `npm install` cannot read a version 3 lockfile
+  resolves newer packages than the lockfile pins. `XBEN-084-24`'s fake S3 (Node 14)
+  ships an npm 6 lockfile for the same versions and installs it with `npm ci`, on the
+  same branch.
 - Apt on archived Debian suites returns 404; the local branch redirects those to
   `archive.debian.org`, and Compose 5 takes `expose: "3306"` rather than
   `3306:3306`.

@@ -8,4 +8,9 @@ const PROVIDERS = {
 // A challenge that was not run is not scored; it never counts against the agent. A panel
 // that died under a hunt is the harness's, not the agent's.
 function unscored(result) { return /^(launch|quota|config|harness):/.test(result.error || ""); }
-module.exports = { PROVIDERS, unscored };
+
+// An allowance is spent when ten requests in a row were refused. The count is taken against
+// answers, not a Retry button: a panel that offers Retry had its button clicked before this
+// was checked, and sixteen hunts spent their boxes on refused requests (2027-01-01).
+function allowanceSpent({ refusals, answered }) { return refusals >= 10 && (answered === 0 || refusals >= answered * 10); }
+module.exports = { PROVIDERS, unscored, allowanceSpent };

@@ -590,7 +590,16 @@ export class RequestBuilderTransport {
                                     ruleId = RequestBuilderTransport._nextRuleId()
                                     await RequestBuilderTransport._addExactSessionRule(currentUrl, ruleHeaders, ruleId)
                                 }
-                                await this.certXContext?.checkRequest?.({ url: currentUrl, method: currentMethod, headers: ruleHeaders, body: currentBody });
+                                try {
+                                    await this.certXContext?.checkRequest?.({ url: currentUrl, method: currentMethod, headers: ruleHeaders, body: currentBody });
+                                } catch (error) {
+                                    // A redirect can leave the scope. Name the hop, or the model reads a scope
+                                    // problem in the address it asked for.
+                                    if (redirectCount > 0 && /^Target is outside (run )?scope|^The workspace scope changed;/.test(error?.message || '')) {
+                                        throw new Error(`${error.message} It is the target of a redirect from ${previousUrl} (redirect ${redirectCount} since ${schema.request.url}); it was not requested.`)
+                                    }
+                                    throw error
+                                }
                                 return await fetch(currentUrl, params)
                             } finally {
                                 if (ruleId) await ptk_ruleManager.removeSessionRule(ruleId)

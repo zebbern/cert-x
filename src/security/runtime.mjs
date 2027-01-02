@@ -9,6 +9,7 @@ import { OPERATION_SCHEMAS } from './engine/operation-arguments.mjs';
 import { precondition } from './engine/precondition.mjs';
 import { responseVerdict } from './engine/response-verdict.mjs';
 import { REPLAY_PACE_KEYS, replayPaceHint, replayPaceKey } from './engine/replay-pace.mjs';
+import { surfacesOfRequests, surfacesOfInventory } from './surface.mjs';
 import { readProgressResponse } from './engine/progress.mjs';
 import { parseSpec, specSummary, describeOperations, createApiOperations } from './engine/openapi.mjs';
 import { createCandidateWorkflows } from './engine/candidates.mjs';
@@ -39,7 +40,7 @@ import { parseUploadedScanFile } from './ptk/background/export/parseUploadedScan
 import { buildApiExplorer } from './ptk/background/analysis/apiExplorerBuilder.js';
 
 const ACTIVE = new Set(['starting','running','stopping']);
-const OPERATIONS = ['startScan','scanStatus','stopScan','getFindings','getEvidence','exportFullReport','capture','listRequests','replay','macro','utility','import','export','candidate','evidencePackage','api','browser','raw','oast','zap'];
+const OPERATIONS = ['startScan','scanStatus','stopScan','getFindings','getEvidence','exportFullReport','capture','listRequests','replay','macro','utility','import','export','candidate','evidencePackage','api','browser','raw','oast','zap','surface'];
 const admissionError = message => Object.assign(new Error(message), {admitted:false});
 const clone = value => value === undefined ? null : JSON.parse(JSON.stringify(value));
 function assertSuccess(value) {
@@ -89,6 +90,20 @@ export function createSecurityRuntime({resources}={}) {
     const extras=method==='onBeforeRequest'?['requestBody']:method==='onSendHeaders'?['requestHeaders','extraHeaders']:['responseHeaders','extraHeaders'];
     browser.webRequest[event].addListener(app.proxy[method],{urls:['<all_urls>']},extras);
   }
+  // The workspace map reads what a chat's working tab sends. The proxy records only a capture
+  // somebody started, and the map does not start one: a capture is the model's call, it is
+  // approved once, and its store keeps headers and bodies. The map keeps its own record of a
+  // tab a chat claimed: method, URL, type, time and the request body, for scoped URLs only.
+  // Ten tabs is the bound of every embedded set, and a tab's requests are bounded as the
+  // proxy's are. A read takes the record and empties it, so between two reads it holds what
+  // one page sent. The record goes with the tab.
+  const mapTabs=new Map(), MAP_TABS=10;
+  browser.webRequest.onBeforeRequest.addListener(details=>{
+    const entry=mapTabs.get(details.tabId);if(!entry||!scopeAllows(details.url,entry.scope))return;
+    if(entry.requests.length>=app.proxy.maxRequestsPerTab)entry.requests.shift();
+    entry.requests.push({url:details.url,method:details.method,type:details.type,body:details.requestBody,at:details.timeStamp});
+  },{urls:['<all_urls>']},['requestBody']);
+  browser.tabs.onRemoved.addListener(tabId=>mapTabs.delete(tabId));
   app.request_manager=new ptk_request_manager(app.settings.rbuilder);
   app.dast=new ptk_dast(app.settings.rattacker,{offscreenManager:app.offscreenRuntimeManager});
   app.rattacker=app.dast;
@@ -459,6 +474,23 @@ export function createSecurityRuntime({resources}={}) {
         return {sessionId:session.id,reports,artifact:rendered.artifact};
       }
       return {sessionId:session.id,reports,supplemental:await supplementalBackends.evidence(session.id)};
+    }
+    // The map's record of what a chat's tab sent. A claim by another chat hands the tab over,
+    // and that chat's unread requests are not this chat's observations. A read takes the record
+    // once: a request first seen inside `within` was made while the agent's script ran, and the
+    // requests the caller names are the agent's by definition.
+    if(operation==='surface') {
+      const tabId=args.tabId??context.tabId;
+      if(args.claim===true) {
+        if(!Number.isInteger(tabId))throw Error('Choose a target tab.');
+        const previous=mapTabs.get(tabId);mapTabs.delete(tabId);
+        if(!previous&&mapTabs.size>=MAP_TABS)mapTabs.delete(mapTabs.keys().next().value);
+        mapTabs.set(tabId,{owner:context.owner,scope:clone(context.scope),requests:previous?.owner===context.owner?previous.requests:[]});
+        return {now:Date.now()};
+      }
+      const entry=Number.isInteger(tabId)?mapTabs.get(tabId):null;
+      const requests=entry?.owner===context.owner?entry.requests.splice(0):[];
+      return {surfaces:surfacesOfRequests(requests,{within:Array.isArray(args.within)?args.within:null,agent:args.agent||[]}),inventory:surfacesOfInventory(args.inventory)};
     }
     if(operation==='capture'||operation==='listRequests') {
       const tabId=args.tabId??context.tabId;

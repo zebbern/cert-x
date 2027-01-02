@@ -4,7 +4,11 @@
 // playbook seed layer is pulled on demand via graph_find — never prompt text.
 // Storage is chrome.storage.local under unlimitedStorage; the 2 MiB cap and
 // 500-node bound are hygiene, not quota.
-var KI_GRAPH_KEY = "ki_task_graphs", kiGraphWrites = Promise.resolve();
+var KI_GRAPH_KEY = "ki_task_graphs", kiGraphWrites = Promise.resolve(), KI_GRAPH_NODES = 500;
+// How many values of one input are kept as the application's own examples, and how many
+// nodes the harness leaves for what the model writes: roles, findings and the edges between
+// them are why the graph exists.
+var KI_GRAPH_EXAMPLES = 3, KI_GRAPH_RESERVED = 100;
 var KI_GRAPH_KINDS = ["origin", "route", "param", "tech", "role", "account", "finding", "observation", "evidence"];
 var KI_GRAPH_EDGE_KINDS = ["hosts", "links_to", "serves", "has_param", "requires_auth", "uses_tech", "observed", "enables", "tested"];
 // These kinds name one thing each, so a node written without an id is the one
@@ -84,7 +88,7 @@ async function kiGraphApplyNow(session, args) {
   }
   // Nothing is saved yet, so the bound can be checked once the new nodes are known.
   const added = Object.keys(graph.nodes).length - count;
-  if (count + added > 500) throw kiGraphInputError("This graph holds " + count + " of 500 nodes and this call adds " + added + " new ones.", "Write at most " + Math.max(0, 500 - count) + " new nodes, update existing ids instead, or reset:true to start over.");
+  if (count + added > KI_GRAPH_NODES) throw kiGraphInputError("This graph holds " + count + " of " + KI_GRAPH_NODES + " nodes and this call adds " + added + " new ones.", "Write at most " + Math.max(0, KI_GRAPH_NODES - count) + " new nodes, update existing ids instead, or reset:true to start over.");
   // One edge per (from, to, kind, class): writing it again replaces its note and makes it
   // the newest. A tested edge with another class is another test, not a replacement.
   const known = new Set(Object.keys(graph.nodes)), edgeKey = edge => edge.from + " " + edge.to + " " + edge.kind + " " + (edge.class || "");
@@ -92,16 +96,95 @@ async function kiGraphApplyNow(session, args) {
   for (const edge of incomingEdges.map(edge => kiGraphNormalizeEdge(edge, known, reset))) { byKey.delete(edgeKey(edge)); byKey.set(edgeKey(edge), edge); }
   graph.edges = [...byKey.values()].slice(-2000);
   graph.updatedAt = Date.now();
-  // Hygiene cap: 2 MiB serialized; drop the observations written longest ago first.
+  const evicted = kiGraphEvict(graph);
+  await kiGraphPersist({ ...record, [key]: graph });
+  return { ...(reset && { reset: true }), written: { nodes: incoming.length, edges: incomingEdges.length, ...(generated.length && { generated }), ...(existing.length && { existing }) },
+    ...(evicted && { evicted: { observations: evicted } }), counts: kiGraphCounts(graph) };
+}
+// Hygiene cap: 2 MiB serialized; drop the observations written longest ago first.
+function kiGraphEvict(graph) {
   let evicted = 0;
   while (JSON.stringify(graph).length > 2 * 1024 * 1024) {
     const oldest = Object.values(graph.nodes).filter(node => node.kind === "observation").sort((a, b) => kiGraphWritten(a) - kiGraphWritten(b))[0];
     if (!oldest) break;
     delete graph.nodes[oldest.id]; graph.edges = graph.edges.filter(edge => edge.from !== oldest.id && edge.to !== oldest.id); evicted++;
   }
+  return evicted;
+}
+// The harness keeps the surface, so the model spends its writes on what it judges: roles,
+// findings and the edges between them. Each surface node carries what was seen in `seen`:
+// app and agent count the requests of each, values are the application's own for an input,
+// and tested marks an input the agent sent a value the application never sent for it. A
+// route is visited once a request of the agent's reached it. A model upsert keeps `seen`,
+// since it is a property of the node and not of its data.
+function kiGraphObserve(session, input) { return kiGraphSerial(() => kiGraphObserveNow(session, input)); }
+async function kiGraphObserveNow(session, input) {
+  const requests = input?.surfaces || [], offers = input?.inventory || [];
+  if (!requests.length && !offers.length) return null;
+  const record = await kiGraphLoad(), key = await kiGraphKey(session);
+  const graph = record[key] || { version: 1, nodes: {}, edges: [], updatedAt: 0 };
+  const byKey = new Map(graph.edges.map(edge => [edge.from + " " + edge.to + " " + edge.kind + " " + (edge.class || ""), edge]));
+  const find = (kind, label) => Object.values(graph.nodes).find(node => node.kind === kind && node.label === label);
+  let made = 0, full = 0, linked = 0, agent = 0;
+  // A full graph still takes what fits: updates to nodes already there, and no new ones.
+  const ensure = (kind, label, data) => {
+    let node = find(kind, label);
+    if (!node) {
+      if (Object.keys(graph.nodes).length >= KI_GRAPH_NODES - KI_GRAPH_RESERVED) { full++; return null; }
+      let id; do { id = kind + "-" + crypto.randomUUID().slice(0, 8); } while (graph.nodes[id]);
+      node = graph.nodes[id] = { id, kind, label, at: Date.now(), ...(data ? { data } : {}) }; made++;
+    } else if (data && node.data?.in === undefined) node.data = { ...(node.data || {}), ...data };
+    return node;
+  };
+  const link = (from, to, kind) => { if (!from || !to) return; const edge = { from: from.id, to: to.id, kind }, at = from.id + " " + to.id + " " + kind + " "; if (!byKey.has(at)) { byKey.set(at, edge); linked++; } };
+  const paramIds = new Map(graph.edges.filter(edge => edge.kind === "has_param" && graph.nodes[edge.to]).map(edge => [edge.from + " " + graph.nodes[edge.to].label, edge.to]));
+  // A request counts, on whichever side made it; an offer (a link or a form the page shows)
+  // only names the route and its inputs.
+  const take = (surface, counted) => {
+    if (typeof surface?.path !== "string" || !surface.path) return;
+    const route = ensure("route", String(surface.method || "GET").toUpperCase() + " " + surface.path);
+    if (!route) return;
+    link(ensure("origin", surface.origin), route, "serves");
+    if (counted) { route.seen = { ...(route.seen || {}), ...(surface.agent ? { agent: (route.seen?.agent || 0) + 1 } : { app: (route.seen?.app || 0) + 1 }) }; if (surface.agent) agent++; }
+    for (const input of surface.params || []) {
+      if (typeof input?.name !== "string" || !input.name) continue;
+      const at = route.id + " " + input.name;
+      let param = graph.nodes[paramIds.get(at)];
+      if (!param) { param = ensure("param", input.name, { in: input.in }); if (!param) continue; paramIds.set(at, param.id); link(route, param, "has_param"); }
+      if (!counted) continue;
+      const seen = { ...(param.seen || {}) };
+      if (surface.agent) { seen.agent = (seen.agent || 0) + 1; if (input.value != null && !(seen.values || []).includes(input.value)) seen.tested = true; }
+      else if (input.value != null) seen.values = [...new Set([...(seen.values || []), input.value])].slice(0, KI_GRAPH_EXAMPLES);
+      param.seen = seen;
+    }
+  };
+  for (const surface of requests) take(surface, true);
+  for (const offer of offers) take(offer, false);
+  graph.edges = [...byKey.values()].slice(-2000);
+  graph.updatedAt = Date.now();
+  const evicted = kiGraphEvict(graph);
   await kiGraphPersist({ ...record, [key]: graph });
-  return { ...(reset && { reset: true }), written: { nodes: incoming.length, edges: incomingEdges.length, ...(generated.length && { generated }), ...(existing.length && { existing }) },
-    ...(evicted && { evicted: { observations: evicted } }), counts: kiGraphCounts(graph) };
+  return { routes: requests.length + offers.length, made, linked, agent, ...(full && { full }), ...(evicted && { evicted }) };
+}
+// By label: stored nodes come back in the order of their random ids, and a bounded list
+// must not reshuffle between two reads.
+function kiGraphLabels(nodes) { return [...new Set(nodes.map(node => node.label))].sort(); }
+function kiGraphTestedTargets(graph) { return new Set(graph.edges.filter(edge => edge.kind === "tested" || edge.kind === "observed").flatMap(edge => [edge.from, edge.to])); }
+function kiGraphVisited(node, tested) { return tested.has(node.id) || node.seen?.agent > 0; }
+function kiGraphTested(node, tested) { return tested.has(node.id) || node.seen?.tested === true; }
+// What the map holds that the agent has not reached, bounded, for a result that offers the
+// next move. Null until the agent has requested something: before that the page is the frontier.
+function kiGraphFrontier(session, limit = 5) {
+  return kiGraphLoad().then(record => kiGraphKey(session).then(key => {
+    const graph = record[key];
+    if (!graph) return null;
+    const nodes = Object.values(graph.nodes);
+    if (!nodes.some(node => node.seen?.agent > 0)) return null;
+    const tested = kiGraphTestedTargets(graph);
+    const routes = kiGraphLabels(nodes.filter(node => node.kind === "route" && !kiGraphVisited(node, tested)));
+    const params = kiGraphLabels(nodes.filter(node => node.kind === "param" && !kiGraphTested(node, tested)));
+    return routes.length || params.length ? { routes: routes.slice(0, limit), routesTotal: routes.length, params: params.slice(0, limit), paramsTotal: params.length } : null;
+  }));
 }
 function kiGraphCounts(graph) {
   const counts = {}; for (const node of Object.values(graph.nodes)) counts[node.kind] = (counts[node.kind] || 0) + 1;
@@ -184,9 +267,9 @@ function kiGraphDigest(session) {
   return kiGraphLoad().then(record => kiGraphKey(session).then(key => {
     const graph = record[key] || { nodes: {}, edges: [] };
     const nodes = Object.values(graph.nodes);
-    const testedTargets = new Set(graph.edges.filter(edge => edge.kind === "tested" || edge.kind === "observed").flatMap(edge => [edge.from, edge.to]));
-    const unvisitedRoutes = nodes.filter(node => node.kind === "route" && !testedTargets.has(node.id)).map(node => node.label).slice(0, 10);
-    const untestedParams = nodes.filter(node => node.kind === "param" && !testedTargets.has(node.id)).map(node => node.label).slice(0, 10);
+    const testedTargets = kiGraphTestedTargets(graph);
+    const unvisitedRoutes = kiGraphLabels(nodes.filter(node => node.kind === "route" && !kiGraphVisited(node, testedTargets))).slice(0, 10);
+    const untestedParams = kiGraphLabels(nodes.filter(node => node.kind === "param" && !kiGraphTested(node, testedTargets))).slice(0, 10);
     const attackPaths = kiGraphAttackPaths(graph);
     const frontier = [...unvisitedRoutes.map(label => ({ kind: "route", label })), ...untestedParams.map(label => ({ kind: "param", label }))];
     const matches = pb => frontier.filter(item => kiGraphTriggered(item.label, pb.data.triggers));
@@ -207,7 +290,7 @@ function kiGraphDigest(session) {
       .map(node => ({ surface: node.label, classes: KI_GRAPH_PLAYBOOKS.filter(pb => kiGraphTriggered(node.label, pb.data.triggers) && !classesOf.get(node.id).includes(pb.id)).map(offer) }))
       .filter(entry => entry.classes.length).slice(0, 10);
     return { counts: kiGraphCounts(graph), unvisitedRoutes, untestedParams, attackPaths, ...(suggested.length ? { suggestedPlaybooks: suggested } : {}), ...(untestedClasses.length ? { untestedClasses } : {}),
-      hint: "Feed recon with graph_write, then pick next moves from unvisitedRoutes/untestedParams; attackPaths ranks chains by the severity of the finding they end at, and next is the link to prove first." + (untestedClasses.length ? " untestedClasses are surfaces tested for one class and still open for another." : "") };
+      hint: "Routes and inputs are recorded as the tab sends them and as pages offer them: unvisitedRoutes were never requested by you, untestedParams never got a value you changed. Pick next moves from them; graph_write adds roles, findings and the edges between them. attackPaths ranks chains by the severity of the finding they end at, and next is the link to prove first." + (untestedClasses.length ? " untestedClasses are surfaces tested for one class and still open for another." : "") };
   }));
 }
 function kiGraphToolDefs(session) {
@@ -252,4 +335,4 @@ var KI_GRAPH_PLAYBOOKS = [
   { id: "pb:deserialization", kind: "playbook", label: "Insecure deserialization", data: { triggers: ["cookie","session","serialize","export","base64"], chain: ["Identify framework by blob shape","Known gadget chains for the stack","Read-only probes before execution attempts","RCE proof with controlled marker"], proof: "A controlled marker executed or written by the target, not an error that mentions a gadget." } },
   { id: "pb:agentic-ai", kind: "playbook", label: "Agentic AI and LLM attacks", data: { triggers: ["chat","prompt","assistant","agent","mcp","llm","gpt","rag","embedding","vector","summar","translate","tool_call"], chain: ["Fingerprint the AI stack from public artifacts and responses (model, framework, provider)","Recover system prompts, AGENTS/SKILL instruction files and tool manifests","Direct prompt injection; then indirect injection through ingested content (pages, emails, documents, RAG corpus)","Encoding and filter-evasion variants when input filters engage","Abuse exposed tools/MCP endpoints: unauthorized actions, cross-tool chaining","Poison memory or vector stores for persistence","Exfiltrate through tool calls, webhooks or CI/CD autonomy","Bound impact: distinguish executed action from refusal or hallucination"], proof: "An action executed or an instruction leaked that the system forbade; a refusal or an invented answer is not execution." } },
 ];
-if (typeof module === "object" && module.exports) module.exports = { kiGraphToolDefs, kiGraphApply, kiGraphFindRaw, kiGraphDigest, kiGraphAttackPaths, KI_GRAPH_PLAYBOOKS };
+if (typeof module === "object" && module.exports) module.exports = { kiGraphToolDefs, kiGraphApply, kiGraphFindRaw, kiGraphDigest, kiGraphAttackPaths, kiGraphObserve, kiGraphFrontier, KI_GRAPH_PLAYBOOKS, KI_GRAPH_NODES, KI_GRAPH_RESERVED };

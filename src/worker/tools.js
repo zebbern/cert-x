@@ -203,12 +203,27 @@ function kP(e, t, n, kiChatReader, kiView) {
                 isError: true,
               };
             }
+            // The workspace map records a tab from the chat's claim on it, made before the
+            // agent's script runs: a request the tab sends while that script runs is the agent's.
+            if (u != null && (e === `evaluate` || e === `read_page` || e === `navigate`)) await kiMapClaim(n, u);
+            const mapStarted = e === `evaluate` && u != null ? Date.now() : 0;
             let c = await kiBrowserAgentResult(
               e,
               o,
               e === "dialog" ? await r.execute(o, kiView) : await r.execute(o),
               n
             );
+            if (mapStarted) await kiMapFeed(n, u, { window: [mapStarted, Date.now()] });
+            // A page read takes the page's links and forms into the map, then offers what the
+            // agent has not reached, once it has requested something.
+            if (e === `read_page` && u != null && c && typeof c === `object` && !c.isError) {
+              await kiMapFeed(n, u, { inventory: true });
+              const hint = await kiMapHintFor(n);
+              if (hint) c.detailHint = hint;
+            }
+            // A navigation is the agent requesting that address.
+            if (e === `navigate` && typeof c?.tabId === `number` && typeof a.url === `string`)
+              await kiMapFeed(n, c.tabId, { agent: [{ method: `GET`, url: a.url }] });
             if (e === `navigate` || e === `find_tab` || e === `attach_tab`) {
               let e = c?.tabId;
               typeof e == `number` &&

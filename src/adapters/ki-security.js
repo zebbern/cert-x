@@ -178,6 +178,51 @@ async function kiSecuritySurfaceMap(tabId, scope) {
   } catch (error) { return { available:false, reason:error.message || 'Page inventory failed.' }; }
   finally { clearTimeout(timer); }
 }
+// The workspace map feeds itself from what a chat sees, so the model spends graph_write on
+// what it judges. The runtime records a tab's requests once the chat claims it (kiMapClaim,
+// before the agent's script runs); a read takes what was recorded since the last one. A
+// request first seen while the agent's script ran is the agent's, and a replay is by name.
+// The scope is the workspace's, or the tab's own origin when the workspace has none.
+// Plumbing: a failed claim or feed never fails the tool.
+
+// The chat, its scope and the tab's address; null where there is no HTTP tab to read.
+async function kiMapScope(session, tabId, fallbackUrl) {
+  const resolved = typeof kiContextResolve === 'function' ? await kiContextResolve(session) : null;
+  const scope = resolved?.workspace?.dastScope || { origins: [], excludePaths: [] };
+  const tab = Number.isInteger(tabId) ? await chrome.tabs.get(tabId).catch(() => null) : null;
+  if (scope.origins?.length) return { resolved, scope, tab };
+  const url = tab?.url || fallbackUrl;
+  return /^https?:/.test(url || '') ? { resolved, scope: { origins: [new URL(url).origin], excludePaths: [] }, tab } : null;
+}
+async function kiMapClaim(session, tabId) {
+  try {
+    const found = await kiMapScope(session, tabId);
+    if (!found) return null;
+    await kiSecurityService().handle('surface', { tabId, claim: true }, { owner: kiSecurityOwner(session), session, workspaceId: found.resolved?.workspace?.id || null, scope: found.scope });
+  } catch (error) { console.warn('[security] The workspace map was not claimed:', error.message); }
+  return null;
+}
+async function kiMapFeed(session, tabId, { window = null, agent = [], inventory = false } = {}) {
+  try {
+    if (typeof kiGraphObserve !== 'function') return null;
+    const found = await kiMapScope(session, tabId, agent[0]?.url);
+    if (!found) return null;
+    const { resolved, scope, tab } = found;
+    // A page read reaches the page itself, so its own address was requested.
+    const sent = inventory && /^https?:/.test(tab?.url || '') ? [...agent, { method: 'GET', url: tab.url }] : agent;
+    const read = await kiSecurityService().handle('surface', { tabId, within: window, agent: sent,
+      ...(inventory && tab ? { inventory: await kiSecuritySurfaceMap(tabId, scope) } : {}) }, { owner: kiSecurityOwner(session), session, workspaceId: resolved?.workspace?.id || null, scope });
+    return await kiGraphObserve(session, { surfaces: read?.surfaces || [], inventory: read?.inventory || [] });
+  } catch (error) { console.warn('[security] The workspace map was not fed:', error.message); return null; }
+}
+// The frontier rides on a result that offers the next move: a page read, once the agent has
+// requested something, and a replay that came back spent.
+function kiMapHint(frontier) {
+  if (!frontier || (!frontier.routes?.length && !frontier.params?.length)) return null;
+  const list = (labels, total) => labels.join(', ') + (total > labels.length ? ' (+' + (total - labels.length) + ' more)' : '');
+  return 'Seen on this target and not requested by you yet: ' + (frontier.routes?.length ? list(frontier.routes, frontier.routesTotal) : 'none') + '. Inputs you have not changed: ' + (frontier.params?.length ? list(frontier.params, frontier.paramsTotal) : 'none') + '. graph_digest lists them with the playbooks they fit.';
+}
+async function kiMapHintFor(session) { try { return kiMapHint(await kiGraphFrontier(session)); } catch { return null; } }
 function kiSecuritySelectedScope(args, tab) {
   const input = args?.arguments || {};
   if (!tab && input.tool === 'portscan' && typeof input.host === 'string') {
@@ -413,6 +458,14 @@ async function kiSecurityOperate(op, args, session, signal, recheck, userAction 
     throw error;
   });
   if (op === 'start') return { ...result, surfaceMap };
+  if (op === 'execute' && args.capability === 'replay' && result && typeof result === 'object') {
+    // The replayed request is the agent's own, so it visits its route and tests the inputs
+    // whose value the application never sent; a spent replay then offers the frontier.
+    const input = args.arguments?.request || args.request || args.arguments || {};
+    await kiMapFeed(session, Number.isInteger(args.tabId) ? args.tabId : null, { agent: [{ method: input.method, url: input.url, body: input.body }] });
+    const hint = result.detailHint ? await kiMapHintFor(session) : null;
+    if (hint) result.detailHint += ' ' + hint;
+  }
   if (op !== 'export') return result;
   await recheck?.();
   const format = args.format || 'json', artifact = result.artifact;

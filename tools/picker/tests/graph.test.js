@@ -423,3 +423,90 @@ test("a graph over 2 MiB with no observations to drop is still saved", async () 
   assert.ok(JSON.stringify(f.graph()).length > 2 * 1024 * 1024);
   assert.equal(out.evicted, undefined);
 });
+
+// The harness keeps the surface: routes and inputs are recorded as the tab sends them and
+// as pages offer them, so the digest has a frontier before the model writes anything.
+const store = "https://shop.test";
+const surface = (method, path, params = [], agent = false) => ({ method, path, origin: store, params, agent });
+const id = (value, agent = false) => [{ name: "id", in: "query", value }];
+test("what the tab sent becomes routes and inputs, and a route is visited only once the agent requests it", async () => {
+  const f = fixture();
+  const out = plain(await f.scope.kiGraphObserve("chat", { surfaces: [surface("GET", "/orders/{n}", [{ name: "id", in: "query", value: "12" }]), surface("GET", "/orders/{n}", [{ name: "id", in: "query", value: "15" }]), surface("POST", "/cart", [{ name: "items", in: "json", value: "[…]" }])] }));
+  assert.deepEqual(out, { routes: 3, made: 5, linked: 4, agent: 0 }, "one route for both requests, an origin, two inputs");
+  const graph = f.graph(), byLabel = Object.fromEntries(Object.values(graph.nodes).map(node => [node.label, node]));
+  assert.equal(byLabel[store].kind, "origin");
+  assert.deepEqual(byLabel["GET /orders/{n}"].seen, { app: 2 });
+  assert.deepEqual(byLabel.id.seen, { values: ["12", "15"] });
+  assert.equal(byLabel.id.data.in, "query");
+  assert.deepEqual(graph.edges.map(edge => edge.from + " " + edge.to + " " + edge.kind).sort(), [byLabel[store].id + " " + byLabel["GET /orders/{n}"].id + " serves", byLabel[store].id + " " + byLabel["POST /cart"].id + " serves", byLabel["GET /orders/{n}"].id + " " + byLabel.id.id + " has_param", byLabel["POST /cart"].id + " " + byLabel.items.id + " has_param"].sort());
+  let digest = await f.digest();
+  assert.deepEqual([digest.unvisitedRoutes, digest.untestedParams], [["GET /orders/{n}", "POST /cart"], ["id", "items"]]);
+  assert.equal(await f.scope.kiGraphFrontier("chat"), null, "nothing was requested by the agent, so the page itself is the frontier");
+});
+
+test("an input is tested when the agent sends a value the application never sent, and not before", async () => {
+  const f = fixture();
+  await f.scope.kiGraphObserve("chat", { surfaces: [surface("GET", "/orders/{n}", id("12"))] });
+  await f.scope.kiGraphObserve("chat", { surfaces: [surface("GET", "/orders/{n}", id("12", true), true)] });
+  let graph = f.graph();
+  assert.deepEqual(Object.values(graph.nodes).find(node => node.label === "GET /orders/{n}").seen, { app: 1, agent: 1 });
+  assert.deepEqual(Object.values(graph.nodes).find(node => node.label === "id").seen, { values: ["12"], agent: 1 }, "the same value again tests nothing");
+  assert.deepEqual([(await f.digest()).unvisitedRoutes, (await f.digest()).untestedParams], [[], ["id"]], "the route was visited, the input was not tested");
+  assert.deepEqual(plain(await f.scope.kiGraphFrontier("chat")), { routes: [], routesTotal: 0, params: ["id"], paramsTotal: 1 });
+  await f.scope.kiGraphObserve("chat", { surfaces: [surface("GET", "/orders/{n}", id("12' OR 1=1--", true), true), surface("GET", "/admin", [], true)] });
+  graph = f.graph();
+  assert.deepEqual(Object.values(graph.nodes).find(node => node.label === "id").seen, { values: ["12"], agent: 2, tested: true }, "a changed value stays out of the application's examples");
+  assert.deepEqual([(await f.digest()).unvisitedRoutes, (await f.digest()).untestedParams], [[], []]);
+  assert.equal(await f.scope.kiGraphFrontier("chat"), null, "nothing is left to offer");
+});
+
+test("what a page offers joins the map with its inputs, and the offer is bounded and counted", async () => {
+  const f = fixture();
+  await f.scope.kiGraphObserve("chat", { inventory: [surface("GET", "/login", [{ name: "next", in: "query" }]), surface("POST", "/login", [{ name: "user", in: "body" }, { name: "pass", in: "body" }])] });
+  assert.deepEqual((await f.digest()).unvisitedRoutes, ["GET /login", "POST /login"]);
+  const offered = Object.values(f.graph().nodes).filter(node => node.kind !== "origin");
+  assert.deepEqual(offered.map(node => node.kind + " " + node.label).sort(), ["param next", "param pass", "param user", "route GET /login", "route POST /login"], "an offer names its route and its inputs");
+  assert.ok(offered.every(node => node.seen === undefined), "and counts nothing");
+  await f.scope.kiGraphObserve("chat", { surfaces: [surface("POST", "/login", [{ name: "user", in: "body", value: "ann" }, { name: "pass", in: "body", value: "x" }], true)] });
+  const frontier = plain(await f.scope.kiGraphFrontier("chat", 1));
+  assert.deepEqual(frontier, { routes: ["GET /login"], routesTotal: 1, params: ["next"], paramsTotal: 1 }, "POST /login was requested and its fields were sent with the agent's values; next was never sent");
+  assert.equal(Object.values(f.graph().nodes).filter(node => node.kind === "route").length, 2, "a link and a form to one path are two routes");
+});
+
+test("what the model writes still counts beside the harness: an upsert keeps what was seen, a tested edge still closes a surface", async () => {
+  const f = fixture();
+  await f.scope.kiGraphObserve("chat", { surfaces: [surface("GET", "/orders/{n}", id("12"))] });
+  const route = Object.values(f.graph().nodes).find(node => node.label === "GET /orders/{n}");
+  const out = await f.write({ nodes: [{ id: route.id, kind: "route", label: "GET /orders/{n}", data: { note: "admin listing" } }], edges: [{ from: route.id, to: route.id, kind: "tested" }] });
+  assert.equal(out.isError, false, out.error);
+  const after = Object.values(f.graph().nodes).find(node => node.id === route.id);
+  assert.deepEqual([after.seen, after.data], [{ app: 1 }, { note: "admin listing" }]);
+  assert.deepEqual((await f.digest()).unvisitedRoutes, [], "the model's own tested edge closes the route");
+});
+
+test("the harness leaves the last hundred nodes for what the model writes", async () => {
+  const f = fixture();
+  const { KI_GRAPH_NODES, KI_GRAPH_RESERVED } = require("../../../src/adapters/ki-graph.js"), room = KI_GRAPH_NODES - KI_GRAPH_RESERVED;
+  const batch = Array.from({ length: (room - 2) / 2 }, (_, i) => surface("GET", "/r" + i, [{ name: "p" + i, in: "query" }]));
+  await f.scope.kiGraphObserve("chat", { surfaces: batch });
+  assert.equal(Object.keys(f.graph().nodes).length, room - 1, "routes, their inputs and one origin");
+  const out = plain(await f.scope.kiGraphObserve("chat", { surfaces: [surface("GET", "/over", [{ name: "x", in: "query" }])] }));
+  assert.equal(out.full, 1, "the route takes the last place, its input none");
+  assert.equal(Object.values(f.graph().nodes).some(node => node.label === "x"), false);
+  assert.equal(Object.keys(f.graph().nodes).length, room);
+  const beyond = plain(await f.scope.kiGraphObserve("chat", { surfaces: [surface("GET", "/beyond")] }));
+  assert.deepEqual([beyond.full, Object.values(f.graph().nodes).some(node => node.label === "GET /beyond")], [1, false], "the harness adds no node once its room is used");
+  assert.equal((await f.write({ nodes: [{ id: "f1", kind: "finding", label: "SQL injection in /r1" }] })).isError, false, "the model still writes");
+});
+
+test("a full graph takes no new surface but still updates what is already there", async () => {
+  const f = fixture();
+  const { KI_GRAPH_NODES } = require("../../../src/adapters/ki-graph.js");
+  await f.scope.kiGraphObserve("chat", { surfaces: [surface("GET", "/orders/{n}", id("12"))] });
+  const kept = Object.values(f.graph().nodes).length;
+  await f.write({ nodes: Array.from({ length: KI_GRAPH_NODES - kept }, (_, i) => ({ id: "n" + i, kind: "observation", label: "note " + i })) });
+  const out = plain(await f.scope.kiGraphObserve("chat", { surfaces: [surface("GET", "/orders/{n}", id("12", true), true), surface("GET", "/never-seen/")] }));
+  assert.deepEqual(out, { routes: 2, made: 0, linked: 0, agent: 1, full: 1 });
+  assert.equal(Object.values(f.graph().nodes).length, KI_GRAPH_NODES);
+  assert.equal(Object.values(f.graph().nodes).find(node => node.label === "GET /orders/{n}").seen.agent, 1);
+});

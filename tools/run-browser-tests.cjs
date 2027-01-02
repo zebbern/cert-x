@@ -20,6 +20,7 @@ const tests = [
   ["history on startup", "tools/picker/tests/history-startup.browser.cjs"],
   ["chat storage upgrade", "tools/picker/tests/chat-store.browser.cjs"],
   ["chat compaction", "tools/picker/tests/chat-compaction.browser.cjs"],
+  ["repetition and cut answers", "tools/picker/tests/chat-continue.browser.cjs"],
   ["extension options", "tools/picker/tests/options.browser.cjs"],
   ["settings navigation", "tools/picker/tests/settings-nav.browser.cjs"],
   ["settings controls and help", "tools/picker/tests/settings-controls.browser.cjs"],

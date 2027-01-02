@@ -82,6 +82,7 @@ import {
 } from "./chat/context.mjs";
 import { Transcript, resumeMarker, isResumeMarker, omittedPart } from "./chat/transcript.mjs";
 import { mistypedValues } from "./chat/values.mjs";
+import { repeatedTail } from "./chat/repetition.mjs";
 import { transcripts } from "./chat/store.mjs";
 import { createJournal, browserSession } from "./chat/journal.mjs";
 import { rateSnapshot } from "./models/usage.mjs";

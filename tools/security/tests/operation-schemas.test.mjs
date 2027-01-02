@@ -9,7 +9,10 @@ test('utility schema supplies the selector and actual typed fields the runtime r
  for(const name of ['startScan','capture','listRequests','macro'])assert.equal(OPERATION_SCHEMAS[name].schema.properties.tabId.type,'integer');
  validateOperationSelection('utility',{tool:'decoder',action:'decode',method:'base64',text:'aGk='});
  validateOperationSelection('utility',{tool:'encode',text:'legacy'});validateOperationSelection('utility',{tool:'session',action:'list'});
- for(const [tool,args] of [['utility',{tool:'zap',action:'scan'}],['utility',{tool:'decoder',action:'scan'}],['zap',{action:'scan'}],['zap','{}']])assert.throws(()=>validateOperationSelection(tool,args),error=>error.retryable===false&&!!error.recovery);
+ for(const [tool,args] of [['utility',{tool:'zap',action:'scan'}],['utility',{tool:'decoder',action:'scan'}],['zap',{action:'scan'}],['zap','{}'],['replay',{requests:[{url:'https://app.test/'}]}],['replay',{request:'https://app.test/'}],['replay',{}]])assert.throws(()=>validateOperationSelection(tool,args),error=>error.retryable===false&&!!error.recovery);
+ // A replay names one request, nested as declared or flat; neither reaches the engine as an empty one.
+ assert.throws(()=>validateOperationSelection('replay',{}),/arguments\.request: \{url, method, headers, body\}/);
+ validateOperationSelection('replay',{request:{url:'https://app.test/',method:'GET'}});validateOperationSelection('replay',{url:'https://app.test/'});
 });
 test('managed browser schema advertises the actual host verification and login contract',()=>{
  const schema=OPERATION_SCHEMAS.browser.schema;

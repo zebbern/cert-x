@@ -70,6 +70,17 @@ test('unsupported utility selection fails before dispatch or run creation', asyn
  assert.equal(f.calls.length,0);assert.equal((await f.service.handle('runs',{},f.context)).total,0);
 });
 
+test('a surface read or claim reaches the runtime with the chat\'s scope, records no run, and names what it needs', async () => {
+ const f=fixture(),agent=[{method:'POST',url:'https://app.test/login',body:'a=1'}],inventory={links:[],forms:[]};
+ assert.equal((await f.service.handle('surface',{tabId:7,within:[20,30],agent,inventory},f.context)).ok,true);
+ assert.equal((await f.service.handle('surface',{tabId:7,claim:true},f.context)).ok,true);
+ assert.deepEqual(f.calls,[{op:'surface',args:{tabId:7,within:[20,30],agent,inventory},context:f.context},{op:'surface',args:{tabId:7,agent:[],claim:true},context:f.context}],'the scope travels in the context the runtime filters by');
+ assert.equal((await f.service.handle('runs',{},f.context)).total,0,'no run is recorded for a read or a claim');
+ await assert.rejects(f.service.handle('surface',{tabId:7},{}),/Choose a chat and a target tab/);
+ await assert.rejects(f.service.handle('surface',{},f.context),/Choose a chat and a target tab/);
+ assert.equal((await f.service.handle('surface',{agent},f.context)).ok,true,'a replay names its own request and needs no tab');
+});
+
 test('findings and exports retain exact module totals and selected engines for reporting', async () => {
  const f=fixture(),invoke=f.runtime.invoke.bind(f.runtime);
  f.runtime.invoke=(op,args,context)=>op==='getFindings'?Promise.resolve({findings:[{id:'x1',moduleId:'xss'},{id:'x2',moduleId:'xss'},{id:'cmd',moduleId:'os_command_injection'}],nextOffset:null}):invoke(op,args,context);

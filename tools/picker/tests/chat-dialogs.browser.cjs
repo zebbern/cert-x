@@ -14,6 +14,7 @@ const server=http.createServer(async(req,res)=>{
   res.setHeader("Access-Control-Allow-Origin","*");
   res.setHeader("Access-Control-Allow-Headers","*");
   if(req.method==="OPTIONS")return res.end();
+  if(req.url.startsWith("/catalog")||req.url.startsWith("/ticker")){res.setHeader("Content-Type","text/plain");return res.end("shelf "+(new URL(req.url,"http://x").searchParams.get("shelf")||""));}
   if(req.url==="/library"||req.url==="/branch"){
     res.setHeader("Content-Type","text/html");
     return res.end('<!doctype html><title>Public library</title><h1>Reading club</h1><script>window.count=0;'+
@@ -22,6 +23,9 @@ const server=http.createServer(async(req,res)=>{
       '<button id="join" onclick="join()">Join</button>'+
       '<button id="replace" onclick="count++;confirm(\'Keep?\');window.kept=confirm(\'Keep?\')">Keep</button>'+
       '<button id="branch" onclick="count++;window.branch=confirm(\'Reserve a desk?\')">Desk</button>'+
+      '<a id="elsewhere" href="/branch?from=library">Other branch</a>'+
+      '<form method="post" action="/search"><input name="q"></form>'+
+      '<script>fetch("/catalog?shelf=1").then(r=>r.text())</script>'+
       '<button id="names" onclick="count++;window.names=[prompt(\'Nickname?\',\'Cedar\'),prompt(\'Alias?\',\'Birch\')]">Names</button>'+
       forms.map(({type,text,late})=>'<button id="'+(late?"later":type)+'" onclick="count++;'+
         (late?"setTimeout(()=>alert('"+text+"'),1500)":type+"('"+text+"')")+";this.textContent='Closed'\">"+type+'</button>').join(""));
@@ -151,6 +155,46 @@ async function check(ctx){
   await p.reload();
   await p.locator(".ki-profile-control > button:enabled").waitFor();
   await stated();
+  // The map keeps itself. The chat's claim on the tab comes before the agent's script, so
+  // the request the script makes is the agent's. A page read takes the page's link and form
+  // in, then offers what the agent has not reached.
+  const graphNodes=async()=>(await sw.evaluate(async()=>Object.values(Object.values((await chrome.storage.local.get("ki_task_graphs")).ki_task_graphs||{})[0]?.nodes||{}).map(node=>[node.kind,node.label,JSON.stringify(node.seen||{})]))).sort();
+  const offer="Seen on this target and not requested by you yet: GET /branch, POST /search. Inputs you have not changed: ";
+  const map=step={label:"Map checked",receipts:[],sequence:[
+    ["evaluate",{code:"fetch('/catalog?shelf=2').then(r=>r.text())"}],
+    ["read_page",{}]
+  ]};
+  await p.locator(".wb-editor").first().fill("Look around the library.");
+  await p.locator(".wb-send:enabled").click();
+  await p.locator(".wb-assistant-body").filter({hasText:map.label}).waitFor();
+  const [,looked]=map.receipts;
+  assert.equal(looked.detailHint,offer+"from, q. graph_digest lists them with the playbooks they fit.");
+  const kept=await graphNodes();
+  assert.deepEqual(kept.filter(([kind])=>kind!=="origin"),[["param","from",'{}'],["param","q",'{}'],["param","shelf",'{"agent":1,"tested":true}'],["route","GET /branch",'{}'],["route","GET /catalog",'{"agent":1}'],["route","GET /library",'{"agent":1}'],["route","POST /search",'{}']]);
+  // What the application sends on its own is not the agent's, and the same value sent again
+  // tests nothing: the route was requested, the input stays on the frontier. A replay is the
+  // agent's by name: its route is visited and its input tested.
+  await article.evaluate(()=>fetch("/ticker?cur=usd").then(r=>r.text()));
+  // The replay is a security tool: the Bug bounty profile offers it, the Default one does not.
+  await p.getByLabel('Profile',{exact:true}).click();
+  await p.getByRole('menuitemradio',{name:'Bug bounty',exact:true}).click();
+  await p.locator(".ki-profile-control > button:enabled").waitFor();
+  const again=step={label:"Ticker checked",receipts:[],sequence:[
+    ["security_replay_request",{arguments:{request:{method:"POST",url:host+"/search",body:"q=x"}}}],
+    ["evaluate",{code:"fetch('/ticker?cur=usd').then(r=>r.text())"}],
+    ["read_page",{}]
+  ]};
+  await p.locator(".wb-editor").first().fill("Check the ticker.");
+  await p.locator(".wb-send:enabled").click();
+  await p.locator(".wb-assistant-body").filter({hasText:again.label}).waitFor();
+  const [replayed,,lookedAgain]=again.receipts;
+  assert.deepEqual([replayed.error, replayed.request?.method], [undefined, "POST"]);
+  assert.equal(lookedAgain.detailHint,"Seen on this target and not requested by you yet: GET /branch. Inputs you have not changed: cur, from. graph_digest lists them with the playbooks they fit.");
+  // Chrome's storage hands object keys back sorted, so `agent` comes before `values`.
+  assert.deepEqual((await graphNodes()).filter(([,label])=>label==="cur"||label==="q"||label==="POST /search"),[["param","cur",'{"agent":1,"values":["usd"]}'],["param","q",'{"agent":1,"tested":true}'],["route","POST /search",'{"agent":1}']]);
+  await p.getByLabel('Profile',{exact:true}).click();
+  await p.getByRole('menuitemradio',{name:'Default',exact:true}).click();
+  await p.locator(".ki-profile-control > button:enabled").waitFor();
   let count=0;
   for(const f of forms){
     const key=f.late?"later":f.type;

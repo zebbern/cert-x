@@ -542,6 +542,16 @@ export function createSecurityService(runtime, { storage = globalThis.chrome?.st
         for (const run of runs.values()) if (run.owner === context.owner && run.tabId === args.tabId && run.engines.includes('IAST') && ACTIVE.has(run.state)) await remember(run, { activity: [...(run.activity || []), copy(args.action)].slice(-100) });
         return { recorded: true };
       }
+      // The map's record of what a chat's tab sent, or a claim on that tab so the record
+      // starts. No run is recorded for either, and the chat's scope decides what counts.
+      if (op === 'surface') {
+        if (!context.owner || (!Number.isInteger(args.tabId) && !args.agent?.length)) throw Error('Choose a chat and a target tab.');
+        const input = { tabId: args.tabId, agent: Array.isArray(args.agent) ? args.agent : [] };
+        if (args.within != null) input.within = args.within;
+        if (args.inventory) input.inventory = args.inventory;
+        if (args.claim === true) input.claim = true;
+        return runtime.invoke('surface', input, context);
+      }
       if (op === 'configure') {
         if (!context.userAction) throw Error('Only a direct settings action can change saved defaults or explicit limits.');
         const change = settingsWrites.then(async () => {

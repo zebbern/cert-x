@@ -51,6 +51,8 @@ const dialogs = require("../../../src/background/browser/dialogs.mjs"), { kiRead
 function run(toolFor, args) {
   const scope = vm.createContext({ console, ...dialogs, kiReadFailure, kiAdditionalTabTools: [], wP: () => ({}), EP: () => ({}), TP: async () => null, KI_POLICY_CONTEXT: Symbol("policy"),
     kiPolicyRecheck: async () => {}, kiBrowserAgentResult: async (name, args, result) => result,
+    // The workspace map's plumbing lives in the security adapter, outside this executor.
+    kiMapClaim: async () => {}, kiMapFeed: async () => null, kiMapHintFor: async () => null,
     Tt: () => ({ sessionName: "s", primaryTabId: 7 }), groupedTabs: async () => [7], gP: new Map([["chat", [7]]]), _P: new Map([["chat", []]]),
     hP: async () => scope.chrome.tabs.get(7), HN: () => false, SP: () => true, ensureTabGroup: async () => {}, T: async () => {}, Da: async () => {}, iP: 1e4,
     chrome: { tabs: { get: async id => ({ id, url: "https://a.test/", title: "Tab " + id }) } } });

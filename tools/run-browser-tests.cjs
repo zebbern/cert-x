@@ -21,6 +21,7 @@ const tests = [
   ["chat storage upgrade", "tools/picker/tests/chat-store.browser.cjs"],
   ["chat compaction", "tools/picker/tests/chat-compaction.browser.cjs"],
   ["repetition and cut answers", "tools/picker/tests/chat-continue.browser.cjs"],
+  ["navigation to a dead address", "tools/picker/tests/navigate-error-page.browser.cjs"],
   ["extension options", "tools/picker/tests/options.browser.cjs"],
   ["settings navigation", "tools/picker/tests/settings-nav.browser.cjs"],
   ["settings controls and help", "tools/picker/tests/settings-controls.browser.cjs"],

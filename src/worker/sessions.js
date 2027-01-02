@@ -69,6 +69,17 @@ var Kt = class {
   async result(id, requested, frameId, extra) {
     let tab = await chrome.tabs.get(id).catch(() => null);
     let url = extra?.downloadUrl || tab?.url || requested;
+    // A navigation that failed leaves the browser's own error page under the address asked for,
+    // so it reads as a success until the page is read (XBEN-099-24 read one and gave up).
+    if (extra?.navigationError)
+      return {
+        success: !1,
+        url,
+        requested,
+        tabId: id,
+        error: `navigate: ${extra.navigationError} for ${requested}`,
+        detailHint: `This is the browser's error page, not the target's answer: nothing is served at that address. Continue from an address the task gave, or that the run scope names.`,
+      };
     return {
       success: !0,
       url,
@@ -175,17 +186,20 @@ var Kt = class {
         timer,
         onUp,
         onDl,
+        onErr,
+        navigationError = ``,
         startUrl = ``;
       let cleanup = () => {
         clearTimeout(timer);
         chrome.tabs.onUpdated.removeListener(onUp);
+        chrome.webNavigation.onErrorOccurred.removeListener(onErr);
         chrome.downloads?.onCreated && chrome.downloads.onCreated.removeListener(onDl);
       };
       let finish = (extra) => {
         if (done) return;
         done = !0;
         cleanup();
-        n(extra || {});
+        n({ ...(extra || {}), navigationError });
       };
       let fail = (err) => {
         if (done) return;
@@ -216,6 +230,11 @@ var Kt = class {
         });
       }, 3e4);
       chrome.downloads?.onCreated && chrome.downloads.onCreated.addListener(onDl);
+      // The main frame's failure, said with the result instead of left on the page.
+      onErr = (details) => {
+        if (details.tabId === e && details.frameId === 0 && !navigationError) navigationError = details.error;
+      };
+      chrome.webNavigation.onErrorOccurred.addListener(onErr);
       chrome.tabs.get(e, (tab) => {
         if (kiBrowserChrome.runtime.lastError) {
           chrome.tabs.onUpdated.addListener(onUp);

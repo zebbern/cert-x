@@ -170,6 +170,9 @@ class RepetitionStop extends Error {
     this.name = "AbortError";
   }
 }
+// Failures after text has begun that a new request can cure. A refusal of the key, the model, the
+// request or the quota is not among them: sending again would change nothing.
+const INTERRUPTED_CONTINUE = new Set(["timeout", "network", "provider-error", "provider-generic", "empty-response"]);
 
 async function showNoModels(e, t, n) {
   const r = A();
@@ -465,6 +468,9 @@ async function runReply(e, text, attachments, modelText, reuse, origin, mentione
         const i = failureNotice(r, n);
         u.finish = "failed";
         u.failure = r;
+        // Nobody may be there to press Continue: a stream that stalled or broke after its text had
+        // begun is continued once (XBEN-079-24 and XBEN-084-24 ended on a 90-second silence).
+        u.interrupted = u.partial && INTERRUPTED_CONTINUE.has(classified.cls);
         Q(e, {
           type: "notice",
           id: failureNoticeId(u.turnId),
@@ -490,9 +496,10 @@ async function runReply(e, text, attachments, modelText, reuse, origin, mentione
       else e.contextTokens = e.historyTokens ?? e.contextTokens;
     }
     // Nobody may be there to press Continue. A response that was stopped for repeating itself,
-    // or one cut by the output limit, is followed up once per message, and the chat is not
-    // shown as finished in between, so whoever waits for the end sees one run.
-    u.followUp = !e.discarded && !(e.followups > 0) && (u.repeated || u.stopReason === "max_tokens");
+    // one cut by the output limit, or one a stalled or broken stream interrupted after its text
+    // began, is followed up once per message, and the chat is not shown as finished in between,
+    // so whoever waits for the end sees one run.
+    u.followUp = !e.discarded && !(e.followups > 0) && (u.repeated || u.interrupted || u.stopReason === "max_tokens");
     if (!u.followUp) setChatRunning(e, false, null, u.completed);
     broadcastToChat(e, chatSnapshot(e));
     pruneChatHistory();

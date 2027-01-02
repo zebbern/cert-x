@@ -1,7 +1,8 @@
 // A response nobody can click Continue on. The provider streams a response that repeats
-// itself, one the output limit cuts, and one that repeats itself again after the follow-up.
-// The worker stops a repetition while it streams, follows up once per message with the prompt
-// that breaks it, continues a cut answer once, and ends the run the second time.
+// itself, one the output limit cuts, one that repeats itself again after the follow-up, and one
+// whose stream breaks after its text began. The worker stops a repetition while it streams,
+// follows up once per message with the prompt that breaks it, continues a cut or interrupted
+// answer once, and ends the run the second time.
 const assert=require("node:assert/strict"),http=require("node:http"),path=require("node:path");
 const {chromium}=require("../../playwright-module.cjs");
 const root=require("./extension-root.cjs");
@@ -24,7 +25,7 @@ const server=http.createServer(async(req,res)=>{
   // the newest marker anywhere in the user text; what follows it is this scenario's own.
   const all=messages.filter(message=>message.role==="user").map(text).join("\n");
   let at=-1;
-  for(const [marker,next] of [["LOOP1","loop"],["CUT2","cut"],["LOOP3","loop-again"]]){const found=all.lastIndexOf(marker);if(found>at){at=found;mode=next;}}
+  for(const [marker,next] of [["LOOP1","loop"],["CUT2","cut"],["LOOP3","loop-again"],["DROP4","drop"]]){const found=all.lastIndexOf(marker);if(found>at){at=found;mode=next;}}
   const last=all.slice(at);
   const record={mode,last,answered:false,cut:false};requests.push(record);
   const frame=(delta,finish_reason=null)=>"data: "+JSON.stringify({id:"fixture",model,object:"chat.completion.chunk",choices:[{index:0,delta,finish_reason}]})+"\n\n";
@@ -40,6 +41,9 @@ const server=http.createServer(async(req,res)=>{
   if(mode==="loop-again")return stream([hunt,hunt,...Array.from({length:90},()=>hunt)],"stop");
   if(mode==="cut"&&last.includes(continuePrompt))return reply("Finished the answer: the note is filed under Reading.");
   if(mode==="cut")return stream(["Part one of the answer, and then the text goes on ","past the point where the provider stops it."],"length");
+  // The wire goes after the first words: no finish frame, the socket closed.
+  if(mode==="drop"&&last.includes(continuePrompt))return reply("Finished after the drop: the note is filed.");
+  if(mode==="drop"){res.writeHead(200,{"Content-Type":"text/event-stream"});res.write(frame({role:"assistant"}));res.write(frame({content:"Part one of the answer, and then the wire "}));await sleep(12);record.dropped=true;res.socket.destroy();return;}
   if(last.includes(afterRepetition))return reply("Moved on to the next step: one request, then the answer.");
   return reply("Nothing to do.");
 });
@@ -91,7 +95,14 @@ async function check(ctx){
   assert.deepEqual(seen.map(request=>[request.cut,request.answered]),[[true,false],[true,false]]);
   text=await body();
   assert.equal(text.split("The response was repeating itself, so it was stopped.").length-1,3,"stopped each time it repeated");
-  console.log("A repetition is stopped and followed up once; a cut answer is continued once; a second repetition ends the run.");
+  // 4. A stream that breaks after its text began is continued once, like a cut answer.
+  seen=await send("DROP4: pick up where it broke.");
+  assert.equal(seen.length,2,"the broken stream, then one continuation");
+  assert.deepEqual([seen[0].dropped,seen[0].answered],[true,false]);
+  assert.ok(seen[1].last.includes(continuePrompt),seen[1].last.slice(0,200));
+  text=await body();
+  for(const expected of ["Part one of the answer","Reply interrupted","Finished after the drop: the note is filed."])assert.ok(text.includes(expected),expected);
+  console.log("A repetition is stopped and followed up once; a cut answer is continued once; a second repetition ends the run; a broken stream is continued once.");
 }
 (async()=>{
   await new Promise(resolve=>server.listen(0,"127.0.0.1",resolve));

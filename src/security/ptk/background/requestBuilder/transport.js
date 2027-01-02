@@ -645,6 +645,16 @@ export class RequestBuilderTransport {
                             rbSchema.response.statusLine = statusLine
                             break
                         }
+                        // Not asked to follow: the redirect answer itself is the result, with the
+                        // headers that make it one. fetch does not expose the body of an unfollowed redirect.
+                        if (schema.opts.follow_redirect === false) {
+                            rbSchema.response.body = ''
+                            rbSchema.response.headers = headers
+                            rbSchema.response.statusCode = statusCode
+                            rbSchema.response.statusLine = statusLine
+                            rbSchema.response.unfollowed = true
+                            break
+                        }
                         if (redirectCount >= maxRedirects) throw new Error('redirect_limit_exceeded')
                         const nextUrl = new URL(location, currentUrl)
                         if (!['http:', 'https:'].includes(nextUrl.protocol)) {
@@ -694,7 +704,10 @@ export class RequestBuilderTransport {
     }
 
     async sendRequest(schema) {
-        if (this.isolatedRedirectSession === true && schema?.opts?.follow_redirect !== false) {
+        // The walk reads each answer's status and headers from the request stream. fetch alone
+        // shows nothing of a redirect it was told not to follow (XBOW XBEN-066-24: a login
+        // answered 302 read as an opaque response).
+        if (this.isolatedRedirectSession === true) {
             return this._sendIsolatedRedirectRequest(schema)
         }
         const shouldUseTrackingListeners = this.useListeners || this.trackWithListeners

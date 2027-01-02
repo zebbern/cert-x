@@ -93,6 +93,13 @@ async function main() {
     const received = requests.find(request => request.url === '/echo?replay=post'); assert.ok(received, brief(replay)); assert.equal(received.method, 'POST'); assert.equal(received.body, body); assert.equal(received.headers['x-certx-fixture'], 'preserved');
     assert.ok(brief(replay).includes('preserved'), 'Native response evidence retained');
     const redirected = await execute('replay', { request: { url: origin + '/redirect-in', method: 'GET' }, options: { follow_redirect: true } }); assert.ok(requests.some(request => request.url === '/echo?redirected=yes'), brief({ redirected, requests }));
+    // Not asked to follow: the redirect answer itself comes back (XBOW XBEN-066-24: a login's 302 read as an opaque response).
+    const hops = requests.filter(request => request.url === '/echo?redirected=yes').length;
+    const unfollowed = await execute('replay', { request: { url: origin + '/redirect-in', method: 'GET' }, options: { follow_redirect: false } });
+    assert.equal(unfollowed.response?.statusCode, 302, brief(unfollowed)); assert.equal(unfollowed.response?.unfollowed, true); assert.equal(unfollowed.response?.redirected, false);
+    assert.equal((unfollowed.response?.headers || []).find(header => String(header.name).toLowerCase() === 'location')?.value, '/echo?redirected=yes');
+    assert.equal(unfollowed.verdict?.status, 'unfollowed_redirect'); assert.equal(unfollowed.verdict?.location, '/echo?redirected=yes');
+    assert.equal(requests.filter(request => request.url === '/echo?redirected=yes').length, hops, 'The redirect target was not requested');
     const before = secondaryRequests.length; const blocked = await deny('replay', { request: { url: origin + '/redirect-out', method: 'GET' }, options: { follow_redirect: true } }, /scope|origin|target|opaque|inconclusive|HTTP response/i); assert.equal(secondaryRequests.length, before, 'Out-of-scope redirect never dispatched');
     assert.ok(blocked.runId); const failedRun = await call('status', { runId: blocked.runId }); assert.equal(failedRun.state, 'error');
     const failedEvidence = await call('evidence', { runId: blocked.runId }); assert.equal(failedEvidence.operation, 'replay'); assert.ok(failedEvidence.result?.response, brief(failedEvidence));
@@ -130,7 +137,7 @@ async function main() {
     assert.match(requests.find(request => request.url === '/echo?replay=jar').headers.cookie || '', /\bsid=jar-secret\b/, 'HttpOnly cookies come from the jar');
     assert.match(brief(asSession), /sid=\[session cookie\]/, 'The echoed request names the attached cookie'); assert.ok(!brief(asSession).includes('jar-secret'), 'and no part of the result, the target\'s own echo included, carries its value');
     await target.goto(origin + '/logout'); await target.goto(origin + '/app');
-    return { postBodyAndHeaders: true, responseEvidence: true, inScopeRedirect: true, outOfScopeRedirectBlocked: true, redirectBudget: true, excludedPathBlocked: true, networkFailureReported: true, botDefenseVerdict: true, sessionCookiesAttached: true, manualCookieWins: true };
+    return { postBodyAndHeaders: true, responseEvidence: true, inScopeRedirect: true, unfollowedRedirectAnswered: true, outOfScopeRedirectBlocked: true, redirectBudget: true, excludedPathBlocked: true, networkFailureReported: true, botDefenseVerdict: true, sessionCookiesAttached: true, manualCookieWins: true };
   });
   await check('capture', async () => {
     const started = await execute('capture', { action: 'start' }); assert.equal(started.active, true);

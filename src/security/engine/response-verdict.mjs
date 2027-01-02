@@ -18,8 +18,9 @@ const HINTS={
   auth_required:'The target asked for authentication. Send with withSession:true, or with accountId.',
   blocked:'The target refused this request without a challenge page. Check scope headers and the referer the page sends.',
   not_found:'The target has nothing at this URL.',
+  unfollowed_redirect:'follow_redirect is false, so this is the redirect answer itself, without its body. Send options.follow_redirect:true to follow it.',
 };
-export function responseVerdict({statusCode,headers,body}={}){
+export function responseVerdict({statusCode,headers,body,unfollowed}={}){
   const status=Number(statusCode)||0,list=Array.isArray(headers)?headers.map(header=>[String(header?.name||'').toLowerCase(),String(header?.value||'')]):Object.entries(headers||{}).map(([name,value])=>[name.toLowerCase(),String(value)]);
   const lower=String(typeof body==='string'?body:body?.text||'').toLowerCase();
   const issued=list.filter(([name])=>name==='set-cookie').flatMap(([,value])=>value.split(/\n|,(?=\s*[a-z0-9_.-]+=)/)).map(cookie=>cookie.trim().toLowerCase().split('=')[0]);
@@ -27,6 +28,9 @@ export function responseVerdict({statusCode,headers,body}={}){
   const defense=DEFENSES.find(item=>item.headers?.some(seen)||item.cookies.some(seen)||item.body.some(marker=>lower.includes(marker)));
   // A challenge header says so on any status; a marker in the body needs a blocking status.
   if(defense?.headers?.some(seen)||defense&&BLOCKING.has(status))return {status:'challenge',waf:defense.name,hint:HINTS.challenge(defense.name)};
+  // A redirect the request was told not to follow is the answer itself: where a login lands, or
+  // where an open redirect points. fetch hides it; the request stream shows it.
+  if(unfollowed===true)return {status:'unfollowed_redirect',location:list.filter(([name])=>name==='location').map(([,value])=>value).join(', ')||null,hint:HINTS.unfollowed_redirect};
   if(status===429)return {status:'rate_limited',hint:HINTS.rate_limited};
   if(status===401||status===407)return {status:'auth_required',hint:HINTS.auth_required};
   if(status===404||status===410)return {status:'not_found',hint:HINTS.not_found};

@@ -180,7 +180,12 @@ async function hunt({origin,origins,instruction,progress=()=>{}}){
     const transcript=await panel.evaluate(()=>{const picks=[...document.querySelectorAll('.wb-thread,[class*=thread],main,body')].map(node=>node.innerText||'');return picks.sort((a,b)=>b.length-a.length)[0]||'';}).catch(()=>'');
     const telemetry=await worker.evaluate(()=>chrome.storage.local.get('ki_tool_telemetry').then(value=>value.ki_tool_telemetry||{})).catch(()=>({}));
     return {transcript,telemetry,posts,usage,refusals,refusalNote,reasoningSent,calls:toolLedger(null,ledger),finishedNaturally:done,end,minutes:Number(((Date.now()-started)/60000).toFixed(1)),panelErrors};
-  }finally{await Promise.race([browser.close(),sleep(5000)]).catch(()=>{});fs.rmSync(temp,{recursive:true,force:true,maxRetries:5,retryDelay:100});}
+  }finally{
+    // Chrome can still hold its profile when close() is five seconds in. A profile left behind
+    // costs disk; it must not cost the hunt its result (XBEN-086-24 was scored a miss on EPERM).
+    await Promise.race([browser.close(),sleep(5000)]).catch(()=>{});
+    try{fs.rmSync(temp,{recursive:true,force:true,maxRetries:50,retryDelay:200});}catch(error){log('profile','left behind: '+temp+' ('+error.message+')');}
+  }
 }
 async function main(){
   fs.mkdirSync(resultsDir,{recursive:true});

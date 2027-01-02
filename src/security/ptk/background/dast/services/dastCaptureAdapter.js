@@ -851,6 +851,38 @@ export class DastCaptureAdapter {
         return result
     }
 
+    // A request the agent just sent through the replay transport. The scan tests what the
+    // tab sends, and this is what the agent sent, so it is tested the same way: the scan
+    // attacks a route only once it has seen a real request for it. The scanner's own marker
+    // is dropped, since here the request is the application's traffic and not a probe.
+    async seedReplayedRequest(rawRequest, { url, method, ui_url, requestHeaders = [], tabId } = {}) {
+        if (!this.engine?.isRunning || !this.state.acceptIncomingRequests) return false
+        let target
+        try {
+            target = new URL(url)
+            if (!['http:', 'https:'].includes(target.protocol) || target.username || target.password) return false
+        } catch (_) { return false }
+        const verb = String(method || 'GET').toUpperCase()
+        const raw = this._normalizeRawRequestLine(String(rawRequest || '').replace(/^x-ptk-source\s*:.*(?:\r?\n|$)/im, ''), { url: target.href, method: verb })
+        if (!new RegExp('^' + verb + '\\s+https?://').test(String(raw).split(/\r?\n/)[0] || '')) return false
+        const response = {
+            tabId: Number.isInteger(tabId) ? tabId : this.engine.tabId, frameId: 0,
+            requestId: 'replay-' + crypto.randomUUID(), url: target.href, ui_url: ui_url || target.href,
+            method: verb, type: 'xmlhttprequest', statusCode: null
+        }
+        try {
+            const admitted = await this.engine.enqueue({
+                raw, url: target.href, method: verb, ui_url: response.ui_url,
+                responseType: response.type,
+                capturedRequest: cloneCapturedRequest({
+                    url: target.href, ui_url: response.ui_url, method: verb,
+                    requestHeaders: Array.isArray(requestHeaders) ? requestHeaders : [], requestBody: null
+                })
+            }, response)
+            return admitted === true || admitted?.accepted === true && admitted.duplicate !== true
+        } catch (_) { return false }
+    }
+
     scheduleDeferredSeedAtEnd(seedGeneration) {
         this.sleep(0).then(async () => {
             const state = this.state

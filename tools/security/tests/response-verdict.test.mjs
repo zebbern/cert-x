@@ -30,6 +30,13 @@ test('status verdicts that no retry of the same request changes', () => {
   assert.equal(responseVerdict().status, 'ok', 'no response is no verdict');
 });
 
+test('a redirect the request was told not to follow is the answer itself, with where it points', () => {
+  const verdict = responseVerdict({ statusCode: 302, unfollowed: true, headers: [header('Location', '/dashboard'), header('Set-Cookie', 'session=abc; Path=/; HttpOnly')], body: '' });
+  assert.deepEqual(verdict, { status: 'unfollowed_redirect', location: '/dashboard', hint: verdict.hint });
+  assert.match(verdict.hint, /follow_redirect:true to follow it/);
+  assert.equal(responseVerdict({ statusCode: 302, headers: [header('Location', '/dashboard')] }).status, 'ok', 'a redirect on the way to a followed answer is no verdict of its own');
+});
+
 test('the DAST engine counts the probes a bot defense answered and names the defense', () => {
   const engine = Object.create(dastEngine.prototype);
   Object.assign(engine, { _buildAttackClassification: () => ({}), _resolveAttackPtkMeta: () => ({}), _compactRequestForStorage: () => null, _compactResponseForStorage: response => response,

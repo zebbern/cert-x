@@ -307,6 +307,97 @@ test('manual Request Builder follows redirects with only response-issued cookies
     assert.equal(dnrCalls.length, 0)
 })
 
+test('a request told not to follow redirects returns the redirect answer itself', async (t) => {
+    const originalGlobals = Object.fromEntries(
+        ['browser', 'chrome', 'fetch'].map((name) => [name, {
+            existed: Object.prototype.hasOwnProperty.call(globalThis, name),
+            value: globalThis[name]
+        }])
+    )
+    t.after(() => {
+        for (const [name, state] of Object.entries(originalGlobals)) {
+            restoreGlobal(name, state.value, state.existed)
+        }
+    })
+
+    const listeners = {}
+    const fetchCalls = []
+    globalThis.self = { isFirefox: false }
+    globalThis.browser = {
+        runtime: {
+            id: 'ptk-rbuilder-unit-id',
+            getURL: (value = '') => `chrome-extension://ptk-rbuilder-unit-id/${value}`
+        },
+        webRequest: {
+            onBeforeRequest: makeWebRequestEvent(listeners, 'onBeforeRequest'),
+            onBeforeSendHeaders: makeWebRequestEvent(listeners, 'onBeforeSendHeaders'),
+            onHeadersReceived: makeWebRequestEvent(listeners, 'onHeadersReceived')
+        },
+        storage: {
+            local: {
+                get: async () => ({}),
+                set: async () => undefined
+            }
+        }
+    }
+    globalThis.chrome = {
+        runtime: { id: 'ptk-rbuilder-unit-id' },
+        declarativeNetRequest: {
+            async updateSessionRules() {},
+            async getSessionRules() { return [] },
+            async getDynamicRules() { return [] },
+            async updateDynamicRules() {}
+        }
+    }
+    // All fetch shows of a redirect it was told not to follow: no status, no headers, no body.
+    globalThis.fetch = async (url, params = {}) => {
+        const requestId = `unfollowed-${fetchCalls.length + 1}`
+        fetchCalls.push({ url, params: structuredClone(params) })
+        listeners.onBeforeRequest?.({ requestId, type: 'xmlhttprequest', url, method: params.method })
+        listeners.onBeforeSendHeaders?.({
+            requestId,
+            requestHeaders: Object.entries(params.headers || {}).map(([name, value]) => ({ name, value }))
+        })
+        listeners.onHeadersReceived?.({
+            requestId,
+            statusCode: 302,
+            statusLine: 'HTTP/1.1 302 Found',
+            responseHeaders: [
+                { name: 'Set-Cookie', value: 'session=logged-in; Path=/; HttpOnly' },
+                { name: 'Location', value: '/dashboard' }
+            ]
+        })
+        return { status: 0, statusText: '', headers: new Map(), async text() { return '' } }
+    }
+
+    const { ptk_request } = await import('../../../security/ptk/background/rbuilder.js')
+    // cert-x's security_replay_request sends this way (XBOW XBEN-066-24: the login POST).
+    const request = new ptk_request()
+    request.isolatedRedirectSession = true
+    const result = await request.sendRequest({
+        opts: { override_headers: true, follow_redirect: false, update_content_length: true },
+        request: {
+            method: 'POST',
+            url: 'http://example.test/login',
+            headers: [{ name: 'Content-Type', value: 'application/x-www-form-urlencoded' }],
+            body: { text: 'username=test&password=test' }
+        },
+        response: {}
+    })
+
+    assert.equal(result.response.statusCode, 302)
+    assert.equal(result.response.unfollowed, true)
+    assert.equal(result.response.redirectCount, 0)
+    assert.equal(result.response.redirected, false)
+    assert.equal(result.response.url, 'http://example.test/login')
+    assert.equal(result.response.headers.find((header) => header.name.toLowerCase() === 'location')?.value, '/dashboard')
+    assert.match(result.response.headers.find((header) => header.name.toLowerCase() === 'set-cookie')?.value || '', /session=logged-in/, 'the cookie the login issued travels with its answer')
+    assert.equal(result.response.body, '')
+    assert.equal(fetchCalls.length, 1, 'the redirect target was not requested')
+    assert.equal(fetchCalls[0].params.redirect, 'manual')
+    assert.equal(fetchCalls[0].params.credentials, 'omit')
+})
+
 test('isolated redirect header merge strips cross-origin credentials', async () => {
     const originalSelf = globalThis.self
     const selfExisted = Object.prototype.hasOwnProperty.call(globalThis, 'self')

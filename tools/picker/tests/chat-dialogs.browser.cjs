@@ -327,7 +327,8 @@ async function check(ctx){
   assert.equal(replayedScan.fedToScan,true);
   assert.deepEqual([typeof progress.hits?.counts,progress.hits.candidates.length],["object",0],"header notes are counted, not listed as candidates");
   assert.match(progress.detailHint,/hits are what the scan found so far/);
-  assert.ok(['incomplete','completed'].includes(stopped.state),stopped.state);
+  // How a stopped scan ends depends on where the engine was: stopped is cancelled, completed with gaps incomplete.
+  assert.ok(['incomplete','completed','cancelled'].includes(stopped.state),stopped.state);
   assert.deepEqual([Object.keys(stopped)[3],stopped.hits.counts.informational>=1],['hits',true]);
   await p.getByLabel('Profile',{exact:true}).click();
   await p.getByRole('menuitemradio',{name:'Default',exact:true}).click();

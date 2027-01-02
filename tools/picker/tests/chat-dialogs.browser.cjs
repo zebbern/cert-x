@@ -47,6 +47,8 @@ const server=http.createServer(async(req,res)=>{
     }
     const next=test.sequence[test.receipts.length];
     const args=typeof next?.[1]==="function"?next[1](test.receipts):next?.[1];
+    // A third item is a pause before the call, for work that takes time on its own.
+    if(next&&typeof next[2]==="number")await new Promise(resolve=>setTimeout(resolve,next[2]));
     test.id=(test.label||"join")+"_"+test.receipts.length;
     const delta=next?{tool_calls:[{index:0,id:test.id,type:"function",function:{
       name:next[0],arguments:JSON.stringify({tab:tabId,...args})}}]}:{content:test.label||"Joined the reading club."};
@@ -305,6 +307,31 @@ async function check(ctx){
   assert.equal(opens.length,9);
   assert.deepEqual(await article.evaluate(()=>[window.count,window.branch]),[count+4,false]);
   assert.deepEqual(await (await branch).evaluate(()=>[window.count,window.branch]),[1,true]);
+  // The scan loop, through the tools the model calls (the Bug bounty profile offers them).
+  // A start says where replays go, a replay during a scan is handed to it, and the status
+  // and stop answers lead with what the scan found instead of counts by module.
+  await p.getByLabel('Profile',{exact:true}).click();
+  await p.getByRole('menuitemradio',{name:'Bug bounty',exact:true}).click();
+  await p.locator(".ki-profile-control > button:enabled").waitFor();
+  const scan=step={label:"Scan checked",receipts:[],sequence:[
+    ["security_start_scan",{tabId,engines:["DAST"]}],
+    ["security_replay_request",([started])=>({arguments:{request:{method:"GET",url:host+"/catalog?shelf=4"}}})],
+    ["security_scan_status",([started])=>({runId:started.runId}),6000],
+    ["security_stop_scan",([started])=>({runId:started.runId})]
+  ]};
+  await p.locator(".wb-editor").first().fill("Scan the library.");
+  await p.locator(".wb-send:enabled").click();
+  await p.locator(".wb-assistant-body").filter({hasText:scan.label}).waitFor({timeout:40000});
+  const [started,replayedScan,progress,stopped]=scan.receipts;
+  assert.match(started.detailHint,/Each replay is handed to the running scan\./);
+  assert.equal(replayedScan.fedToScan,true);
+  assert.deepEqual([typeof progress.hits?.counts,progress.hits.candidates.length],["object",0],"header notes are counted, not listed as candidates");
+  assert.match(progress.detailHint,/hits are what the scan found so far/);
+  assert.ok(['incomplete','completed'].includes(stopped.state),stopped.state);
+  assert.deepEqual([Object.keys(stopped)[3],stopped.hits.counts.informational>=1],['hits',true]);
+  await p.getByLabel('Profile',{exact:true}).click();
+  await p.getByRole('menuitemradio',{name:'Default',exact:true}).click();
+  await p.locator(".ki-profile-control > button:enabled").waitFor();
   console.log("Native dialogs, delayed reminders, manual intervention, repeated clicks and simultaneous tabs passed.");
   assert.deepEqual(errors,[]);
 }

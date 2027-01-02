@@ -412,6 +412,12 @@ async function kiSecurityOperate(op, args, session, signal, recheck, userAction 
     if (/\brunId\b|run reference/i.test(error?.message || '') && context.owner) error.runs = (await service.handle('runs', { limit: 10 }, context).catch(() => null))?.runs || null;
     throw error;
   });
+  // A scan's status and stop lead with what it found: the model stopped twelve scans in the
+  // benchmark and read the findings of three.
+  if (['status','stop'].includes(op) && scanFindingCount(result) > 0) {
+    const found = await service.handle('findings', { runId: result.runId }, context).catch(() => null);
+    if (found?.tiers) result.hits = kiSecurityHits(found);
+  }
   if (op === 'start') return { ...result, surfaceMap };
   if (op !== 'export') return result;
   await recheck?.();
@@ -435,6 +441,27 @@ async function kiSecurityOperate(op, args, session, signal, recheck, userAction 
     requestBudget:{ used:result.run?.requestsSent ?? null, limit:result.run?.config?.maxRequests ?? null, exhausted:result.run?.config?.maxRequests != null && result.run.requestsSent >= result.run.config.maxRequests },
     warnings: result.warnings || [], findingInvariant: 'Given [attacker prerequisites], I demonstrated [unauthorized action] across [security boundary], producing [observable effect].', reportingNote: 'Use summary.byModule for raw alert counts. Selected engines are the tested engines; an unselected engine is not necessarily unconfigured. Raw alerts are not distinct vulnerabilities. Tasks entered are not HTTP requests; only requestBudget.exhausted supports a request-budget exhaustion claim.' };
 }
+// What a scan found, for a status or a stop answer. Counts by module never said whether a scan
+// was worth reading: of sixteen benchmark hunts that started one, nine stopped it without
+// reading its findings. The tiers are the findings tool's own.
+// A running scan counts its findings as findingsCount; a stopped one keeps the count under stats.
+function scanFindingCount(result) { const summary = result?.summary; return Number(summary?.findingsCount ?? summary?.findings ?? summary?.stats?.findingsCount) || 0; }
+function kiSecurityHits(found) {
+  const { observed, candidates, informational, counts } = found.tiers;
+  // The route a hit is on, without its payload: the id carries the exact request.
+  const where = location => {
+    if (!location) return undefined;
+    let url = location.url; try { const parsed = new URL(location.url); url = parsed.origin + parsed.pathname; } catch {}
+    return { url, ...(location.method ? { method: location.method } : {}), ...(location.param ? { param: location.param } : {}) };
+  };
+  const id = item => item.id || item.findingId;
+  return { counts,
+    observed: observed.slice(0, 5).map(item => ({ id:id(item), engine:item.engine, moduleId:item.moduleId, title:item.title, severity:item.severity, location:where(item.location) })),
+    candidates: candidates.slice(0, 5).map(group => ({ engine:group.engine, moduleId:group.moduleId, title:group.title, severity:group.severity, confidence:group.confidence, count:group.findings.length,
+      location:where(group.findings[0]?.location), id:id(group.findings[0]) })),
+    ...(candidates.length > 5 ? { otherCandidates: Object.fromEntries(candidates.slice(5).map(group => [group.engine + ':' + group.moduleId + ':' + group.ruleId, group.findings.length])) } : {}),
+    informational };
+}
 function kiSecurityAgentResult(op, args, result) {
   if (args?.detail === 'full' || !result || typeof result !== 'object') return result;
   if (result.kind === 'operation') return result;
@@ -445,7 +472,7 @@ function kiSecurityAgentResult(op, args, result) {
       ...(engine === 'IAST' ? { agentReady:value.agentReady, modulesLoaded:value.modulesLoaded, runtimeEventsCount:value.runtimeEventsCount } : {}),
       ...(engine === 'SAST' || engine === 'SCA' ? { collectionState:value.collectionState, totalFiles:value.totalFiles, completedFiles:value.completedFiles } : {})
     }]));
-    return { runId:result.runId, kind:result.kind || 'scan', state:result.state, tabId:result.tabId,
+    return { runId:result.runId, kind:result.kind || 'scan', state:result.state, ...(result.hits ? { hits:result.hits } : {}), tabId:result.tabId,
       engines:result.engines, workspaceId:result.workspaceId, createdAt:result.createdAt, updatedAt:result.updatedAt,
       requestsSent:result.requestsSent, inFlight:result.inFlight, config:result.config, scope:result.scope,
       summary:result.summary, coverage:result.coverage, engineStatus, ...(result.surfaceMap ? { surfaceMap:result.surfaceMap } : {}),
@@ -455,7 +482,11 @@ function kiSecurityAgentResult(op, args, result) {
       detail:'summary', detailHint:(['starting','running','stopping'].includes(result.state) && result.coverage?.dast?.writeProbesQueued > 0
         ? result.coverage.dast.writeProbesQueued + ' state-changing probes are waiting behind the read probes, so the scan does not fuzz the scanned account while you use it. Let them finish with waitForIdle once manual work on that account is done, or start a scan with its own accountId. ' : '')
         + (result.coverage?.dast?.botDefenseBlocks > 0 ? result.coverage.dast.botDefenseBlocks + ' probes were answered by ' + (result.coverage.dast.botDefenses?.join(', ') || 'a bot defense') + ', not by the application, so their misses prove nothing. Engines cannot pass a bot defense; the signed-in tab can, so test from the page or with security_replay_request withSession:true. ' : '')
-        + 'Tasks entered are not HTTP requests. Use requestBudget.exhausted for budget claims; detail:"full" returns native engine diagnostics.' };
+        + (result.hits ? ' hits are what the scan found so far: observed effects, then candidate groups, each with the id of a request to reproduce. security_get_findings lists them all; security_candidates reproduces one.' : '')
+        // Said at the start, and again when the scan sits waiting: a route is attacked only after a real request for it.
+        + (op === 'start' || result.state === 'running' && result.coverage?.dast?.phase === 'watching_for_activity'
+          ? ' The scan tests the requests the tab sends, and a route only once it has seen a real request for it: browse, submit forms, or replay the requests to test. Each replay is handed to the running scan.' + (result.coverage?.dast?.phase === 'watching_for_activity' ? ' It is waiting for that now.' : '') : '')
+        + ' Tasks entered are not HTTP requests. Use requestBudget.exhausted for budget claims; detail:"full" returns native engine diagnostics.' };
   }
   if (op === 'findings') {
     const base = { runId:result.runId, total:result.total, summary:result.summary, selectedEngines:result.selectedEngines, coverage:result.coverage, requestBudget:result.requestBudget, error:result.error };

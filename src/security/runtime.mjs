@@ -398,6 +398,14 @@ export function createSecurityRuntime({resources}={}) {
     if(account)schema.opts.credentials='omit';
     const dispatch=()=>request.sendRequest(schema);
     const result=context.withRequest?await context.withRequest(schema.request,dispatch):await dispatch();
+    // The scan tests the requests the tab sends, and it attacks a route only once it has seen a
+    // real request for it. A replay is what the agent sent, so each running DAST scan of this
+    // chat is handed it to test.
+    let fedToScan=false;
+    for(const session of app.automation?.sessions?.values?.()||[]){
+      if(!ACTIVE.has(session.status)||!session.engineStates?.DAST||contexts.get(session.id)?.owner!==context.owner)continue;
+      if(await app.dast.captureAdapter?.seedReplayedRequest(raw,{url:url.href,method,requestHeaders:headerList,tabId:session.tabId}))fedToScan=true;
+    }
     // Said with the response, since it decides whether a miss means anything.
     const verdict=responseVerdict(result?.response||{});
     // An input that keeps answering the same way is spent; the third identical answer says so.
@@ -405,7 +413,7 @@ export function createSecurityRuntime({resources}={}) {
     const pace=replayPaceHint(replayPace.get(key),result?.response);
     if(!replayPace.has(key)&&replayPace.size>=REPLAY_PACE_KEYS)replayPace.clear();
     replayPace.set(key,pace.record);
-    return {...(sessionCookies?hideSessionCookies(result,sessionCookies):result),verdict,...(pace.hint&&verdict.status==='ok'?{detailHint:pace.hint}:{})};
+    return {...(sessionCookies?hideSessionCookies(result,sessionCookies):result),verdict,...(fedToScan?{fedToScan:true}:{}),...(pace.hint&&verdict.status==='ok'?{detailHint:pace.hint}:{})};
   }
   const apiOperations=createApiOperations({replay});
   const supplementalBackends=createSupplementalBackends();

@@ -284,6 +284,13 @@ async function kiSecurityBusy(service, context) {
 }
 async function kiSecurityOperate(op, args, session, signal, recheck, userAction = false, permissionLease) {
   if (op === 'start' || op === 'execute') args = kiSecurityTargetArgs(args, session, op === 'start');
+  // A replay's own fields beside tabId, with no arguments layer, are its arguments: the shape a
+  // hand-written call takes. The tool's checker lets it through, because nothing required is missing.
+  if (op === 'execute' && args.capability === 'replay' && !args.arguments && args.request && typeof args.request === 'object') {
+    const { request, ...rest } = args, operation = { request };
+    for (const key of ['accountId', 'withSession', 'options']) if (rest[key] !== undefined) { operation[key] = rest[key]; delete rest[key]; }
+    args = { ...rest, arguments: operation };
+  }
   if (op === 'local_status') return kiNativeSecurityStatus(signal);
   if (op === 'local_restart') { if (!userAction) throw Error('Restart the local runtime from Security testing settings.'); return kiNativeSecurityRestart(); }
   if (op === 'local_cancel_setup') { if (!userAction) throw Error('Cancel setup from Security testing settings.'); return kiNativeSecurityCancelSetup(); }

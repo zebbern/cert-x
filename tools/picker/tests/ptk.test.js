@@ -48,6 +48,22 @@ test('no-workspace replay selects its explicit request target without adding ano
  result=await f.call('execute',{capability:'replay',arguments:{request:{url:'https://api.test/a'}}});assert.equal(result.ok,true,result.error);
  assert.deepEqual(JSON.parse(JSON.stringify(f.calls.filter(call=>call.op==='replay').at(-1).context.scope)),{origins:['https://api.test'],excludePaths:[]});
 });
+test('a replay whose request sits beside tabId is sent as its request; one without a request is refused with its shape',async()=>{
+ const f=await setup();
+ // The shape a hand-written call takes. Through the tool the checker passes it: nothing required is missing.
+ let r=await f.tool('security_replay_request',{tabId:1,request:{url:'https://app.test/a',method:'POST'},withSession:false,options:{follow_redirect:false}});
+ assert.equal(r.isError,undefined,r.output);
+ let operation=f.calls.filter(call=>call.op==='replay').at(-1);
+ assert.deepEqual(JSON.parse(JSON.stringify(operation.args.request)),{url:'https://app.test/a',method:'POST'});assert.equal(operation.args.withSession,false);assert.deepEqual(JSON.parse(JSON.stringify(operation.args.options)),{follow_redirect:false});
+ r=await f.call('execute',{capability:'replay',tabId:1,request:{url:'https://app.test/a'}});assert.equal(r.ok,true,r.error);
+ operation=f.calls.filter(call=>call.op==='replay').at(-1);assert.equal(operation.args.request.url,'https://app.test/a');
+ // No request at all: its shape comes back, and it records no run.
+ r=await f.call('execute',{capability:'replay',tabId:1,arguments:{requests:[{url:'https://app.test/a'}]}});
+ assert.equal(r.ok,false);assert.equal(r.code,'invalid_operation_arguments');assert.match(r.error,/arguments\.request: \{url, method, headers, body\}/);
+ r=await f.tool('security_replay_request',{tabId:1,arguments:{requests:[{url:'https://app.test/a'}]}});
+ assert.equal(r.isError,true);assert.match(r.output,/arguments\.request: \{url, method, headers, body\}/);
+ assert.equal(f.calls.filter(call=>call.op==='replay').length,2);assert.equal((await f.call('state')).result.runs.length,2,'the two requests sent, and neither refusal');
+});
 test('no-workspace port probe selects only the explicit host across requested ports',async()=>{
  const f=await setup();const result=await f.call('execute',{capability:'utility',arguments:{tool:'portscan',host:'app.test',ports:[8080,8443]}});assert.equal(result.ok,true,result.error);
  const operation=f.calls.filter(call=>call.op==='utility').at(-1);assert.deepEqual(JSON.parse(JSON.stringify(operation.context.scope)),{origins:['http://app.test'],excludePaths:[],matchMode:'host'});

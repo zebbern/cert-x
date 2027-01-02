@@ -630,6 +630,11 @@ export function createSecurityService(runtime, { storage = globalThis.chrome?.st
           throw Error('Browser follow-ups require the original runId returned by create/reopen (or listed with the session). No local operation was sent.');
         }
         if (capability === 'replay' && input.withSession === true && input.accountId != null) throw Error('A request runs as one identity: pass either accountId or withSession, not both. No local operation was sent.');
+        // fetch itself refuses these methods, and the error it throws names no way out.
+        if (capability === 'replay' && /^(TRACE|TRACK|CONNECT)/i.test(String((input.request ?? input).method ?? 'GET').trim())) {
+          const method = String((input.request ?? input).method).trim().toUpperCase(), local = typeof context.localExecute === 'function';
+          throw precondition('The browser transport does not send a ' + method + ' request.', { method }, 'security_raw with action "http1" sends any method' + (local ? ' through the native host.' : ', once local access is on: ask the user to turn it on in cert-x settings and connect the native host, then call again.'), { userAction: !local });
+        }
         validateOperationSelection(capability, input);
         // Follow-ups retain the original operation lease and budget. A source
         // scan runId for candidates is handled separately below.

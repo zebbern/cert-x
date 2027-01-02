@@ -417,6 +417,12 @@ test('resolved account credentials stay in session evidence and out of model res
   assert.equal(privateData[PRIVATE_EVIDENCE_KEY][result.runId].native.request.headers[0].value,'Bearer PRIVATE-ACCOUNT-TOKEN');
   assert.equal(result.response.body,'application evidence');
 });
+test('a method the browser refuses names the way out, before any run exists',async()=>{
+  const f=fixture();
+  await assert.rejects(f.service.handle('execute',{capability:'replay',tabId:1,arguments:{request:{url:'https://app.test/',method:'trace'}}},f.context),error=>error.code==='precondition_not_met'&&/does not send a TRACE request/.test(error.message)&&error.state.method==='TRACE'&&error.userAction===true&&/local access/.test(error.recovery));
+  await assert.rejects(f.service.handle('execute',{capability:'replay',tabId:1,arguments:{request:{url:'https://app.test/',method:'TRACE'}}},{...f.context,localExecute:async()=>({})}),error=>error.userAction===false&&/security_raw with action "http1" sends any method through the native host/.test(error.recovery));
+  assert.equal(f.calls.length,0);assert.equal((await f.service.handle('runs',{},f.context)).total,0);
+});
 test('a replay runs as one identity: withSession and accountId are alternatives, decided before any run exists',async()=>{
   const f=fixture();
   await assert.rejects(f.service.handle('execute',{capability:'replay',tabId:1,arguments:{request:{url:'https://app.test/'},withSession:true,accountId:'saved'}},f.context),/either accountId or withSession, not both\. No local operation was sent\./);

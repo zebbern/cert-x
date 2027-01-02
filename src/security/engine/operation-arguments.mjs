@@ -64,6 +64,8 @@ export function validateOperationSelection(capability, args) {
  const invalid = message => { throw Object.assign(Error(message), { code:'invalid_operation_arguments', retryable:false, recovery:'Use the declared arguments object and supported action. Correct the input before retrying; no operation was sent.' }); };
  if (!args || typeof args !== 'object' || Array.isArray(args)) invalid('arguments must be a JSON object, not encoded JSON text.');
  if (ACTIONS[capability] && !ACTIONS[capability].includes(args.action)) invalid('Unsupported ' + capability + ' action. Supported actions: ' + ACTIONS[capability].join(', ') + '.');
+ // The engine would read a missing request as an empty one and fail on its URL.
+ if (capability === 'replay' && !(args.request && typeof args.request === 'object') && typeof args.url !== 'string') invalid('A replay takes arguments.request: {url, method, headers, body}.');
  if (capability !== 'utility') return;
  const tool = ({encode:'decoder',decode:'decoder',session:'cookies'})[args.tool] || args.tool;
  if (!Object.hasOwn(OPERATION_ARGUMENTS.utility.variants, tool)) invalid('Choose arguments.tool: ' + Object.keys(OPERATION_ARGUMENTS.utility.variants).join(', ') + '. ZAP uses security_zap.');

@@ -163,6 +163,13 @@ async function submitMessage(run, text, attachments, modelText, reuse, mentioned
     ...(modelText === undefined ? {} : {modelText}),
   }]);
 }
+// The Stop button's path, for a response the harness stops itself: the abort reason tells the two apart.
+class RepetitionStop extends Error {
+  constructor() {
+    super("Stopped: the response was repeating itself");
+    this.name = "AbortError";
+  }
+}
 
 async function showNoModels(e, t, n) {
   const r = A();
@@ -242,11 +249,17 @@ async function runReply(e, text, attachments, modelText, reuse, origin, mentione
     sawToolResult: false,
     finish: "success",
     failure: undefined,
+    // The step's text as it streams, and the characters since it was last checked for repetition.
+    streamed: "",
+    checked: 0,
   };
   try {
     const d = e.timeline;
     const f = Z("u");
     if (!reuse) {
+      // A follow-up does not open a fresh message: it is the one this message was allowed.
+      if (!e.followingUp) e.followups = 0;
+      e.followingUp = false;
       Q(e, {
         type: "user_message",
         id: f,
@@ -327,8 +340,23 @@ async function runReply(e, text, attachments, modelText, reuse, origin, mentione
               step: t.step,
               text: "",
             };
+            u.streamed = "";
+            u.checked = 0;
           }
-          if (t.type === "text.delta") checkpointReply(e,t.delta);
+          if (t.type === "text.delta") {
+            checkpointReply(e,t.delta);
+            // A response that has fallen into repeating itself is stopped where a reader would
+            // stop it. Checked as the text grows, so a loop costs a few hundred characters.
+            u.streamed = (u.streamed + t.delta).slice(-4000);
+            u.checked += t.delta.length;
+            if (u.checked >= 200) {
+              u.checked = 0;
+              if (repeatedTail(u.streamed)) {
+                u.repeated = true;
+                s.abort(new RepetitionStop());
+              }
+            }
+          }
           if (t.type === "content.part" && t.part.type === "text" && e.openStep) {
             clearTimeout(e.openStep.timer);
             e.openStep.text = "";
@@ -338,7 +366,9 @@ async function runReply(e, text, attachments, modelText, reuse, origin, mentione
             if (savePartialReply(e)) {
               u.partial = true;
               u.partialTokens = textTokens(text);
-              if (t.reason === "aborted") Q(e,{type:"notice",...stoppedReplyNotice(u.turnId,true)});
+              if (t.reason === "aborted") Q(e,{type:"notice",...(u.repeated
+                ? {id:failureNoticeId(u.turnId),level:"warn",variant:"status",text:k(A(),"run.repetitionStopped")}
+                : stoppedReplyNotice(u.turnId,true))});
               return;
             }
           }
@@ -397,10 +427,13 @@ async function runReply(e, text, attachments, modelText, reuse, origin, mentione
       e.historyTokens = transcriptTokens(history);
       u.completed = result.stopReason === "end_turn" && !s.signal.aborted;
       if (result.stopReason === "aborted") u.finish = "stopped";
+      u.stopReason = result.stopReason;
+      // A response that reached the output limit while repeating itself has nothing to continue.
+      if (result.stopReason === "max_tokens" && repeatedTail(u.streamed)) u.repeated = true;
     } catch (t) {
       if (s.signal.aborted || isAbort(t)) {
         u.finish = "stopped";
-        Q(e, {
+        if (!u.repeated) Q(e, {
           type: "notice",
           id: Z("n"),
           level: "info",
@@ -456,7 +489,11 @@ async function runReply(e, text, attachments, modelText, reuse, origin, mentione
       if (u.completed) updateContextTokens(e,e.historyTokens);
       else e.contextTokens = e.historyTokens ?? e.contextTokens;
     }
-    setChatRunning(e, false, null, u.completed);
+    // Nobody may be there to press Continue. A response that was stopped for repeating itself,
+    // or one cut by the output limit, is followed up once per message, and the chat is not
+    // shown as finished in between, so whoever waits for the end sees one run.
+    u.followUp = !e.discarded && !(e.followups > 0) && (u.repeated || u.stopReason === "max_tokens");
+    if (!u.followUp) setChatRunning(e, false, null, u.completed);
     broadcastToChat(e, chatSnapshot(e));
     pruneChatHistory();
     recordTurnEnd({
@@ -472,6 +509,11 @@ async function runReply(e, text, attachments, modelText, reuse, origin, mentione
           }),
     });
     kiTurnEnd(e, u, l);
+  }
+  if (u.followUp) {
+    e.followups++;
+    e.followingUp = true;
+    await startReply(e, k(A(), u.repeated ? "notice.action.afterRepetition" : "notice.action.continueReply"), [], k(A(), u.repeated ? "notice.afterRepetitionPrompt" : "notice.continuePrompt"), false);
   }
 }
 async function runRecordedWorkflow(e, t) {
